@@ -17,12 +17,14 @@ type fixture struct {
 	opened   bool
 	lease    time.Duration
 	content  string
+	checks   int
 }
 
 func (f *fixture) Lookup(context.Context, string, string) (Document, Grant, error) {
 	return f.document, f.grant, nil
 }
 func (f *fixture) Check(context.Context, Actor, Document, string) (time.Time, error) {
+	f.checks++
 	lease := f.lease
 	if lease == 0 {
 		lease = maxDecisionTTL
@@ -114,5 +116,42 @@ func TestDownloadRejectsSameSizeCorruption(t *testing.T) {
 	})
 	if !errors.Is(err, ErrChecksum) {
 		t.Fatalf("expected checksum mismatch, got %v", err)
+	}
+}
+
+func TestDownloadRenewalWithGrantDeadline(t *testing.T) {
+	content := strings.Repeat("x", 2*chunkSize+1)
+	for _, tc := range []struct {
+		name         string
+		lease, grant time.Duration
+		extend       bool
+		wantChecks   int
+	}{
+		{"fixed grant ends before IAM lease", maxDecisionTTL, 3 * time.Second, false, 1},
+		{"replacement grant extends access", 3 * time.Second, time.Minute, true, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fixture{
+				document: Document{ID: "file", OwnerID: "owner", Size: int64(len(content)), SHA256: sha256.Sum256([]byte(content))},
+				grant:    Grant{ExpiresAt: time.Now().Add(tc.grant)},
+				lease:    tc.lease,
+				content:  content,
+			}
+			s := Service{Repository: f, Authority: f, Source: f, Objects: f}
+			actor := Actor{SubjectID: "owner", SessionID: "session", Token: "token"}
+			sent := 0
+			err := s.Download(context.Background(), actor, "file", func(context.Context, Document) error {
+				return nil
+			}, func(_ context.Context, data []byte) error {
+				if sent == 0 && tc.extend {
+					f.grant.ExpiresAt = f.grant.ExpiresAt.Add(time.Minute)
+				}
+				sent += len(data)
+				return nil
+			})
+			if err != nil || sent != len(content) || f.checks != tc.wantChecks {
+				t.Fatalf("sent=%d checks=%d error=%v", sent, f.checks, err)
+			}
+		})
 	}
 }

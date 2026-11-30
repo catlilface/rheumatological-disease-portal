@@ -93,12 +93,8 @@ func (s Service) authorize(ctx context.Context, actor Actor, id, action string, 
 		}
 		return Document{}, time.Time{}, ErrUnavailable
 	}
-	expiry := decision
-	for _, bound := range []time.Time{grant.ExpiresAt, limit} {
-		if bound.Before(expiry) {
-			expiry = bound
-		}
-	}
+	leaseExpiry := earlierDeadline(decision, limit)
+	expiry := earlierDeadline(leaseExpiry, grant.ExpiresAt)
 	if document.ID != id || document.OwnerID != actor.SubjectID || grant.Revoked || !time.Now().Before(expiry) {
 		return Document{}, time.Time{}, ErrDenied
 	}
@@ -110,7 +106,14 @@ func (s Service) authorize(ctx context.Context, actor Actor, id, action string, 
 		return Document{}, time.Time{}, ErrDenied
 	}
 	document.AccessExpiresAt = grant.ExpiresAt
-	return document, expiry, nil
+	return document, leaseExpiry, nil
+}
+
+func earlierDeadline(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
 }
 
 func (s Service) Metadata(ctx context.Context, actor Actor, id string) (Document, error) {
@@ -120,13 +123,14 @@ func (s Service) Metadata(ctx context.Context, actor Actor, id string) (Document
 
 // Download hands each frame a context bounded by its current authorization.
 func (s Service) Download(ctx context.Context, actor Actor, id string, metadata func(context.Context, Document) error, send func(context.Context, []byte) error) error {
-	document, expiry, err := s.authorize(ctx, actor, id, "downloadFile", time.Time{})
+	document, leaseExpiry, err := s.authorize(ctx, actor, id, "downloadFile", time.Time{})
 	if err != nil {
 		return err
 	}
 	if document.Size < 0 {
 		return ErrUnavailable
 	}
+	expiry := earlierDeadline(leaseExpiry, document.AccessExpiresAt)
 	objectCtx, cancelObject := context.WithCancel(ctx)
 	defer cancelObject()
 	openingDeadline := time.AfterFunc(time.Until(expiry), cancelObject)
@@ -152,15 +156,20 @@ func (s Service) Download(ctx context.Context, actor Actor, id string, metadata 
 	}
 	buffer := make([]byte, chunkSize)
 	for remaining := document.Size; remaining > 0; {
-		if time.Until(expiry) <= renewBefore {
+		if !time.Now().Before(expiry) {
+			return ErrUnavailable
+		}
+		if leaseExpiry.Before(document.AccessExpiresAt) && time.Until(leaseExpiry) <= renewBefore {
 			current, renewed, err := s.authorize(ctx, actor, id, "downloadFile", expiry)
 			if err != nil {
 				return err
 			}
+			document.AccessExpiresAt = current.AccessExpiresAt
 			if current != document {
 				return ErrDenied
 			}
-			expiry = renewed
+			leaseExpiry = renewed
+			expiry = earlierDeadline(leaseExpiry, document.AccessExpiresAt)
 		}
 		readCtx, cancelRead := context.WithDeadline(ctx, expiry)
 		stopRead := context.AfterFunc(readCtx, func() { _ = body.Close() })
