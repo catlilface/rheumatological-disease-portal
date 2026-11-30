@@ -14,7 +14,8 @@ async def main():
     settings = DeliverySettings.from_environ(os.environ)
     store = PostgresContentStore(connect_content)
     if not settings.enabled:
-        await serve('content', rpc.add_ContentQueryServiceServicer_to_server, Content(ContentQueries(store), None))
+        await serve('content', rpc.add_ContentQueryServiceServicer_to_server,
+                    Content(ContentQueries(store), None), private_tls=True)
         return
     authorizer = CommandAuthorizer(os.getenv('CONTENT_IAM_ADDRESS', 'iam:50051'))
     transport = ContentTransport(store, authorizer, settings)

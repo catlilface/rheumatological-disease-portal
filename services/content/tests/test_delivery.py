@@ -1,11 +1,24 @@
 """Wire validation, transactional delivery, and publisher recovery."""
 from dataclasses import replace
 import json
+import os
 import unittest
+from unittest.mock import ANY, patch
 
 from contracts.common.v1 import metadata_pb2 as meta
 from services.content.messaging import Record, decode_command, envelope_for, HEADER, WireError
 from .test_workflow import command
+
+
+class ReadServerStartup(unittest.IsolatedAsyncioTestCase):
+    async def test_grpc_requires_mtls_with_command_delivery_disabled(self):
+        from services.content import main
+
+        for env in ({}, {'CONTENT_COMMANDS_ENABLED': 'false'}):
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True), patch.object(main, 'serve') as serve:
+                await main.main()
+                serve.assert_awaited_once_with('content', main.rpc.add_ContentQueryServiceServicer_to_server, ANY,
+                                               private_tls=True)
 
 
 def record_for(cmd, *, offset=0):

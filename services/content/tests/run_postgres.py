@@ -97,7 +97,8 @@ def main():
         protos = [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / 'contracts').glob('*/v1/*.proto'))]
         subprocess.run([sys.executable, '-m', 'grpc_tools.protoc', '-I.', f'--python_out={generated}',
                         f'--grpc_python_out={generated}', *protos], cwd=ROOT, check=True)
-        env = {**os.environ, 'PYTHONPATH': os.pathsep.join([generated, str(ROOT)]), 'PYTHONUTF8': '1'}
+        python_paths = [generated, str(ROOT), str(ROOT / 'packages/service-runtime')]
+        env = {**os.environ, 'PYTHONPATH': os.pathsep.join(python_paths), 'PYTHONUTF8': '1'}
         child = [sys.executable, str(Path(__file__).resolve()), '--worker']
         if args.unit:
             return subprocess.run([*child, '--unit'], cwd=ROOT, env=env).returncode
