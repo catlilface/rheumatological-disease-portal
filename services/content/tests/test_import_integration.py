@@ -15,6 +15,7 @@ from services.content.corpus import load_corpus
 from services.content.import_materials import HttpAPI, Importer, ImportFailure
 from services.content.transport import ContentTransport, DeliverySettings
 from .test_read_transport import TransportFixture
+from .go_container import go_container_args
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -28,8 +29,7 @@ class CorpusIntegration(TransportFixture, unittest.TestCase):
     def test_corpus_recovery_repetition_attribution_and_public_http_grpc(self):
         binary = ROOT / '.superpowers/mis34-go' / ('content-import.test.exe' if sys.platform == 'win32' else 'content-import.test')
         build_env = {**os.environ, 'GOOS': 'windows' if sys.platform == 'win32' else 'linux', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'}
-        subprocess.run(['docker', 'run', '--rm', '--mount', f'type=bind,source={ROOT},target=/src', '-w', '/src/services/bff',
-                        '-e', 'GOMODCACHE=/src/.superpowers/mis34-go/mod', '-e', 'GOCACHE=/src/.superpowers/mis34-go/build',
+        subprocess.run(['docker', 'run', '--rm', *go_container_args(ROOT),
                         '-e', 'GOOS', '-e', 'GOARCH', '-e', 'CGO_ENABLED', os.environ['CONTENT_TEST_GO_IMAGE'],
                         'go', 'test', '-c', '-o', '/src/.superpowers/mis34-go/' + binary.name, './app'], check=True, env=build_env)
         prefix = os.environ['CONTENT_TEST_TOPIC_PREFIX']

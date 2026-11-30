@@ -48,11 +48,12 @@ def prepare_bff(port, password, app_password):
 
 def main():
     if '--worker' in sys.argv:
-        from services.content.tests import test_postgres, test_kafka, test_read_transport, test_import_integration
+        from services.content.tests import test_postgres, test_kafka, test_read_transport, test_import_integration, test_go_container_permissions
         test_postgres.CONNECT = lambda: connect(host='127.0.0.1', port=int(os.environ['CONTENT_TEST_PORT']),
                                                 database='mis_content', user='mis_content_app',
                                                 password=os.environ['CONTENT_TEST_PASSWORD'], timeout=5)
-        suite = unittest.defaultTestLoader.loadTestsFromModule(test_kafka)
+        suite = unittest.defaultTestLoader.loadTestsFromModule(test_go_container_permissions)
+        suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(test_kafka))
         suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(test_read_transport))
         suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(test_import_integration))
         return not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()

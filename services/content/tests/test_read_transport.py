@@ -27,6 +27,7 @@ from services.iam.tests.fixtures import staff_fixture
 from services.iam.tests.test_service_access import certificates
 from . import test_postgres
 from .test_workflow import command
+from .go_container import go_container_args
 
 
 class TransportFixture:
@@ -140,9 +141,8 @@ class ReadTransport(TransportFixture, unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         binary = root / '.superpowers/mis34-go' / ('content-http.test.exe' if sys.platform == 'win32' else 'content-http.test')
         env = {**os.environ, 'GOOS': 'windows' if sys.platform == 'win32' else 'linux', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'}
-        subprocess.run(['docker', 'run', '--rm', '--mount', f'type=bind,source={root},target=/src',
-                        '-w', '/src/services/bff', '-e', 'GOMODCACHE=/src/.superpowers/mis34-go/mod',
-                        '-e', 'GOCACHE=/src/.superpowers/mis34-go/build', '-e', 'GOOS', '-e', 'GOARCH', '-e', 'CGO_ENABLED',
+        subprocess.run(['docker', 'run', '--rm', *go_container_args(root),
+                        '-e', 'GOOS', '-e', 'GOARCH', '-e', 'CGO_ENABLED',
                         os.environ['CONTENT_TEST_GO_IMAGE'], 'go', 'test', '-c', '-o', '/src/.superpowers/mis34-go/' + binary.name, './app'],
                        check=True, env=env)
         prefix = os.environ['CONTENT_TEST_TOPIC_PREFIX']

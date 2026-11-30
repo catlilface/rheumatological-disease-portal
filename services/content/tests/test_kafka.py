@@ -32,6 +32,7 @@ from services.content.transport import CommandAuthorizer, ContentTransport, Deli
 from services.content.workflow import ContentWorkflow
 from . import test_postgres
 from .test_workflow import command
+from .go_container import go_container_args
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -93,8 +94,7 @@ class KafkaRecovery(unittest.TestCase):
                                            'MIS34_SUBJECT_ID', 'MIS34_SESSION_ID', 'MIS34_COMMAND_TOPIC',
                                            *(extra or {}).keys()) for part in ('--env', name)]
                 subprocess.run(['docker', 'run', '--rm', '--network', os.environ['CONTENT_TEST_NETWORK'],
-                                '--mount', f'type=bind,source={ROOT},target=/src', '-w', '/src/services/bff',
-                                '-e', 'GOMODCACHE=/src/.superpowers/mis34-go/mod', '-e', 'GOCACHE=/src/.superpowers/mis34-go/build',
+                                *go_container_args(ROOT),
                                 *flags, os.environ['CONTENT_TEST_GO_IMAGE'], 'go', 'test', '-count=1', '-v',
                                 *(['./pkg/delivery', './app'] if pattern.startswith('^TestDelivery') else ['./internal/repo/content']),
                                 '-run', pattern],
