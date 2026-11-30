@@ -155,6 +155,20 @@ describe('BFF client', () => {
     ])
   })
 
+  it('does not create a guest when the session endpoint returns a server error', async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        Response.json({ code: 'SESSION_REQUIRED' }, { status: 503 }),
+      )
+    await expect(
+      createBffClient(fetcher).ensureSession()(signal, pending),
+    ).rejects.toMatchObject({ status: 503, retryable: true })
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual([
+      '/api/v1/auth/session',
+    ])
+  })
+
   it('rotates only once for concurrent expired requests, without creating a guest', async () => {
     let valid = false
     const fetcher = vi.fn<typeof fetch>(async (path) => {

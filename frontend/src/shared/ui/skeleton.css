@@ -1,0 +1,38 @@
+.skeleton {
+  display: block;
+  min-block-size: 1em;
+  border-radius: 0.4rem;
+  background-color: light-dark(rgb(91 155 177 / 20%), rgb(149 208 227 / 19%));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    background-image: linear-gradient(
+      105deg,
+      transparent 34%,
+      var(--glass-glint) 50%,
+      transparent 66%
+    );
+    background-size: 250% 100%;
+    animation: skeleton-sheen 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes skeleton-sheen {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -65% 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .skeleton {
+    forced-color-adjust: none;
+    background: GrayText;
+    opacity: 0.28;
+    animation: none;
+  }
+}

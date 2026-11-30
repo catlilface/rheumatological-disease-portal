@@ -4,6 +4,7 @@ import type {
   ArticlePage,
   Explanation,
   Material,
+  MedicalDataPolicy,
   Operation,
   Principal,
   Receipt,
@@ -238,30 +239,63 @@ export function createBffClient(
     }
   }
 
-  function ensureSession(): Command<Principal> {
+  function sessionResolver(announceGuest: boolean) {
     const { path, init } = post(
       '/auth/guest-sessions',
       undefined,
       crypto.randomUUID(),
     )
-    return async (signal) => {
+    return async (signal: AbortSignal) => {
       try {
         return await get<Principal>('/auth/session', signal)
       } catch (error) {
-        if (!(error instanceof BffError) || error.code !== 'SESSION_REQUIRED')
-          throw error
+        if (!expired(error)) throw error
         const principal = await json<Principal>(
           await request(path, signal, init),
         )
-        notifySessionChange(true)
+        if (announceGuest) notifySessionChange(true)
         return principal
       }
     }
   }
 
   return {
-    ensureSession,
+    ensureSession: (): Command<Principal> => sessionResolver(true),
     principal: (signal: AbortSignal) => get<Principal>('/auth/session', signal),
+    medicalDataPolicy: (signal: AbortSignal) =>
+      get<MedicalDataPolicy>('/auth/medical-data-policy', signal),
+    async registerPatient(
+      email: string,
+      password: string,
+      version: string,
+      key: string,
+      signal: AbortSignal,
+    ) {
+      const { path, init } = post(
+        '/auth/registrations',
+        {
+          email,
+          password,
+          medical_data_consent: { accepted: true, version },
+        },
+        key,
+      )
+      let response: Response
+      try {
+        response = await send(path, signal, init)
+      } catch (error) {
+        if (!expired(error)) throw error
+        const current = await sessionResolver(false)(signal)
+        if (current.kind !== 'guest') {
+          notifySessionChange(true)
+          throw new BffError('SESSION_CHANGED', 409)
+        }
+        response = await send(path, signal, init)
+      }
+      const principal = await json<Principal>(response)
+      notifySessionChange(true)
+      return principal
+    },
     async signIn(email: string, password: string, signal: AbortSignal) {
       const { path, init } = post('/auth/session', { email, password })
       const principal = await json<Principal>(await send(path, signal, init))

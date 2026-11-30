@@ -1,0 +1,244 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, expect, it, vi } from 'vitest'
+import { t } from '@shared/i18n'
+import App from './App'
+
+const email = 'patient@example.test'
+const password = 'example-password'
+const principal = {
+  kind: 'member',
+  roles: ['patient'],
+  session_id: 'test-session',
+}
+const policy = {
+  version: 'test-v1',
+  text: 'Example consent',
+  document_url: '/policy/personal-info-agreement.pdf',
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+function renderCabinet() {
+  render(
+    <MemoryRouter initialEntries={['/cabinet']}>
+      <App />
+    </MemoryRouter>,
+  )
+}
+
+it('retries registration with the same key after a network error and an expired guest session', async () => {
+  let signedIn = false
+  let renewedGuest = false
+  const keys: string[] = []
+  const requests: {
+    body: unknown
+    marker: string | null
+    credentials?: RequestCredentials
+  }[] = []
+  const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
+    switch (path) {
+      case '/api/v1/auth/session':
+        return signedIn
+          ? Response.json(principal)
+          : Response.json({ code: 'SESSION_REQUIRED' }, { status: 401 })
+      case '/api/v1/auth/session/refresh':
+        return Response.json({ code: 'SESSION_REQUIRED' }, { status: 401 })
+      case '/api/v1/auth/guest-sessions':
+        renewedGuest = true
+        return Response.json(
+          { ...principal, kind: 'guest', roles: [] },
+          { status: 201 },
+        )
+      case '/api/v1/auth/medical-data-policy':
+        return Response.json(policy)
+      case '/api/v1/auth/registrations': {
+        const headers = new Headers(init?.headers)
+        keys.push(headers.get('Idempotency-Key') ?? '')
+        requests.push({
+          body: JSON.parse(String(init?.body)),
+          marker: headers.get('X-Portal-Request'),
+          credentials: init?.credentials,
+        })
+        if (keys.length === 1) throw new TypeError('Network interrupted')
+        if (!renewedGuest)
+          return Response.json({ code: 'SESSION_REQUIRED' }, { status: 401 })
+        signedIn = true
+        return Response.json(principal, { status: 201 })
+      }
+      case '/api/v1/me/onboarding':
+        return Response.json({
+          completed: false,
+          diagnosis: null,
+          medications: [],
+          reminders: {},
+        })
+      case '/api/v1/me/screening-results?limit=20&offset=0':
+        return Response.json({ items: [], total: 0, limit: 20 })
+      default:
+        return Response.json({}, { status: 404 })
+    }
+  })
+  vi.stubGlobal('fetch', fetcher)
+  renderCabinet()
+  fireEvent.click(
+    await screen.findByRole('button', { name: t('auth.createAccount') }),
+  )
+  const form = await screen.findByRole('group', {
+    name: t('auth.createAccount'),
+  })
+  const fields = within(form)
+  expect(
+    fields.getByRole('link', { name: t('auth.policyDocument') }),
+  ).toHaveAttribute('href', policy.document_url)
+  fireEvent.input(fields.getByLabelText(t('cabinet.email')), {
+    target: { value: email },
+  })
+  fireEvent.input(
+    fields.getByLabelText(t('cabinet.password'), { exact: true }),
+    { target: { value: password } },
+  )
+  const confirmation = fields.getByLabelText(t('auth.passwordConfirmation'))
+  fireEvent.input(confirmation, { target: { value: 'different-password' } })
+  fireEvent.click(
+    fields.getByRole('checkbox', { name: t('auth.acceptConsent') }),
+  )
+  const submit = fields.getByRole('button', { name: t('auth.createAccount') })
+  fireEvent.click(submit)
+  expect(
+    await screen.findByText(t('auth.passwordMismatch')),
+  ).toBeInTheDocument()
+  expect(keys).toHaveLength(0)
+  fireEvent.input(confirmation, { target: { value: password } })
+  fireEvent.click(submit)
+  expect(await screen.findByText(t('api.error'))).toBeInTheDocument()
+  fireEvent.input(confirmation, { target: { value: 'different-password' } })
+  fireEvent.input(confirmation, { target: { value: password } })
+  const consent = fields.getByRole('checkbox', {
+    name: t('auth.acceptConsent'),
+  })
+  fireEvent.click(consent)
+  fireEvent.click(consent)
+  fireEvent.click(submit)
+  expect(await screen.findByLabelText(t('cabinet.name'))).toBeInTheDocument()
+  expect(renewedGuest).toBe(true)
+  expect(keys).toHaveLength(3)
+  expect(keys[0]).toMatch(/^[a-f0-9-]{36}$/)
+  expect(keys.slice(1)).toEqual([keys[0], keys[0]])
+  expect(requests[2]).toEqual({
+    body: {
+      email,
+      password,
+      medical_data_consent: { accepted: true, version: policy.version },
+    },
+    marker: '1',
+    credentials: 'include',
+  })
+})
+
+it('shows invalid credentials and permits a corrected sign-in', async () => {
+  let signedIn = false
+  const attempts: unknown[] = []
+  let rejectSignIn!: () => void
+  const firstAttempt = new Promise<void>((resolve) => {
+    rejectSignIn = resolve
+  })
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path === '/api/v1/auth/session' && init?.method === 'POST') {
+      attempts.push(JSON.parse(String(init.body)))
+      if (attempts.length === 1) {
+        await firstAttempt
+        return Response.json({ code: 'INVALID_CREDENTIALS' }, { status: 401 })
+      }
+      signedIn = true
+      return Response.json({ ...principal, kind: 'staff', roles: ['editor'] })
+    }
+    if (signedIn)
+      return Response.json({ ...principal, kind: 'staff', roles: ['editor'] })
+    return Response.json({ code: 'SESSION_REQUIRED' }, { status: 401 })
+  })
+  renderCabinet()
+  const form = await screen.findByRole('group', { name: t('auth.signIn') })
+  fireEvent.input(within(form).getByLabelText(t('cabinet.email')), {
+    target: { value: email },
+  })
+  const field = within(form).getByLabelText(t('cabinet.password'))
+  fireEvent.input(field, { target: { value: 'incorrect' } })
+  const submit = within(form).getByRole('button', { name: t('cabinet.login') })
+  fireEvent.click(submit)
+  const registration = screen.getByRole('button', {
+    name: t('auth.createAccount'),
+  })
+  expect(registration).toBeDisabled()
+  fireEvent.click(registration)
+  expect(form).toBeInTheDocument()
+  rejectSignIn()
+  expect(
+    await screen.findByText(t('auth.invalidCredentials')),
+  ).toBeInTheDocument()
+  fireEvent.input(field, { target: { value: password } })
+  fireEvent.click(submit)
+  expect(
+    await screen.findByRole('button', { name: t('cabinet.logout') }),
+  ).toBeInTheDocument()
+  expect(attempts).toEqual([
+    { email, password: 'incorrect' },
+    { email, password },
+  ])
+})
+it('requires a new consent after the server changes its policy version', async () => {
+  let version = policy.version
+  const submitted: unknown[] = []
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path === '/api/v1/auth/session') {
+      return Response.json({ ...principal, kind: 'guest', roles: [] })
+    }
+    if (path === '/api/v1/auth/medical-data-policy') {
+      return Response.json({ ...policy, version })
+    }
+    if (path === '/api/v1/auth/registrations') {
+      submitted.push(JSON.parse(String(init?.body)).medical_data_consent)
+      version = 'test-v2'
+      return Response.json(
+        { code: 'CONSENT_VERSION_MISMATCH' },
+        { status: 400 },
+      )
+    }
+    return Response.json({}, { status: 404 })
+  })
+  renderCabinet()
+  fireEvent.click(
+    await screen.findByRole('button', { name: t('auth.createAccount') }),
+  )
+  const form = await screen.findByRole('group', {
+    name: t('auth.createAccount'),
+  })
+  const fields = within(form)
+  fireEvent.input(fields.getByLabelText(t('cabinet.email')), {
+    target: { value: email },
+  })
+  fireEvent.input(
+    fields.getByLabelText(t('cabinet.password'), { exact: true }),
+    { target: { value: password } },
+  )
+  fireEvent.input(fields.getByLabelText(t('auth.passwordConfirmation')), {
+    target: { value: password },
+  })
+  fireEvent.click(
+    fields.getByRole('checkbox', { name: t('auth.acceptConsent') }),
+  )
+  fireEvent.click(fields.getByRole('button', { name: t('auth.createAccount') }))
+  expect(await screen.findByText(t('auth.consentChanged'))).toBeInTheDocument()
+  expect(
+    fields.getByRole('checkbox', { name: t('auth.acceptConsent') }),
+  ).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: t('auth.reloadConsent') }))
+  const reloaded = within(
+    await screen.findByRole('group', { name: t('auth.createAccount') }),
+  )
+  expect(
+    reloaded.getByRole('checkbox', { name: t('auth.acceptConsent') }),
+  ).not.toBeChecked()
+  expect(screen.queryByText(t('auth.consentChanged'))).not.toBeInTheDocument()
+  expect(submitted).toEqual([{ accepted: true, version: policy.version }])
+})
