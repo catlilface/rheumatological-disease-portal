@@ -1,0 +1,185 @@
+package documents
+
+import (
+	"context"
+	"errors"
+	"io"
+	"time"
+)
+
+const (
+	maxDecisionTTL = 5 * time.Second
+	renewBefore    = time.Second
+	chunkSize      = 64 * 1024
+)
+
+var (
+	ErrDenied      = errors.New("document unavailable")
+	ErrUnavailable = errors.New("authorization unavailable")
+)
+
+type Actor struct {
+	SubjectID string
+	SessionID string
+	Token     string
+}
+
+type Document struct {
+	ID, OwnerID, ObjectKey, ResultID, Filename, MediaType string
+	ResultVersion                                         uint64
+	ReportID                                              string
+	CreatedAt, AccessExpiresAt                            time.Time
+	Size                                                  int64
+}
+
+type Grant struct {
+	ExpiresAt time.Time
+	Revoked   bool
+}
+
+type Repository interface {
+	Lookup(ctx context.Context, documentID, subjectID string) (Document, Grant, error)
+}
+
+type Authority interface {
+	Check(ctx context.Context, actor Actor, document Document, action string) (time.Time, error)
+}
+
+type Source interface {
+	Available(ctx context.Context, actor Actor, resultID string, version uint64) (bool, error)
+}
+
+type Objects interface {
+	Open(ctx context.Context, key string) (io.ReadCloser, error)
+}
+
+type Service struct {
+	Repository Repository
+	Authority  Authority
+	Source     Source
+	Objects    Objects
+}
+
+func (s Service) authorize(ctx context.Context, actor Actor, id, action string, previous time.Time) (Document, time.Time, error) {
+	if actor.SubjectID == "" || actor.SessionID == "" || actor.Token == "" || id == "" {
+		return Document{}, time.Time{}, ErrDenied
+	}
+	limit := time.Now().Add(maxDecisionTTL)
+	deadline := limit
+	if !previous.IsZero() && previous.Before(deadline) {
+		deadline = previous
+	}
+	checkCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	document, grant, err := s.Repository.Lookup(checkCtx, id, actor.SubjectID)
+	if err != nil && !errors.Is(err, ErrDenied) {
+		return Document{}, time.Time{}, ErrUnavailable
+	}
+	if errors.Is(err, ErrDenied) {
+		document = Document{ID: id}
+	}
+	accessResource := document
+	if document.ID != id || grant.Revoked || !time.Now().Before(grant.ExpiresAt) {
+		accessResource.OwnerID = ""
+	}
+	decision, err := s.Authority.Check(checkCtx, actor, accessResource, action)
+	if err != nil {
+		if errors.Is(err, ErrDenied) {
+			return Document{}, time.Time{}, ErrDenied
+		}
+		return Document{}, time.Time{}, ErrUnavailable
+	}
+	expiry := decision
+	for _, bound := range []time.Time{grant.ExpiresAt, limit} {
+		if bound.Before(expiry) {
+			expiry = bound
+		}
+	}
+	if document.ID != id || document.OwnerID != actor.SubjectID || grant.Revoked || !time.Now().Before(expiry) {
+		return Document{}, time.Time{}, ErrDenied
+	}
+	available, err := s.Source.Available(checkCtx, actor, document.ResultID, document.ResultVersion)
+	if err != nil || checkCtx.Err() != nil {
+		return Document{}, time.Time{}, ErrUnavailable
+	}
+	if !available || !time.Now().Before(expiry) {
+		return Document{}, time.Time{}, ErrDenied
+	}
+	document.AccessExpiresAt = grant.ExpiresAt
+	return document, expiry, nil
+}
+
+func (s Service) Metadata(ctx context.Context, actor Actor, id string) (Document, error) {
+	document, _, err := s.authorize(ctx, actor, id, "getFile", time.Time{})
+	return document, err
+}
+
+// Download hands each frame a context bounded by its current authorization.
+func (s Service) Download(ctx context.Context, actor Actor, id string, metadata func(context.Context, Document) error, send func(context.Context, []byte) error) error {
+	document, expiry, err := s.authorize(ctx, actor, id, "downloadFile", time.Time{})
+	if err != nil {
+		return err
+	}
+	if document.Size < 0 {
+		return ErrUnavailable
+	}
+	body, err := s.Objects.Open(ctx, document.ObjectKey)
+	if err != nil {
+		return err
+	}
+	defer body.Close()
+	if !time.Now().Before(expiry) {
+		return ErrUnavailable
+	}
+	frameCtx, cancel := context.WithDeadline(ctx, expiry)
+	err = metadata(frameCtx, document)
+	cancel()
+	if err != nil {
+		return err
+	}
+
+	buffer := make([]byte, chunkSize)
+	for remaining := document.Size; remaining > 0; {
+		if time.Until(expiry) <= renewBefore {
+			current, renewed, err := s.authorize(ctx, actor, id, "downloadFile", expiry)
+			if err != nil {
+				return err
+			}
+			if current != document {
+				return ErrDenied
+			}
+			expiry = renewed
+		}
+		readCtx, cancelRead := context.WithDeadline(ctx, expiry)
+		stopRead := context.AfterFunc(readCtx, func() { _ = body.Close() })
+		n, err := body.Read(buffer[:min(int64(len(buffer)), remaining)])
+		stopRead()
+		cancelRead()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !time.Now().Before(expiry) {
+			return ErrUnavailable
+		}
+		if n == 0 {
+			if err == nil || errors.Is(err, io.EOF) {
+				return io.ErrUnexpectedEOF
+			}
+			return err
+		}
+		frameCtx, cancel := context.WithDeadline(ctx, expiry)
+		sendErr := send(frameCtx, buffer[:n:n])
+		cancel()
+		if sendErr != nil {
+			return sendErr
+		}
+		remaining -= int64(n)
+		if err != nil && !(errors.Is(err, io.EOF) && remaining == 0) {
+			if errors.Is(err, io.EOF) {
+				return io.ErrUnexpectedEOF
+			}
+			return err
+		}
+	}
+	return nil
+}

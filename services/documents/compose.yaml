@@ -1,0 +1,54 @@
+services:
+  documents:
+    build:
+      network: "${DOCUMENTS_BUILD_NETWORK:-default}"
+      context: .
+      dockerfile: services/documents/Dockerfile
+    networks: [rpc, databases, objects]
+    volumes:
+      - "${MIS_SECRET_DIR:-./.secrets}/db/apps/files:/run/secrets/db-password:ro"
+      - "${MIS_SECRET_DIR:-./.secrets}/portal-tls-v2/documents:/run/documents-tls:ro"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      iam:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+      screening:
+        condition: service_healthy
+
+  iam:
+    build:
+      network: "${DOCUMENTS_BUILD_NETWORK:-default}"
+
+  screening:
+    build:
+      network: "${DOCUMENTS_BUILD_NETWORK:-default}"
+    environment:
+      SCREENING_MOCK: "1"
+      SCREENING_STORAGE: postgres
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          from pathlib import Path; import grpc;
+          from grpc_health.v1 import health_pb2 as p, health_pb2_grpc as g;
+          d = Path('/run/iam-tls');
+          creds = grpc.ssl_channel_credentials((d/'ca.crt').read_bytes(), (d/'tls.key').read_bytes(), (d/'tls.crt').read_bytes());
+          channel = grpc.secure_channel('localhost:50051', creds, options=[('grpc.ssl_target_name_override', 'screening')]);
+          assert g.HealthStub(channel).Check(p.HealthCheckRequest(), timeout=3).status == 1
+
+  documents-smoke:
+    profiles: [tools]
+    build:
+      network: "${DOCUMENTS_BUILD_NETWORK:-default}"
+      context: .
+      dockerfile: services/documents/tests/Dockerfile
+    networks: [rpc, databases, objects]
+    volumes:
+      - "${MIS_SECRET_DIR:-./.secrets}/portal-tls-v2/bff:/run/fixture-tls:ro"
+      - "${MIS_SECRET_DIR:-./.secrets}/db/apps/files:/run/secrets/files-password:ro"
+      - "${MIS_SECRET_DIR:-./.secrets}/db/apps/screening:/run/secrets/screening-password:ro"
