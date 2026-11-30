@@ -23,9 +23,15 @@ def service_authorized(method):
     @wraps(method)
     def call(self, request, context):
         caller = context.auth_context().get('x509_common_name')
-        if caller != [b'bff'] and not (caller == [b'screening'] and method.__name__ == 'Authenticate'):
+        if caller == [b'documents']:
+            if (method.__name__ != 'CheckAccess' or request.resource.resource_type != 'result'
+                    or request.action not in ('getFile', 'downloadFile') or request.resource.version < 1):
+                context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
+        elif caller != [b'bff'] and not (caller == [b'screening'] and method.__name__ == 'Authenticate'):
             context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         try:
+            if caller == [b'documents']:
+                return self.sessions.check(request, audience='documents')
             return method(self, request)
         except Denied as error:
             context.abort(error.status, error.status.name)
