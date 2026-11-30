@@ -79,9 +79,10 @@ func TestDocumentsGRPC(t *testing.T) {
 	content := strings.Repeat("x", 65537)
 	var reads atomic.Int32
 	var corrupted atomic.Bool
+	var missing atomic.Bool
 	filer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reads.Add(1)
-		if r.URL.Path != "/reports/result.pdf" {
+		if missing.Load() || r.URL.Path != "/reports/result.pdf" {
 			http.NotFound(w, r)
 			return
 		}
@@ -171,6 +172,18 @@ func TestDocumentsGRPC(t *testing.T) {
 			}
 			break
 		}
+	}
+
+	missing.Store(true)
+	if _, err := client.GetFile(ctx, &pb.GetFileRequest{Context: request.Context, FileId: "file"}); err != nil {
+		t.Fatalf("expected metadata to remain available: %v", err)
+	}
+	stream, err = client.DownloadFile(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stream.Recv(); status.Code(err) != codes.Unavailable {
+		t.Fatalf("missing object returned %v, want UNAVAILABLE", err)
 	}
 
 	p.live.Store(false)
