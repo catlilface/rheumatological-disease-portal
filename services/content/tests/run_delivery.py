@@ -75,8 +75,7 @@ def main():
                         env={**os.environ, 'POSTGRES_PASSWORD': password})
             port = int(docker('port', pg, '5432/tcp').rsplit(':', 1)[1])
             prepare_content(port, password, app_password, [str(uuid7()) for _ in range(3)])
-            # Isolate the PDF corpus from tests that reserve/delete doctor-route.
-            # This clones only this runner's newly created, disposable database.
+            # Keep the PDF corpus and transport fixtures in separate disposable databases.
             with closing(connect(host='127.0.0.1', port=port, user='postgres', password=password, database='postgres')) as db:
                 db.autocommit = True
                 cur = db.cursor()

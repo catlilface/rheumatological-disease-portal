@@ -1,7 +1,7 @@
 """Public Content filtering/pagination on one PostgreSQL snapshot."""
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import unittest
 from unittest.mock import patch
 
@@ -23,8 +23,10 @@ class PublicQueries(unittest.TestCase):
         self.workflow = ContentWorkflow(self.store, authorize, clock=lambda: self.now)
         self.tag = 'QUERY_' + command().metadata.command_id
 
-    def material(self, *, published=True, kind=content.MATERIAL_KIND_ARTICLE, section='diseases'):
+    def material(self, *, published=True, kind=content.MATERIAL_KIND_ARTICLE, section='diseases', slug=None):
         cmd = command()
+        if slug is not None:
+            cmd.create.content.slug = slug
         cmd.create.content.kind, cmd.create.content.section = kind, section
         cmd.create.content.disease_tag = self.tag if kind == content.MATERIAL_KIND_ARTICLE else ''
         self.workflow.execute(cmd)
@@ -39,6 +41,34 @@ class PublicQueries(unittest.TestCase):
         req = api.ListPublishedArticlesRequest(disease_tag=self.tag)
         req.page.page_size = size
         return req
+
+    def test_default_doctor_route_selects_latest_current_publication_without_canonical_slug(self):
+        older, older_slug = self.material(kind=content.MATERIAL_KIND_DOCTOR_ROUTE, section='')
+        self.addCleanup(self.workflow.execute, command('unpublish', older, 4, actor=ADMIN))
+        self.now += timedelta(seconds=1)
+        latest, _ = self.material(kind=content.MATERIAL_KIND_DOCTOR_ROUTE, section='')
+        unpublish_latest = command('unpublish', latest, 4, actor=ADMIN)
+        self.addCleanup(self.workflow.execute, unpublish_latest)
+        self.now += timedelta(seconds=1)
+        self.material(kind=content.MATERIAL_KIND_DOCTOR_ROUTE, section='', published=False)
+
+        self.assertEqual(self.queries.doctor_route('').route_id, latest)
+        self.assertEqual(self.queries.doctor_route(older).route_id, older)
+        self.assertEqual(self.queries.doctor_route(older_slug).route_id, older)
+        self.workflow.execute(unpublish_latest)
+        self.assertEqual(self.queries.doctor_route('').route_id, older)
+
+    def test_default_doctor_route_prefers_the_canonical_publication(self):
+        canonical, _ = self.material(kind=content.MATERIAL_KIND_DOCTOR_ROUTE, section='', slug='doctor-route')
+        unpublish_canonical = command('unpublish', canonical, 4, actor=ADMIN)
+        self.addCleanup(self.workflow.execute, unpublish_canonical)
+        self.now += timedelta(seconds=1)
+        other, _ = self.material(kind=content.MATERIAL_KIND_DOCTOR_ROUTE, section='')
+        self.addCleanup(self.workflow.execute, command('unpublish', other, 4, actor=ADMIN))
+        self.assertEqual(self.queries.doctor_route('').route_id, canonical)
+        self.assertEqual(self.queries.doctor_route(other).route_id, other)
+        self.workflow.execute(unpublish_canonical)
+        self.assertEqual(self.queries.doctor_route('').route_id, other)
 
     def test_filtering_excludes_drafts_routes_and_other_sections_before_total_and_page(self):
         public, slug = self.material()

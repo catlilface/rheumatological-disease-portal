@@ -249,7 +249,7 @@ func TestContentHTTPFlow(t *testing.T) {
 	transition(id, "publications", 7, admin)
 	transition(id, "unpublications", 8, admin)
 	expect(request("GET", "/knowledge-base/articles/"+slug, "", "", nil), 404)
-	route, _ := create("doctor_route", "doctor-route")
+	route, _ := create("doctor_route", "route-"+tag)
 	transition(route, "submissions", 1, editor)
 	transition(route, "approvals", 2, admin)
 	transition(route, "publications", 3, admin)

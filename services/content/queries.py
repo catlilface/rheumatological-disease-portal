@@ -36,27 +36,31 @@ class ContentQueries:
         self.store = store
 
     def _published(self, kind, *, selector=None, by_id=False):
+        if selector is None:
+            # Keep the canonical route when it is published. Otherwise select
+            # the most recently published current route, with a stable tie break.
+            selection = ''' AND EXISTS (SELECT 1 FROM material_sources s WHERE s.version_id=v.id)
+                ORDER BY (m.slug=%s) DESC,v.published_at DESC,m.id ASC LIMIT 1'''
+            params = (kind, 'doctor-route')
+        else:
+            selection = ' AND m.id=%s' if by_id else ' AND m.slug=%s'
+            params = (kind, selector)
         with self.store.transaction() as tx:
             tx.cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
-            params = [kind]
-            where = ''
-            if selector is not None:
-                where = ' AND m.id=%s' if by_id else ' AND m.slug=%s'
-                params.append(selector)
-            tx.cursor.execute('SELECT m.id,m.current_version,v.snapshot ' + PUBLIC_REVISIONS + where, tuple(params))
-            rows = tx.cursor.fetchall()
-        articles = []
+            tx.cursor.execute('SELECT m.id,m.current_version,v.snapshot ' + PUBLIC_REVISIONS + selection, params)
+            row = tx.cursor.fetchone()
+        if row is None:
+            missing()
+        mid, version, snapshot = row
+        article = content.Article.FromString(bytes(snapshot))
         expected = content.MATERIAL_KIND_ARTICLE if kind == 'article' else content.MATERIAL_KIND_DOCTOR_ROUTE
-        for mid, version, snapshot in rows:
-            article = content.Article.FromString(bytes(snapshot))
-            if (article.reference.article_id != str(mid) or article.reference.version != version
-                    or article.status != content.REVIEW_STATUS_PUBLISHED or article.content.kind != expected):
-                raise QueryError(grpc.StatusCode.UNAVAILABLE, 'CONTENT_SNAPSHOT_UNAVAILABLE')
-            if article.content.sources and (
-                article.reviewer.subject_id and article.reviewer.display_name
+        if (article.reference.article_id != str(mid) or article.reference.version != version
+                or article.status != content.REVIEW_STATUS_PUBLISHED or article.content.kind != expected):
+            raise QueryError(grpc.StatusCode.UNAVAILABLE, 'CONTENT_SNAPSHOT_UNAVAILABLE')
+        if not (article.content.sources and article.reviewer.subject_id and article.reviewer.display_name
                 and article.HasField('reviewed_at') and article.HasField('published_at')):
-                articles.append(article)
-        return articles
+            missing()
+        return article
 
     def list(self, request):
         size = request.page.page_size or 20
@@ -120,16 +124,12 @@ class ContentQueries:
     def article(self, slug):
         if not slug or len(slug) > 120 or '\x00' in slug:
             missing()
-        rows = self._published('article', selector=slug)
-        if not rows: missing()
-        return rows[0]
+        return self._published('article', selector=slug)
 
     def doctor_route(self, route_id):
-        selector = route_id or 'doctor-route'
-        if len(selector) > 120 or '\x00' in selector: missing()
-        rows = self._published('doctor_route', selector=selector, by_id=uuid7_string(selector))
-        if not rows: missing()
-        article = rows[0]
+        if route_id and (len(route_id) > 120 or '\x00' in route_id):
+            missing()
+        article = self._published('doctor_route', selector=route_id or None, by_id=uuid7_string(route_id))
         return content.DoctorRoute(route_id=article.reference.article_id, version=article.reference.version,
                                    title=article.content.title, body_markdown=article.content.body_markdown,
                                    sources=article.content.sources, reviewer=article.reviewer,
