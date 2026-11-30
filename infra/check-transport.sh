@@ -16,15 +16,32 @@ for endpoint in postgres:5432 qdrant:6333 seaweedfs:8888; do
     fi
 done
 SH
+run content python - <<'PY'
+from pathlib import Path
+import grpc
+from grpc_health.v1 import health_pb2 as p, health_pb2_grpc as g
+root=Path('/run/iam-tls')
+creds=grpc.ssl_channel_credentials((root/'ca.crt').read_bytes(),(root/'tls.key').read_bytes(),(root/'tls.crt').read_bytes())
+print('Checking Content -> IAM mTLS health',flush=True)
+with grpc.secure_channel('iam:50051',creds) as channel:
+    grpc.channel_ready_future(channel).result(timeout=30)
+    result=g.HealthStub(channel).Check(p.HealthCheckRequest(),timeout=5)
+    assert result.status==p.HealthCheckResponse.SERVING,'IAM mTLS health is not SERVING'
+print('OK: Content -> IAM mTLS health')
+PY
 run iam python - <<'PY'
 from pathlib import Path
 import grpc
 from contracts.grpc.v1 import iam_pb2 as p, iam_pb2_grpc as g
 creds=grpc.ssl_channel_credentials(Path('/run/iam-tls/ca.crt').read_bytes())
-with grpc.secure_channel('iam:50051',creds) as channel:
+# Test client-certificate rejection independently of Service hairpin routing and
+# NetworkPolicy. Keep verifying IAM's certificate against its DNS identity.
+with grpc.secure_channel('127.0.0.1:50051',creds,options=[('grpc.ssl_target_name_override','iam')]) as channel:
     try: g.IamServiceStub(channel).CreateGuestSession(p.CreateGuestSessionRequest(),timeout=3)
-    except grpc.RpcError as error: assert error.code()==grpc.StatusCode.UNAVAILABLE
+    except grpc.RpcError as error:
+        assert error.code()==grpc.StatusCode.UNAVAILABLE,f'Expected mTLS rejection UNAVAILABLE, got {error.code().name}'
     else: raise AssertionError('IAM accepted a client without a service certificate')
+print('OK: IAM rejects a client without a service certificate over loopback')
 PY
 run content python - <<'PY'
 from pathlib import Path
@@ -32,9 +49,10 @@ import grpc
 from contracts.grpc.v1 import content_pb2 as p, content_pb2_grpc as g
 root=Path('/run/iam-tls')
 creds=grpc.ssl_channel_credentials((root/'ca.crt').read_bytes(),(root/'tls.key').read_bytes(),(root/'tls.crt').read_bytes())
-with grpc.secure_channel('content:50051',creds) as channel:
+with grpc.secure_channel('127.0.0.1:50051',creds,options=[('grpc.ssl_target_name_override','content')]) as channel:
     page=g.ContentQueryServiceStub(channel).ListPublishedArticles(p.ListPublishedArticlesRequest(),timeout=5)
     assert page.HasField('total') and page.total>=len(page.articles)
+print('OK: Content mTLS query over loopback')
 PY
 run screening python - <<'PY'
 import grpc
