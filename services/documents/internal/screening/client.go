@@ -29,7 +29,7 @@ func (c Client) Available(ctx context.Context, actor documents.Actor, resultID s
 		Result:  &model.ResultReference{ResultId: resultID, Version: version},
 	})
 	switch status.Code(err) {
-	case codes.NotFound, codes.PermissionDenied, codes.Unauthenticated, codes.FailedPrecondition:
+	case codes.NotFound, codes.PermissionDenied, codes.Unauthenticated:
 		return false, nil
 	case codes.OK:
 		return reply.GetReference().GetResultId() == resultID && reply.GetReference().GetVersion() == version &&
