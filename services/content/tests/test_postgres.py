@@ -280,3 +280,68 @@ class DeliveryPostgres(unittest.TestCase):
             raise self.PublishFailure('MESSAGE_TOO_LARGE', permanent=True)
         self.assertTrue(self.Publisher(self.store, denied).publish_one())
         self.assertFalse(self.Publisher(self.store, lambda *args: self.fail('later version must be blocked')).publish_one())
+
+    def test_kafka_topic_failures_retry_the_same_event_before_later_versions(self):
+        from confluent_kafka import KafkaError
+        from contracts.events.v1.content_pb2 import ContentEvent
+        from services.content.outbox import KafkaPublisher
+
+        cmd = command()
+        mid = cmd.metadata.command_id
+        self.workflow.execute(cmd)
+        self.workflow.execute(command('submit_for_review', mid, 1))
+        codes = (KafkaError.TOPIC_AUTHORIZATION_FAILED, KafkaError.TOPIC_EXCEPTION)
+        outcomes = iter([KafkaError(code) for code in codes] + [None, None])
+        attempted = []
+
+        class Producer:
+            def produce(self, topic, *, value, on_delivery, **kwargs):
+                attempted.append(value)
+                on_delivery(next(outcomes), None)
+
+            def flush(self, timeout):
+                return 0
+
+        publisher = self.Publisher(self.store, KafkaPublisher(Producer()))
+        for code in codes:
+            with self.assertRaises(self.PublishFailure) as caught:
+                publisher.publish_one()
+            self.assertEqual(caught.exception.code, str(code))
+            self.assertFalse(caught.exception.permanent)
+            with self.store.transaction() as tx:
+                tx.cursor.execute('SELECT published_at,quarantined_at,publish_error FROM outbox_events WHERE entity_id=%s',
+                                  (mid,))
+                self.assertEqual(list(tx.cursor.fetchall()), [[None, None, None], [None, None, None]])
+
+        self.assertTrue(publisher.publish_one())
+        self.assertTrue(publisher.publish_one())
+        self.assertFalse(publisher.publish_one())
+        self.assertEqual(attempted[:3], [attempted[0]] * 3)
+        self.assertEqual([ContentEvent.FromString(value).metadata.entity_version for value in attempted], [1, 1, 1, 2])
+
+    def test_publisher_recovers_records_quarantined_by_older_topic_error_handling(self):
+        from dataclasses import replace
+
+        cmd = command()
+        self.workflow.execute(cmd)
+        record = replace(self.record(cmd), value=b'invalid protobuf')
+        self.Consumer(self.store, self.workflow).handle(record)
+        with self.store.transaction() as tx:
+            tx.cursor.execute("UPDATE outbox_events SET quarantined_at=now(),publish_error='29' WHERE entity_id=%s",
+                              (cmd.metadata.command_id,))
+            tx.cursor.execute("UPDATE content_dead_letters SET quarantined_at=now(),publish_error='17' WHERE source_offset=%s",
+                              (record.offset,))
+
+        topics = []
+        publisher = self.Publisher(self.store, lambda topic, *args: topics.append(topic))
+        self.assertTrue(publisher.publish_one())
+        self.assertTrue(publisher.publish_one())
+        self.assertFalse(publisher.publish_one())
+        self.assertEqual(topics, [publisher.topic, publisher.dead_topic])
+        with self.store.transaction() as tx:
+            tx.cursor.execute('SELECT published_at IS NOT NULL,quarantined_at,publish_error FROM outbox_events WHERE entity_id=%s',
+                              (cmd.metadata.command_id,))
+            self.assertEqual(tx.cursor.fetchone(), [True, None, None])
+            tx.cursor.execute('SELECT published_at IS NOT NULL,quarantined_at,publish_error FROM content_dead_letters WHERE source_offset=%s',
+                              (record.offset,))
+            self.assertEqual(tx.cursor.fetchone(), [True, None, None])

@@ -5,6 +5,11 @@ from contracts.events.v1.content_pb2 import ContentEvent
 from .messaging import HEADER, valid_topic
 
 
+# Older publishers stored INVALID_TOPIC_EXCEPTION and TOPIC_AUTHORIZATION_FAILED
+# as numeric strings in publish_error.
+_RETRYABLE_QUARANTINE_CODES = ('17', '29')
+
+
 class PublishFailure(OSError):
     def __init__(self, code, *, permanent=False):
         self.code, self.permanent = code, permanent
@@ -21,12 +26,13 @@ class OutboxPublisher:
         with self.store.transaction() as tx:
             tx.cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('content:publisher',0))")
             tx.cursor.execute('''SELECT event_id,payload FROM outbox_events AS pending
-                WHERE pending.published_at IS NULL AND pending.quarantined_at IS NULL
+                WHERE pending.published_at IS NULL
+                AND (pending.quarantined_at IS NULL OR pending.publish_error IN (%s,%s))
                 AND NOT EXISTS (SELECT 1 FROM outbox_events AS earlier
                     WHERE earlier.source=pending.source AND earlier.entity_type=pending.entity_type
                     AND earlier.entity_id=pending.entity_id AND earlier.entity_version<pending.entity_version
                     AND earlier.published_at IS NULL)
-                ORDER BY pending.occurred_at,pending.event_id LIMIT 1''')
+                ORDER BY pending.occurred_at,pending.event_id LIMIT 1''', _RETRYABLE_QUARANTINE_CODES)
             row = tx.cursor.fetchone()
             table = 'outbox_events'
             if row:
@@ -39,8 +45,9 @@ class OutboxPublisher:
             else:
                 table = 'content_dead_letters'
                 tx.cursor.execute('''SELECT event_id,source_topic,source_partition,source_offset,code,operation_id
-                    FROM content_dead_letters WHERE published_at IS NULL AND quarantined_at IS NULL
-                    ORDER BY occurred_at,event_id LIMIT 1''')
+                    FROM content_dead_letters WHERE published_at IS NULL
+                    AND (quarantined_at IS NULL OR publish_error IN (%s,%s))
+                    ORDER BY occurred_at,event_id LIMIT 1''', _RETRYABLE_QUARANTINE_CODES)
                 row = tx.cursor.fetchone()
                 if row is None:
                     return False
@@ -58,7 +65,8 @@ class OutboxPublisher:
                 tx.cursor.execute(f'UPDATE {table} SET quarantined_at=now(),publish_error=%s WHERE event_id=%s',
                                   (error.code, event_id))
             else:
-                tx.cursor.execute(f'UPDATE {table} SET published_at=now() WHERE event_id=%s', (event_id,))
+                tx.cursor.execute(f'''UPDATE {table} SET published_at=now(),quarantined_at=NULL,publish_error=NULL
+                                  WHERE event_id=%s''', (event_id,))
             return True
 
 
@@ -79,7 +87,5 @@ class KafkaPublisher:
         if not outcome:
             raise PublishFailure('ACK_TIMEOUT')
         if outcome[0] is not None:
-            error = outcome[0]
-            permanent = error.code() in {KafkaError.MSG_SIZE_TOO_LARGE, KafkaError.TOPIC_AUTHORIZATION_FAILED,
-                                        KafkaError.TOPIC_EXCEPTION}
-            raise PublishFailure(str(error.code()), permanent=permanent)
+            code = outcome[0].code()
+            raise PublishFailure(str(code), permanent=code == KafkaError.MSG_SIZE_TOO_LARGE)

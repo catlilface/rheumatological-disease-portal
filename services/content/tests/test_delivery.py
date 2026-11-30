@@ -57,6 +57,7 @@ class WireFormat(unittest.TestCase):
         with self.assertRaises(PublishFailure) as caught:
             KafkaPublisher(Producer())('topic', 'key', b'payload', [])
         self.assertTrue(caught.exception.permanent)
+        self.assertEqual(caught.exception.code, str(KafkaError.MSG_SIZE_TOO_LARGE))
     def test_wire_header_uses_the_mis29_field_names_and_protobuf_identity(self):
         cmd = command()
         record = record_for(cmd)
