@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	maxDecisionTTL = 5 * time.Second
-	renewBefore    = 4 * time.Second
-	chunkSize      = 64 * 1024
+	maxDecisionTTL       = 5 * time.Second
+	renewBefore          = 4 * time.Second
+	grantRecheckInterval = time.Second
+	chunkSize            = 64 * 1024
 )
 
 var (
@@ -116,6 +117,10 @@ func earlierDeadline(a, b time.Time) time.Time {
 	return a
 }
 
+func grantRecheckAt(expiry time.Time) time.Time {
+	return expiry.Add(-min(renewBefore, time.Until(expiry)/2))
+}
+
 func (s Service) Metadata(ctx context.Context, actor Actor, id string) (Document, error) {
 	document, _, err := s.authorize(ctx, actor, id, "getFile", time.Time{})
 	return document, err
@@ -155,14 +160,22 @@ func (s Service) Download(ctx context.Context, actor Actor, id string, metadata 
 		return ErrChecksum
 	}
 	buffer := make([]byte, chunkSize)
+	nextGrantCheck := grantRecheckAt(document.AccessExpiresAt)
 	for remaining := document.Size; remaining > 0; {
 		if !time.Now().Before(expiry) {
 			return ErrUnavailable
 		}
-		if leaseExpiry.Before(document.AccessExpiresAt) && time.Until(leaseExpiry) <= renewBefore {
+		leaseBound := leaseExpiry.Before(document.AccessExpiresAt)
+		if (leaseBound && time.Until(leaseExpiry) <= renewBefore) ||
+			(!leaseBound && !time.Now().Before(nextGrantCheck)) {
 			current, renewed, err := s.authorize(ctx, actor, id, "downloadFile", expiry)
 			if err != nil {
 				return err
+			}
+			if current.AccessExpiresAt.Equal(document.AccessExpiresAt) {
+				nextGrantCheck = time.Now().Add(grantRecheckInterval)
+			} else {
+				nextGrantCheck = grantRecheckAt(current.AccessExpiresAt)
 			}
 			document.AccessExpiresAt = current.AccessExpiresAt
 			if current != document {
