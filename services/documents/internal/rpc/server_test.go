@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"io"
@@ -77,13 +78,18 @@ func TestDocumentsGRPC(t *testing.T) {
 
 	content := strings.Repeat("x", 65537)
 	var reads atomic.Int32
+	var corrupted atomic.Bool
 	filer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reads.Add(1)
 		if r.URL.Path != "/reports/result.pdf" {
 			http.NotFound(w, r)
 			return
 		}
-		_, _ = io.WriteString(w, content)
+		payload := content
+		if corrupted.Load() {
+			payload = "y" + content[1:]
+		}
+		_, _ = io.WriteString(w, payload)
 	}))
 	defer filer.Close()
 	filerURL, err := url.Parse(filer.URL)
@@ -92,7 +98,7 @@ func TestDocumentsGRPC(t *testing.T) {
 	}
 	p := &policy{doc: documents.Document{
 		ID: "file", OwnerID: "owner", ObjectKey: "reports/result.pdf", ResultID: "result",
-		ResultVersion: 2, Size: int64(len(content)), CreatedAt: time.Now(),
+		ResultVersion: 2, Size: int64(len(content)), SHA256: sha256.Sum256([]byte(content)), CreatedAt: time.Now(),
 	}, grantExpiry: time.Now().Add(time.Minute)}
 	p.live.Store(true)
 	server := grpc.NewServer(grpc.Creds(credentials.NewTLS(&tls.Config{
@@ -152,8 +158,22 @@ func TestDocumentsGRPC(t *testing.T) {
 	if _, err := stream.Recv(); status.Code(err) != codes.NotFound || reads.Load() != 1 {
 		t.Fatalf("foreign request read storage or returned wrong status: %v", err)
 	}
-	p.live.Store(false)
 	request.Context.Actor.SubjectId = "owner"
+	corrupted.Store(true)
+	stream, err = client.DownloadFile(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := stream.Recv(); err != nil {
+			if status.Code(err) != codes.DataLoss {
+				t.Fatalf("same-length corruption returned %v, want DATA_LOSS", err)
+			}
+			break
+		}
+	}
+
+	p.live.Store(false)
 	if _, err := client.GetFile(ctx, &pb.GetFileRequest{Context: request.Context, FileId: "file"}); status.Code(err) != codes.NotFound {
 		t.Fatalf("revoked session accessed metadata: %v", err)
 	}

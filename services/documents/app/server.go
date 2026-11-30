@@ -27,7 +27,10 @@ import (
 	"portal/documents/internal/storage"
 )
 
-const shutdownTimeout = 5 * time.Second
+const (
+	shutdownTimeout    = 5 * time.Second
+	filerHeaderTimeout = 5 * time.Second
+)
 
 func Run(ctx context.Context, cfg config.Settings) error {
 	db, err := sql.Open("pgx", cfg.Database)
@@ -61,8 +64,11 @@ func Run(ctx context.Context, cfg config.Settings) error {
 		return err
 	}
 	defer listener.Close()
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = filerHeaderTimeout
+	defer transport.CloseIdleConnections()
 	httpClient := &http.Client{
-		Timeout:       2 * time.Minute,
+		Transport:     transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	service := documents.Service{

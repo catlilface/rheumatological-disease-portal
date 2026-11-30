@@ -2,6 +2,7 @@ package documents
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"strings"
@@ -54,7 +55,7 @@ func TestDownload(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := fixture{
-				document: Document{ID: "file", OwnerID: test.owner, Size: 3},
+				document: Document{ID: "file", OwnerID: test.owner, Size: 3, SHA256: sha256.Sum256([]byte("PDF"))},
 				grant:    Grant{ExpiresAt: time.Now().Add(test.ttl)},
 				iamErr:   test.iamErr,
 			}
@@ -76,11 +77,11 @@ func TestDownload(t *testing.T) {
 	}
 }
 
-func TestDownloadStopsAfterIAMRevocation(t *testing.T) {
+func TestDownloadRenewsWithMoreThanOneSecondRemaining(t *testing.T) {
 	f := &fixture{
 		document: Document{ID: "file", OwnerID: "owner", Size: chunkSize + 1},
 		grant:    Grant{ExpiresAt: time.Now().Add(time.Minute)},
-		lease:    500 * time.Millisecond, content: strings.Repeat("x", chunkSize+1),
+		lease:    3 * time.Second, content: strings.Repeat("x", chunkSize+1),
 	}
 	s := Service{Repository: f, Authority: f, Source: f, Objects: f}
 	actor := Actor{SubjectID: "owner", SessionID: "session", Token: "token"}
@@ -94,5 +95,24 @@ func TestDownloadStopsAfterIAMRevocation(t *testing.T) {
 	})
 	if !errors.Is(err, ErrDenied) || sent != chunkSize {
 		t.Fatalf("after revocation: sent=%d, error=%v", sent, err)
+	}
+}
+
+func TestDownloadRejectsSameSizeCorruption(t *testing.T) {
+	f := &fixture{
+		document: Document{ID: "file", OwnerID: "owner", Size: 3, SHA256: sha256.Sum256([]byte("PDF"))},
+		grant:    Grant{ExpiresAt: time.Now().Add(time.Minute)},
+		content:  "BAD",
+	}
+	s := Service{Repository: f, Authority: f, Source: f, Objects: f}
+	actor := Actor{SubjectID: "owner", SessionID: "session", Token: "token"}
+	err := s.Download(context.Background(), actor, "file", func(context.Context, Document) error {
+		return nil
+	}, func(context.Context, []byte) error {
+		t.Fatal("corrupted final chunk was sent")
+		return nil
+	})
+	if !errors.Is(err, ErrChecksum) {
+		t.Fatalf("expected checksum mismatch, got %v", err)
 	}
 }

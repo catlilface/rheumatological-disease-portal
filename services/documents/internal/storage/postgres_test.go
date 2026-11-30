@@ -49,7 +49,7 @@ func TestPostgresLookup(t *testing.T) {
 	repo := Postgres{DB: db}
 	document, grant, err := repo.Lookup(ctx, fileID, ownerID)
 	if err != nil || document.OwnerID != ownerID || document.ResultVersion != 2 ||
-		document.Size != 3 || grant.Revoked || !grant.ExpiresAt.After(time.Now()) {
+		document.Size != 3 || document.SHA256 != sha256.Sum256([]byte("PDF")) || grant.Revoked || !grant.ExpiresAt.After(time.Now()) {
 		t.Fatalf("database returned unexpected document or permission: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, "UPDATE public.download_grants SET revoked_at = now() WHERE file_id = $1", fileID); err != nil {
