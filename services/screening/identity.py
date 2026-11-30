@@ -6,9 +6,10 @@ from contracts.grpc.v1 import iam_pb2, iam_pb2_grpc
 
 TLS = Path('/run/iam-tls')
 
-async def principal_for(context):
-    if context.auth_context().get('x509_common_name') != [b'bff']:
-        await context.abort(grpc.StatusCode.UNAUTHENTICATED, 'BFF certificate required')
+async def principal_for(context, *, allow_documents=False):
+    caller = context.auth_context().get('x509_common_name')
+    if caller != [b'bff'] and not (allow_documents and caller == [b'documents']):
+        await context.abort(grpc.StatusCode.UNAUTHENTICATED, 'Trusted client certificate required')
     cookies = [v for k, v in context.invocation_metadata() if k == 'cookie']
     # BFF forwards only the access cookie, never refresh or the whole browser header.
     if len(cookies) != 1 or not cookies[0].startswith('portal_session=') or ';' in cookies[0]:
