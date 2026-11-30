@@ -122,13 +122,16 @@ func TestDownloadRejectsSameSizeCorruption(t *testing.T) {
 func TestDownloadRenewalWithGrantDeadline(t *testing.T) {
 	content := strings.Repeat("x", 2*chunkSize+1)
 	for _, tc := range []struct {
-		name         string
-		lease, grant time.Duration
-		extend       bool
-		wantChecks   int
+		name              string
+		lease, grant      time.Duration
+		extend            bool
+		waitForGrantCheck bool
+		wantChecks        int
 	}{
-		{"fixed grant ends before IAM lease", maxDecisionTTL, 3 * time.Second, false, 1},
-		{"replacement grant extends access", 3 * time.Second, time.Minute, true, 4},
+		{"fixed grant ends before IAM lease", maxDecisionTTL, 3 * time.Second, false, false, 1},
+		{"replacement grant extends access", 3 * time.Second, time.Minute, true, false, 4},
+		{"grant-bound transfer sees extension", maxDecisionTTL, 600 * time.Millisecond, true, true, 2},
+		{"unchanged short grant is not rechecked every chunk", maxDecisionTTL, 600 * time.Millisecond, false, true, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &fixture{
@@ -143,8 +146,13 @@ func TestDownloadRenewalWithGrantDeadline(t *testing.T) {
 			err := s.Download(context.Background(), actor, "file", func(context.Context, Document) error {
 				return nil
 			}, func(_ context.Context, data []byte) error {
-				if sent == 0 && tc.extend {
-					f.grant.ExpiresAt = f.grant.ExpiresAt.Add(time.Minute)
+				if sent == 0 {
+					if tc.waitForGrantCheck {
+						time.Sleep(time.Until(grantRecheckAt(f.grant.ExpiresAt)) + 20*time.Millisecond)
+					}
+					if tc.extend {
+						f.grant.ExpiresAt = f.grant.ExpiresAt.Add(time.Minute)
+					}
 				}
 				sent += len(data)
 				return nil
