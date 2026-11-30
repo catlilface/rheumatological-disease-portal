@@ -84,7 +84,7 @@ class KafkaRecovery(unittest.TestCase):
                         return message
                 self.fail('Kafka message was not delivered')
             wire_path = ROOT / '.superpowers/mis34-go/wire-receipt.json'
-            def go_test(pattern, extra=None):
+            def go_test(package, pattern, extra=None):
                 env = {**os.environ, 'TEST_KAFKA_BROKERS': 'broker:19092',
                        'MIS34_WIRE_OUTPUT': '/src/.superpowers/mis34-go/wire-receipt.json',
                        'MIS34_SUBJECT_ID': editor.principal.actor.subject_id,
@@ -96,10 +96,9 @@ class KafkaRecovery(unittest.TestCase):
                 subprocess.run(['docker', 'run', '--rm', '--network', os.environ['CONTENT_TEST_NETWORK'],
                                 *go_container_args(ROOT),
                                 *flags, os.environ['CONTENT_TEST_GO_IMAGE'], 'go', 'test', '-count=1', '-v',
-                                *(['./pkg/delivery', './app'] if pattern.startswith('^TestDelivery') else ['./internal/repo/content']),
-                                '-run', pattern],
+                                package, '-run', pattern],
                                check=True, env=env)
-            go_test('^TestEmitInteroperabilityRecord$')
+            go_test('./internal/repo/content', '^TestEmitInteroperabilityRecord$')
             receipt = json.loads(wire_path.read_text(encoding='utf-8'))
             client = reader(topic, prefix + '.worker')
             first = next_message(client)
@@ -167,7 +166,8 @@ class KafkaRecovery(unittest.TestCase):
                     self.assertNotIn('payload', body)
                 finally:
                     dlq.close()
-                go_test('^TestConsumePythonEvents$', {'MIS34_EVENT_TOPIC': events, 'MIS34_EVENT_ENTITY': mid})
+                go_test('./internal/repo/content', '^TestConsumePythonEvents$',
+                        {'MIS34_EVENT_TOPIC': events, 'MIS34_EVENT_ENTITY': mid})
                 # Run the same production worker loops, including graceful stop.
                 fresh = authority.sign_in('editor@example.test', 'test-editor-password')
                 settings = DeliverySettings(True, os.environ['CONTENT_TEST_KAFKA_BROKERS'], topic, events, dead,
@@ -196,6 +196,9 @@ class KafkaRecovery(unittest.TestCase):
                         stopped.set()
                         for future in futures:
                             future.result(timeout=15)
-                go_test('^TestDelivery(Recovery|HTTPRecovery)$')
+                # Both tests drain the shared BFF outbox. Run them sequentially
+                # so the HTTP command stays pending until its publisher restarts.
+                go_test('./pkg/delivery', '^TestDeliveryRecovery$')
+                go_test('./app', '^TestDeliveryHTTPRecovery$')
             finally:
                 client.close()
