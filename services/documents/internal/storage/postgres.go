@@ -17,10 +17,11 @@ func (p Postgres) Lookup(ctx context.Context, id, subject string) (documents.Doc
 	var grant documents.Grant
 	var expiry sql.NullTime
 	var revoked sql.NullBool
+	var digest []byte
 	err := p.DB.QueryRowContext(ctx, `
 		SELECT f.id::text, f.owner_id::text, f.object_key, f.report_id::text,
 		       f.source_result_id::text, f.source_result_version, f.filename,
-		       f.media_type, f.size_bytes, f.created_at, g.expires_at, g.revoked
+		       f.media_type, f.size_bytes, f.created_at, f.sha256, g.expires_at, g.revoked
 		FROM public.stored_files f
 		LEFT JOIN LATERAL (
 			SELECT expires_at, revoked_at IS NOT NULL AS revoked
@@ -30,15 +31,22 @@ func (p Postgres) Lookup(ctx context.Context, id, subject string) (documents.Doc
 		) g ON true
 		WHERE f.id = $1::uuid`, id, subject).Scan(
 		&doc.ID, &doc.OwnerID, &doc.ObjectKey, &doc.ReportID, &doc.ResultID,
-		&doc.ResultVersion, &doc.Filename, &doc.MediaType, &doc.Size, &doc.CreatedAt, &expiry, &revoked,
+		&doc.ResultVersion, &doc.Filename, &doc.MediaType, &doc.Size, &doc.CreatedAt, &digest, &expiry, &revoked,
 	)
 	var postgresError *pgconn.PgError
 	if errors.Is(err, sql.ErrNoRows) || errors.As(err, &postgresError) && postgresError.Code == "22P02" {
 		return doc, grant, documents.ErrDenied
 	}
+	if err != nil {
+		return doc, grant, err
+	}
+	if len(digest) != len(doc.SHA256) {
+		return doc, grant, documents.ErrChecksum
+	}
+	copy(doc.SHA256[:], digest)
 	if expiry.Valid {
 		grant.ExpiresAt = expiry.Time.UTC()
 	}
 	grant.Revoked = revoked.Bool
-	return doc, grant, err
+	return doc, grant, nil
 }

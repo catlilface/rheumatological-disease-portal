@@ -1,7 +1,9 @@
 package documents
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"time"
@@ -9,11 +11,12 @@ import (
 
 const (
 	maxDecisionTTL = 5 * time.Second
-	renewBefore    = time.Second
+	renewBefore    = 4 * time.Second
 	chunkSize      = 64 * 1024
 )
 
 var (
+	ErrChecksum    = errors.New("document checksum mismatch")
 	ErrDenied      = errors.New("document unavailable")
 	ErrUnavailable = errors.New("authorization unavailable")
 )
@@ -30,6 +33,7 @@ type Document struct {
 	ReportID                                              string
 	CreatedAt, AccessExpiresAt                            time.Time
 	Size                                                  int64
+	SHA256                                                [sha256.Size]byte
 }
 
 type Grant struct {
@@ -123,12 +127,16 @@ func (s Service) Download(ctx context.Context, actor Actor, id string, metadata 
 	if document.Size < 0 {
 		return ErrUnavailable
 	}
-	body, err := s.Objects.Open(ctx, document.ObjectKey)
+	objectCtx, cancelObject := context.WithCancel(ctx)
+	defer cancelObject()
+	openingDeadline := time.AfterFunc(time.Until(expiry), cancelObject)
+	body, err := s.Objects.Open(objectCtx, document.ObjectKey)
+	openedInTime := openingDeadline.Stop()
 	if err != nil {
 		return err
 	}
 	defer body.Close()
-	if !time.Now().Before(expiry) {
+	if !openedInTime || !time.Now().Before(expiry) {
 		return ErrUnavailable
 	}
 	frameCtx, cancel := context.WithDeadline(ctx, expiry)
@@ -138,6 +146,10 @@ func (s Service) Download(ctx context.Context, actor Actor, id string, metadata 
 		return err
 	}
 
+	digest := sha256.New()
+	if document.Size == 0 && !bytes.Equal(digest.Sum(nil), document.SHA256[:]) {
+		return ErrChecksum
+	}
 	buffer := make([]byte, chunkSize)
 	for remaining := document.Size; remaining > 0; {
 		if time.Until(expiry) <= renewBefore {
@@ -167,18 +179,22 @@ func (s Service) Download(ctx context.Context, actor Actor, id string, metadata 
 			}
 			return err
 		}
-		frameCtx, cancel := context.WithDeadline(ctx, expiry)
-		sendErr := send(frameCtx, buffer[:n:n])
-		cancel()
-		if sendErr != nil {
-			return sendErr
-		}
 		remaining -= int64(n)
 		if err != nil && !(errors.Is(err, io.EOF) && remaining == 0) {
 			if errors.Is(err, io.EOF) {
 				return io.ErrUnexpectedEOF
 			}
 			return err
+		}
+		digest.Write(buffer[:n])
+		if remaining == 0 && !bytes.Equal(digest.Sum(nil), document.SHA256[:]) {
+			return ErrChecksum
+		}
+		frameCtx, cancel := context.WithDeadline(ctx, expiry)
+		sendErr := send(frameCtx, buffer[:n:n])
+		cancel()
+		if sendErr != nil {
+			return sendErr
 		}
 	}
 	return nil
