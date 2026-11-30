@@ -1,0 +1,127 @@
+"""Owner-side reads: exact filtered totals and no historical public fallback."""
+import base64
+import binascii
+import json
+
+import grpc
+from contracts.common.v1 import content_pb2 as content
+from contracts.grpc.v1 import content_pb2 as api
+from .domain import StoredOperation
+from .workflow import MAX_VERSION, uuid7_string
+
+
+class QueryError(ValueError):
+    def __init__(self, status, code):
+        self.status, self.code = status, code
+        super().__init__(code)
+
+
+def invalid():
+    raise QueryError(grpc.StatusCode.INVALID_ARGUMENT, 'INVALID_ARGUMENT')
+
+
+def missing():
+    raise QueryError(grpc.StatusCode.NOT_FOUND, 'NOT_FOUND')
+
+
+class ContentQueries:
+    def __init__(self, store):
+        self.store = store
+
+    def _published(self, kind, *, selector=None, by_id=False):
+        with self.store.transaction() as tx:
+            tx.cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+            params = [kind]
+            where = ''
+            if selector is not None:
+                where = ' AND m.id=%s' if by_id else ' AND m.slug=%s'
+                params.append(selector)
+            tx.cursor.execute('''SELECT m.id,m.current_version,v.snapshot FROM materials m
+                JOIN material_versions v ON v.material_id=m.id AND v.version=m.current_version
+                WHERE m.kind=%s AND m.deleted_at IS NULL AND v.status='published'
+                  AND v.published_at IS NOT NULL AND v.reviewer_id IS NOT NULL
+                  AND v.reviewed_at IS NOT NULL AND v.snapshot IS NOT NULL''' + where +
+                              ' ORDER BY v.published_at DESC,m.id ASC', tuple(params))
+            rows = tx.cursor.fetchall()
+        articles = []
+        expected = content.MATERIAL_KIND_ARTICLE if kind == 'article' else content.MATERIAL_KIND_DOCTOR_ROUTE
+        for mid, version, snapshot in rows:
+            article = content.Article.FromString(bytes(snapshot))
+            if (article.reference.article_id != str(mid) or article.reference.version != version
+                    or article.status != content.REVIEW_STATUS_PUBLISHED or article.content.kind != expected):
+                raise QueryError(grpc.StatusCode.UNAVAILABLE, 'CONTENT_SNAPSHOT_UNAVAILABLE')
+            if article.content.sources and (
+                article.reviewer.subject_id and article.reviewer.display_name
+                and article.HasField('reviewed_at') and article.HasField('published_at')):
+                articles.append(article)
+        return articles
+
+    def list(self, request):
+        size = request.page.page_size or 20
+        tag = request.disease_tag if request.HasField('disease_tag') else None
+        section = request.section if request.HasField('section') else None
+        if (size < 1 or size > 100 or request.page.offset > MAX_VERSION
+                or (tag is not None and ('\x00' in tag or len(tag) > 128))
+                or (section is not None and section not in ('diseases', 'medications', 'special_situations'))):
+            invalid()
+        offset = request.page.offset
+        if request.page.page_token:
+            if request.page.HasField('offset') or len(request.page.page_token) > 2048:
+                invalid()
+            try:
+                token = request.page.page_token
+                state = json.loads(base64.b64decode(token + '=' * (-len(token) % 4), altchars=b'-_', validate=True))
+                if (not isinstance(state, dict) or set(state) != {'v', 'offset', 'size', 'tag', 'section'}
+                        or type(state['offset']) is not int or not 0 <= state['offset'] <= MAX_VERSION
+                        or type(state['v']) is not int or state['v'] != 1
+                        or type(state['size']) is not int or state['size'] != size
+                        or state['tag'] != tag or state['section'] != section):
+                    invalid()
+                offset = state['offset']
+            except (ValueError, TypeError, UnicodeError, binascii.Error, RecursionError):
+                invalid()
+        rows = [a for a in self._published('article')
+                if (tag is None or a.content.disease_tag == tag) and (section is None or a.content.section == section)]
+        result = api.ListPublishedArticlesResponse(total=len(rows))
+        for article in rows[offset:offset + size]:
+            body = article.content
+            result.articles.add(reference=article.reference, slug=body.slug, disease_tag=body.disease_tag,
+                                          title=body.title, summary=body.summary, reviewer=article.reviewer,
+                                          published_at=article.published_at, section=body.section)
+        if offset + size < len(rows):
+            state = dict(v=1, offset=offset + size, size=size, tag=tag, section=section)
+            result.next_page_token = base64.urlsafe_b64encode(json.dumps(state, separators=(',', ':')).encode()).decode().rstrip('=')
+        return result
+
+    def article(self, slug):
+        if not slug or len(slug) > 120 or '\x00' in slug:
+            missing()
+        rows = self._published('article', selector=slug)
+        if not rows: missing()
+        return rows[0]
+
+    def doctor_route(self, route_id):
+        selector = route_id or 'doctor-route'
+        if len(selector) > 120 or '\x00' in selector: missing()
+        rows = self._published('doctor_route', selector=selector, by_id=uuid7_string(selector))
+        if not rows: missing()
+        article = rows[0]
+        return content.DoctorRoute(route_id=article.reference.article_id, version=article.reference.version,
+                                   title=article.content.title, body_markdown=article.content.body_markdown,
+                                   sources=article.content.sources, reviewer=article.reviewer,
+                                   published_at=article.published_at)
+
+    def current(self, material_id, version=None):
+        if not uuid7_string(material_id) or (version is not None and not 1 <= version <= MAX_VERSION):
+            invalid()
+        with self.store.transaction() as tx:
+            revision = tx.get_current(material_id) if version is None else tx.get_revision(material_id, version)
+        if revision is None or revision.deleted: missing()
+        return revision
+
+    def operation(self, operation_id):
+        if not uuid7_string(operation_id): invalid()
+        with self.store.transaction() as tx:
+            operation = tx.get_operation(operation_id)
+        if not isinstance(operation, StoredOperation): missing()
+        return operation

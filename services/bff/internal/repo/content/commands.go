@@ -1,0 +1,137 @@
+// Package content contains transport adapters; the Content service owns outcomes.
+package content
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	common "portal/bff/internal/gen/commonv1"
+	pb "portal/bff/internal/gen/contentcommandsv1"
+	c "portal/bff/internal/gen/contentv1"
+	"portal/bff/internal/models"
+	"portal/bff/pkg/delivery"
+)
+
+type Actor struct{ SubjectID, SessionID string }
+type Receipt struct {
+	CommandID   string `json:"command_id"`
+	OperationID string `json:"operation_id"`
+	MaterialID  string `json:"material_id"`
+}
+type IntentJournal interface {
+	PrepareContentIntent(string, string, [32]byte, func() (models.ContentIntent, error)) (models.ContentIntent, error)
+}
+type Sender struct {
+	journal IntentJournal
+	broker  delivery.Broker
+	topic   string
+}
+
+var ErrUnavailable = errors.New("content command delivery unavailable")
+
+func NewSender(journal IntentJournal, broker delivery.Broker, topic string) (*Sender, error) {
+	if journal == nil || broker == nil || !delivery.ValidTopic(topic) {
+		return nil, errors.New("invalid Content sender configuration")
+	}
+	return &Sender{journal: journal, broker: broker, topic: topic}, nil
+}
+func validID(value string) bool {
+	id, err := uuid.Parse(value)
+	return err == nil && id.Version() == 7 && id.String() == value
+}
+
+func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string, input *pb.ContentCommand) (Receipt, error) {
+	invalid := func() (Receipt, error) { return Receipt{}, models.Fail(models.Invalid, "VALIDATION_ERROR") }
+	id, err := uuid.Parse(key)
+	if err != nil || id == uuid.Nil || !validID(actor.SubjectID) || !validID(actor.SessionID) || input == nil || input.Metadata != nil ||
+		(entityType != "knowledge_article" && entityType != "doctor_route") {
+		return invalid()
+	}
+	command := proto.Clone(input).(*pb.ContentCommand)
+	var reference *c.ArticleReference
+	switch payload := command.Payload.(type) {
+	case *pb.ContentCommand_Create:
+		if payload.Create == nil || payload.Create.Content == nil {
+			return invalid()
+		}
+		kind := payload.Create.Content.Kind
+		if kind == c.MaterialKind_MATERIAL_KIND_UNSPECIFIED {
+			kind = c.MaterialKind_MATERIAL_KIND_ARTICLE
+		}
+		if (entityType == "doctor_route" && kind != c.MaterialKind_MATERIAL_KIND_DOCTOR_ROUTE) ||
+			(entityType == "knowledge_article" && kind != c.MaterialKind_MATERIAL_KIND_ARTICLE) {
+			return invalid()
+		}
+		if payload.Create.MaterialId != nil && !validID(payload.Create.GetMaterialId()) {
+			return invalid()
+		}
+	case *pb.ContentCommand_Update:
+		reference = payload.Update.GetExpectedArticle()
+	case *pb.ContentCommand_SubmitForReview:
+		reference = payload.SubmitForReview.GetExpectedArticle()
+	case *pb.ContentCommand_Approve:
+		reference = payload.Approve.GetExpectedArticle()
+	case *pb.ContentCommand_Publish:
+		reference = payload.Publish.GetExpectedArticle()
+	case *pb.ContentCommand_Unpublish:
+		reference = payload.Unpublish.GetExpectedArticle()
+	case *pb.ContentCommand_Delete:
+		reference = payload.Delete.GetExpectedArticle()
+	default:
+		return invalid()
+	}
+	if command.GetCreate() == nil && (reference == nil || !validID(reference.ArticleId) || reference.Version < 1 || reference.Version >= (1<<63)-1) {
+		return invalid()
+	}
+	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(command)
+	if err != nil {
+		return invalid()
+	}
+	fingerprint := sha256.Sum256(append([]byte(entityType+"\x00"), data...))
+	intent, err := s.journal.PrepareContentIntent(actor.SubjectID, key, fingerprint, func() (models.ContentIntent, error) {
+		cid, err := uuid.NewV7()
+		if err != nil {
+			return models.ContentIntent{}, err
+		}
+		opid, err := uuid.NewV7()
+		if err != nil {
+			return models.ContentIntent{}, err
+		}
+		command.Metadata = &common.CommandMetadata{CommandId: cid.String(), OperationId: opid.String(), SchemaVersion: 1,
+			Actor: &common.ActorContext{SubjectId: actor.SubjectID, SessionId: actor.SessionID}, IssuedAt: timestamppb.New(time.Now().UTC()), CorrelationId: opid.String()}
+		mid, version := cid, int64(1)
+		if create := command.GetCreate(); create != nil {
+			if create.GetMaterialId() != "" {
+				mid = uuid.MustParse(create.GetMaterialId())
+			}
+		} else {
+			mid, version = uuid.MustParse(reference.ArticleId), int64(reference.Version+1)
+		}
+		header, err := json.Marshal(delivery.Metadata{ID: cid, OperationID: opid, Stream: entityType, EntityID: mid, Version: version, Kind: delivery.Command})
+		if err != nil {
+			return models.ContentIntent{}, err
+		}
+		payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(command)
+		return models.ContentIntent{CommandID: cid.String(), OperationID: opid.String(), Topic: s.topic, Key: entityType + ":" + mid.String(), Payload: payload, Header: header}, err
+	})
+	if err != nil {
+		return Receipt{}, err
+	}
+	record := &kgo.Record{Topic: intent.Topic, Key: []byte(intent.Key), Value: intent.Payload, Headers: []kgo.RecordHeader{{Key: delivery.Header, Value: intent.Header}}}
+	if err = s.broker.ProduceSync(ctx, record).FirstErr(); err != nil {
+		return Receipt{}, ErrUnavailable
+	}
+	var envelope delivery.Metadata
+	if err = json.Unmarshal(intent.Header, &envelope); err != nil {
+		return Receipt{}, err
+	}
+	return Receipt{CommandID: intent.CommandID, OperationID: intent.OperationID, MaterialID: envelope.EntityID.String()}, nil
+}

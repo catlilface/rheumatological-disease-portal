@@ -8,14 +8,14 @@ mkdir -p "$root/db/apps" "$root/db/migrators"
 [ -e .env ] || cp .env.example .env
 secret() {
     if [ ! -e "$1" ]; then
-        openssl rand -hex 32 > "$1"
+        openssl rand -hex 32 | tr -d '\r' > "$1"
         chmod "$2" "$1"
     fi
     [ -s "$1" ] || { echo "Empty secret: $1" >&2; exit 1; }
 }
 secret "$root/postgres-password" 600
 secret "$root/iam-key" 444
-sh infra/db/prepare-iam.sh
+sh infra/db/prepare-content-tls.sh
 for owner in iam screening content reporting files ai ${MIS_BFF_DB:+bff}; do
     secret "$root/db/apps/$owner" 444
     secret "$root/db/migrators/$owner" 600

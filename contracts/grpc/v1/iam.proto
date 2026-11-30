@@ -20,6 +20,10 @@ service IamService {
   rpc RefreshTokens(RefreshTokensRequest) returns (TokenPair);
   rpc Authenticate(AuthenticateRequest) returns (Principal);
   rpc CheckAccess(CheckAccessRequest) returns (AccessDecision);
+  // Only the mTLS Content service may call this tokenless execution check.
+  // BFF authenticated the actor before placing the command on internal Kafka;
+  // IAM rechecks live session/role and audits the command at execution time.
+  rpc CheckContentCommandAccess(CheckContentCommandAccessRequest) returns (AccessDecision);
   // Revokes this session family before returning success.
   rpc EndSession(AuthenticateRequest) returns (google.protobuf.Empty);
 }
@@ -104,4 +108,17 @@ message AccessDecision {
   google.protobuf.Timestamp evaluated_at = 4;
   // Single-call decision, bound to the authenticated caller and request. Not a bearer grant.
   google.protobuf.Timestamp expires_at = 5;
+}
+
+// An internal command-execution check, never a browser authentication method.
+// Not accepted on CheckAccess, and never exposed to BFF or other services.
+// Only Content mutations on knowledge_article/doctor_route are valid here.
+message CheckContentCommandAccessRequest {
+  rheuma.common.v1.RequestContext context = 1;
+  string action = 2;
+  rheuma.common.v1.ResourceReference resource = 3;
+  string command_id = 4; // UUIDv7 from the accepted ContentCommand.
+  string operation_id = 5; // UUIDv7 from the same command.
+  // Required, within the actor's session lifetime and not in the future.
+  google.protobuf.Timestamp issued_at = 6;
 }

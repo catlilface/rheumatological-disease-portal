@@ -1,0 +1,164 @@
+"""Real Content/IAM mTLS, persisted revisions and fresh editorial authorization."""
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread, Event
+import unittest
+from uuid import uuid7
+
+import grpc
+from pg8000.dbapi import connect
+from contracts.common.v1 import metadata_pb2 as meta
+from contracts.grpc.v1 import content_pb2 as api, content_pb2_grpc as rpc
+from contracts.grpc.v1 import iam_pb2_grpc as iam_rpc
+from services.content.query_service import Content
+from services.content.queries import ContentQueries
+from services.content.postgres_store import PostgresContentStore
+from services.content.transport import CommandAuthorizer, ContentTransport, DeliverySettings
+from services.content.workflow import ContentWorkflow
+from services.iam.main import IAM
+from services.iam.sessions import Authority
+from services.iam.tests.fixtures import staff_fixture
+from services.iam.tests.test_service_access import certificates
+from . import test_postgres
+from .test_workflow import command
+
+
+class TransportFixture:
+    def setUp(self):
+        self.temp = TemporaryDirectory(prefix='mis34-reads-')
+        self.addCleanup(self.temp.cleanup)
+        self.tls = Path(self.temp.name)
+        certificates(self.tls)
+        for identity in ('content', 'bff'):
+            folder = self.tls / identity
+            folder.mkdir()
+            for source, target in (('ca.crt', 'ca.crt'), (identity + '.key', 'tls.key'), (identity + '.crt', 'tls.crt')):
+                (folder / target).write_bytes((self.tls / source).read_bytes())
+        def connection():
+            return connect(host='127.0.0.1', port=int(os.environ['CONTENT_TEST_PORT']), database='mis_iam',
+                           user='mis_iam_app', password=os.environ['CONTENT_TEST_IAM_PASSWORD'], timeout=5)
+        self.authority = Authority(connection, secrets.token_bytes(32))
+        self.logins = {}
+        self.emails = {}
+        for role in ('editor', 'admin', 'patient'):
+            email = f'{uuid7()}@example.test'
+            self.emails[role] = email
+            staff_fixture(self.authority, email, 'test-read-password', role)
+            self.logins[role] = self.authority.sign_in(email, 'test-read-password')
+        self.iam = grpc.server(ThreadPoolExecutor(max_workers=4))
+        iam_rpc.add_IamServiceServicer_to_server(IAM(self.authority), self.iam)
+        def credentials(name):
+            return grpc.ssl_server_credentials([((self.tls / (name + '.key')).read_bytes(),
+                                                  (self.tls / (name + '.crt')).read_bytes())],
+                                               root_certificates=(self.tls / 'ca.crt').read_bytes(), require_client_auth=True)
+        self.iam_port = self.iam.add_secure_port('127.0.0.1:0', credentials('iam'))
+        self.iam.start()
+        self.addCleanup(lambda: self.iam.stop(0).wait())
+        self.authorizer = CommandAuthorizer(f'localhost:{self.iam_port}', self.tls / 'content')
+        self.addCleanup(self.authorizer.close)
+        self.store = PostgresContentStore(getattr(self, 'content_connection', test_postgres.CONNECT))
+        self.workflow = ContentWorkflow(self.store, self.authorizer)
+        self.loop = asyncio.new_event_loop()
+        self.thread = Thread(target=self.loop.run_forever, daemon=True)
+        self.thread.start()
+        async def start():
+            self.server = grpc.aio.server()
+            self.service = Content(ContentQueries(self.store), self.authorizer)
+            rpc.add_ContentQueryServiceServicer_to_server(self.service, self.server)
+            self.port = self.server.add_secure_port('127.0.0.1:0', credentials('content'))
+            await self.server.start()
+        asyncio.run_coroutine_threadsafe(start(), self.loop).result(10)
+        def stop():
+            asyncio.run_coroutine_threadsafe(self.server.stop(0), self.loop).result(10)
+            self.loop.call_soon_threadsafe(self.loop.stop)
+            self.thread.join(10)
+            self.loop.close()
+        self.addCleanup(stop)
+
+    def client(self, identity='bff'):
+        creds = grpc.ssl_channel_credentials(root_certificates=(self.tls / 'ca.crt').read_bytes(),
+                                             private_key=(self.tls / (identity + '.key')).read_bytes(),
+                                             certificate_chain=(self.tls / (identity + '.crt')).read_bytes())
+        channel = grpc.secure_channel(f'localhost:{self.port}', creds)
+        self.addCleanup(channel.close)
+        return rpc.ContentQueryServiceStub(channel)
+
+    def create(self):
+        cmd = command()
+        cmd.metadata.actor.CopyFrom(self.logins['editor'].principal.actor)
+        self.assertEqual(self.workflow.execute(cmd).state, meta.OPERATION_STATE_SUCCEEDED)
+        return cmd
+
+    def request(self, cmd, role='editor'):
+        req = api.GetCurrentArticleRequest(article_id=cmd.metadata.command_id)
+        req.context.request_id = str(uuid7())
+        req.context.actor.CopyFrom(self.logins[role].principal.actor)
+        return req
+
+    def metadata(self, role='editor'):
+        return [('cookie', 'portal_session=' + self.logins[role].access_token)]
+
+    def denied(self, method, req, status, **kwargs):
+        with self.assertRaises(grpc.RpcError) as caught:
+            method(req, timeout=5, **kwargs)
+        self.assertEqual(caught.exception.code(), status)
+
+class ReadTransport(TransportFixture, unittest.TestCase):
+    def test_private_history_operation_and_fail_closed(self):
+        cmd = self.create()
+        client = self.client()
+        req = self.request(cmd)
+        result = client.GetCurrentArticle(req, metadata=self.metadata(), timeout=5)
+        self.assertEqual(result.reference.version, 1)
+        self.denied(client.GetPublishedArticle, api.GetPublishedArticleRequest(slug=cmd.create.content.slug), grpc.StatusCode.NOT_FOUND)
+        history = api.GetArticleRequest(context=req.context, article=result.reference)
+        self.assertEqual(client.GetArticle(history, metadata=self.metadata(), timeout=5), result)
+        operation = meta.GetOperationRequest(context=req.context, operation_id=cmd.metadata.operation_id)
+        self.assertEqual(client.GetOperation(operation, metadata=self.metadata(), timeout=5).state, meta.OPERATION_STATE_SUCCEEDED)
+        operation.context.actor.CopyFrom(self.logins['admin'].principal.actor)
+        self.denied(client.GetOperation, operation, grpc.StatusCode.NOT_FOUND, metadata=self.metadata('admin'))
+        self.assertEqual(client.GetCurrentArticle(self.request(cmd, 'admin'), metadata=self.metadata('admin'), timeout=5), result)
+        self.denied(client.GetCurrentArticle, self.request(cmd, 'patient'), grpc.StatusCode.PERMISSION_DENIED, metadata=self.metadata('patient'))
+        self.denied(client.GetCurrentArticle, req, grpc.StatusCode.UNAUTHENTICATED)
+        self.denied(client.GetCurrentArticle, self.request(cmd, 'admin'), grpc.StatusCode.UNAUTHENTICATED, metadata=self.metadata())
+        self.denied(self.client('screening').GetCurrentArticle, req, grpc.StatusCode.PERMISSION_DENIED, metadata=self.metadata())
+        with self.authority.transaction() as cur:
+            cur.execute("SELECT count(*) FROM access_audit WHERE audience='content' AND action='getCurrentArticle'")
+            self.assertGreaterEqual(cur.fetchone()[0], 3)
+        self.authority.end(self.logins['editor'].access_token)
+        self.denied(client.GetCurrentArticle, req, grpc.StatusCode.UNAUTHENTICATED, metadata=self.metadata())
+        self.iam.stop(0).wait()
+        self.denied(client.GetCurrentArticle, self.request(cmd, 'admin'), grpc.StatusCode.UNAVAILABLE, metadata=self.metadata('admin'))
+
+    def test_http_bff_commands_and_published_reads(self):
+        root = Path(__file__).resolve().parents[3]
+        binary = root / '.superpowers/mis34-go' / ('content-http.test.exe' if sys.platform == 'win32' else 'content-http.test')
+        env = {**os.environ, 'GOOS': 'windows' if sys.platform == 'win32' else 'linux', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'}
+        subprocess.run(['docker', 'run', '--rm', '--mount', f'type=bind,source={root},target=/src',
+                        '-w', '/src/services/bff', '-e', 'GOMODCACHE=/src/.superpowers/mis34-go/mod',
+                        '-e', 'GOCACHE=/src/.superpowers/mis34-go/build', '-e', 'GOOS', '-e', 'GOARCH', '-e', 'CGO_ENABLED',
+                        os.environ['CONTENT_TEST_GO_IMAGE'], 'go', 'test', '-c', '-o', '/src/.superpowers/mis34-go/' + binary.name, './app'],
+                       check=True, env=env)
+        prefix = os.environ['CONTENT_TEST_TOPIC_PREFIX']
+        settings = DeliverySettings(True, os.environ['CONTENT_TEST_KAFKA_BROKERS'], prefix + '.commands',
+                                    prefix + '.events', prefix + '.dead', prefix + '.http', .1)
+        transport = ContentTransport(self.store, self.authorizer, settings)
+        stopped = Event()
+        workers = [Thread(target=target, args=(stopped,), daemon=True) for target in (transport.consume, transport.publish)]
+        for worker in workers: worker.start()
+        try:
+            subprocess.run([str(binary), '-test.v', '-test.run=^TestContentHTTPFlow$', '-test.timeout=120s'],
+                           cwd=root / 'services/bff', check=True, env={**os.environ,
+                           'CONTENT_HTTP_ADDRESS': f'localhost:{self.port}', 'CONTENT_HTTP_IAM': f'localhost:{self.iam_port}',
+                           'CONTENT_HTTP_TLS': str(self.tls / 'bff'), 'CONTENT_HTTP_EDITOR_EMAIL': self.emails['editor'],
+                           'CONTENT_HTTP_ADMIN_EMAIL': self.emails['admin']})
+        finally:
+            stopped.set()
+            for worker in workers: worker.join(15)
+        self.assertTrue(all(not worker.is_alive() for worker in workers))

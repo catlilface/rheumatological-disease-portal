@@ -14,6 +14,7 @@ from pg8000.dbapi import connect, DatabaseError
 
 from contracts.common.v1.metadata_pb2 import ActorContext
 from contracts.grpc.v1 import iam_pb2 as api
+from .content_policy import COMMANDS, CONTENT_TYPES, MATERIAL_TYPES, can_access_content
 
 ACCESS_TTL = timedelta(hours=168)
 FAMILY_TTL = timedelta(days=30)
@@ -38,6 +39,8 @@ GUEST_ACTIONS = {
 
 
 def can_access(principal, action, resource_type, target, owner):
+    if resource_type in CONTENT_TYPES:
+        return can_access_content(principal, action, resource_type, owner)
     subject = principal.actor.subject_id
     if owner != subject or (resource_type in ('subject', 'cabinet') and target != subject):
         return False
@@ -302,7 +305,9 @@ class Authority:
         # A replay must COMMIT the revocation before returning UNAUTHENTICATED.
         raise Denied()
 
-    def check(self, request):
+    def check(self, request, *, audience='bff'):
+        if audience not in ('bff', 'content'):
+            raise Denied(StatusCode.PERMISSION_DENIED)
         actor, resource = request.context.actor, request.resource
         subject, session = identifier(actor.subject_id, 7), identifier(actor.session_id, 7)
         target = identifier(resource.resource_id, 7)
@@ -320,8 +325,53 @@ class Authority:
                     pass
             reason = 'ALLOW' if allowed else ('ACCESS_DENIED' if live else 'ACCESS_REVOKED')
             cur.execute('''INSERT INTO access_audit(subject_id,session_id,resource_type,resource_id,action,allowed,reason_code,evaluated_at,audience)
-                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'bff') RETURNING id''',
-                        (subject, session, resource.resource_type, target, request.action, allowed, reason, at))
+                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
+                        (subject, session, resource.resource_type, target, request.action, allowed, reason, at, audience))
             expires = min(at + timedelta(seconds=5), row[1]) if allowed else at
             return api.AccessDecision(decision_id=str(cur.fetchone()[0]), allowed=allowed, reason_code=reason,
                                       evaluated_at=ts(at), expires_at=ts(expires))
+
+    def check_content_command(self, request):
+        """Recheck a trusted queued command. The RPC restricts this to Content mTLS.
+
+        Actor/session IDs are never accepted as browser credentials. This method
+        serves only the internal command path, with an independently live role.
+        """
+        actor, resource = request.context.actor, request.resource
+        subject, session = identifier(actor.subject_id, 7), identifier(actor.session_id, 7)
+        target = identifier(resource.resource_id, 7)
+        command_id, operation_id = identifier(request.command_id, 7), identifier(request.operation_id, 7)
+        if (not request.HasField('issued_at')
+                or not all(0 < len(value) <= 100 and '\x00' not in value
+                           for value in (request.action, resource.resource_type))
+                or (resource.HasField('version') and resource.version == 0)):
+            raise Denied(StatusCode.INVALID_ARGUMENT)
+        try:
+            issued_at = request.issued_at.ToDatetime(UTC)
+        except (ValueError, OverflowError):
+            raise Denied(StatusCode.INVALID_ARGUMENT) from None
+        with self.transaction() as cur:
+            cur.execute('SELECT principal_id,issued_at,expires_at,revoked_at FROM auth_sessions '
+                        'WHERE id=%s FOR SHARE', (session,))
+            row = cur.fetchone()
+            at = self.clock()
+            live = bool(row and str(row[0]) == str(subject) and not row[3] and at < row[2])
+            allowed = False
+            if live:
+                try:
+                    principal = self.principal(cur, subject, session, row[2], at)
+                    allowed = (row[1] <= issued_at <= at and request.action in COMMANDS
+                               and resource.resource_type in MATERIAL_TYPES
+                               and can_access_content(principal, request.action, resource.resource_type, ''))
+                except Denied:
+                    live = False
+            reason = 'ALLOW' if allowed else ('ACCESS_DENIED' if live else 'ACCESS_REVOKED')
+            cur.execute('''INSERT INTO access_audit
+                (subject_id,session_id,resource_type,resource_id,action,allowed,reason_code,
+                 evaluated_at,audience,command_id,operation_id)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'content',%s,%s) RETURNING id''',
+                        (subject, session, resource.resource_type, target, request.action, allowed,
+                         reason, at, command_id, operation_id))
+            return api.AccessDecision(decision_id=str(cur.fetchone()[0]), allowed=allowed, reason_code=reason,
+                                      evaluated_at=ts(at),
+                                      expires_at=ts(min(at + timedelta(seconds=5), row[2]) if allowed else at))

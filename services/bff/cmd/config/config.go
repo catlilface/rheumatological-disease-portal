@@ -55,6 +55,7 @@ type Settings struct {
 	HTTP                    HTTP
 	Demo                    Demo
 	Delivery                Delivery
+	ContentCommands         ContentCommands
 }
 
 func Defaults() Settings {
@@ -119,6 +120,10 @@ func Load(root string) (Settings, error) {
 		}
 	}
 	s.Delivery, err = deliverySettings(env)
+	if err != nil {
+		return s, err
+	}
+	s.ContentCommands, err = contentCommandSettings(env)
 	return s, err
 }
 

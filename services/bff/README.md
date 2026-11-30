@@ -183,7 +183,25 @@ Consumer фиксирует offset после commit. При повторной 
    `docker compose -f compose.yaml -f infra/bff-delivery.compose.yaml down`.
 
 Демонстрационные маршруты работают при `BFF_DELIVERY_ENABLED=true`. Обычный
-`make up` сохраняет изоляцию BFF от Kafka и PostgreSQL. Существующие маршруты
+`make up` подключает BFF к Kafka для команд Content и сохраняет изоляцию от PostgreSQL. Существующие маршруты
 `/api/v1` используют IAM и архив пациента независимо от режима доставки.
 Для интеграционных тестов с отдельными контейнерами запустите
 `make test-bff-delivery`.
+
+## Content: публикации и редакционный API (MIS-34)
+
+`internal/repo/content.Sender` отправляет Protobuf-команды с оболочкой MIS-29. Ключ повтора связывается с субъектом и fingerprint запроса; постоянный `ContentIntent` хранит исходные ID, payload и Kafka header в архиве BFF до попытки отправки. Access/refresh-токены в этот журнал и Kafka не передаются. Квитанция возвращается после подтверждения брокера; тайм-аут допускает повтор только той же команды, а не создание новой операции.
+
+Отправитель принимает actor/session из актуального IAM-контекста BFF и отклоняет команды с переданной извне metadata. editor создаёт/изменяет/передаёт на проверку; admin одобряет/публикует/снимает/удаляет. Content независимо перепроверяет живую сессию и роль при выполнении команды. HTTP возвращает 202 после Kafka ack; фактический исход читается из Content по `/api/v1/operations/content/{operation_id}` только инициатором с редакционной ролью.
+
+Настройки команд: `BFF_CONTENT_COMMANDS_ENABLED`, `BFF_CONTENT_BROKERS`, `BFF_CONTENT_COMMAND_TOPIC`. Compose/deploy и Kubernetes включают запись по умолчанию; самостоятельный BFF требует явного включения. `CONTENT_GRPC_ADDRESS` (по умолчанию `content:50051`) задаёт адрес чтения, с BFF mTLS-сертификатом из `/run/iam-tls`. Публичные production-маршруты всегда обращаются к Content, независимо от флага записи; при недоступности возвращают 503. Fixtures остаются только в тестовом demo и существующем синтетическом пояснении скрининга.
+
+Минимальный редакционный API: POST `/api/v1/content/materials` с `{content: ...}`; GET/PUT/DELETE `/api/v1/content/materials/{material_id}`; GET `/versions/{version}`; POST `/submissions`, `/approvals`, `/publications`, `/unpublications`. Для PUT передаются content и expected_version, для перехода/удаления — expected_version. Командам нужны cookie, Idempotency-Key и браузерные заголовки. Поля автора, рецензента, статуса и metadata запрещены схемой. Все чтения/история проверяются Content через IAM и не кешируются. Полные схемы — в OpenAPI.
+
+Основной стенд даёт BFF доступ к брокеру, сохраняя изоляцию от PostgreSQL/SeaweedFS/Qdrant; overlay `infra/content-delivery.compose.yaml` оставлен для совместимости. Подготовка создаёт trust bundle `portal-tls-v3` с отдельным сертификатом Content и сохраняет прежние сертификаты IAM/BFF/Screening. Первоначальная публикация и проверка восстановления описаны в [Content README](../content/README.md).
+
+Межъязыковые проверки и регрессия MIS-29 на одноразовом стенде:
+
+```powershell
+& packages/service-runtime/.venv/Scripts/python.exe services/content/tests/run_delivery.py
+```

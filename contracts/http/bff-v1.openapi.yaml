@@ -250,7 +250,7 @@ paths:
         '500': *internal500
   /operations/{owner}/{operation_id}:
     parameters:
-      - {in: path, name: owner, required: true, schema: {enum: [screening, reporting, files, ai, cabinet, community]}}
+      - {in: path, name: owner, required: true, schema: {enum: [screening, reporting, files, ai, cabinet, community, content]}}
       - {in: path, name: operation_id, required: true, schema: &id {$ref: 'schemas.yaml#/$defs/Id'}}
       - *sessionHint
     get:
@@ -451,6 +451,101 @@ paths:
         '404': {description: 'Результат или версия не найдены у владельца (`NOT_FOUND`) либо версия существует, но пояснение для неё ещё не готово (`EXPLANATION_NOT_READY`).', content: *errorBody}
         '422': *result422
         '500': *internal500
+  /content/materials:
+    post:
+      tags: [Редакция Content]
+      operationId: createMaterial
+      summary: Создать черновик статьи или маршрута (editor)
+      description: Команда направляется в Kafka. Автор и сессия берутся из IAM. Статус и рецензент задаются только Content.
+      parameters: [*csrf, *key, *sessionHint]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/CreateMaterial'}}}}
+      responses: &materialWriteResponses
+        '202': {description: 'Kafka подтвердил приём. Результат и ID материала читайте по status_url. Версия меняется при каждом переходе; устаревшая версия даёт MATERIAL_VERSION_CONFLICT в операции.', headers: *receiptHeaders, content: *receiptBody}
+        '400': *write400
+        '401': *session401
+        '403': {description: 'Нет роли editor/admin для выбранного действия (EDITORIAL_ROLE_REQUIRED) либо запрос не прошёл браузерную проверку.', content: *errorBody}
+        '404': *notOwned404
+        '409': *key409
+        '422': {description: 'Неверный UUID, ключ, версия или тело. Поля metadata, author_id, reviewer и status запрещены.', content: *errorBody}
+        '500': *internal500
+        '503': {description: 'IAM, Content или доставка Kafka недоступны. Повторите исходный запрос с прежним ключом.', content: *errorBody}
+  /content/materials/{material_id}:
+    parameters: [{in: path, name: material_id, required: true, schema: *id}]
+    get:
+      tags: [Редакция Content]
+      operationId: getCurrentMaterial
+      summary: Текущая редакция материала (editor/admin)
+      parameters: [*sessionHint]
+      responses: &materialReadResponses
+        '200': {description: 'Сохранённая редакция, включая черновик. Не кешируется.', content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/MaterialRevision'}}}}
+        '400': *host400
+        '401': *session401
+        '403': {description: 'Для чтения редакции требуется editor или admin.', content: *errorBody}
+        '404': *notOwned404
+        '409': *changed409
+        '422': {description: 'Неверный ID или номер версии.', content: *errorBody}
+        '500': *internal500
+        '503': {description: 'IAM или Content недоступен.', content: *errorBody}
+    put:
+      tags: [Редакция Content]
+      operationId: updateMaterial
+      summary: Заменить текст и снять прежнее одобрение (editor)
+      parameters: [*csrf, *key, *sessionHint]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/UpdateMaterial'}}}}
+      responses: *materialWriteResponses
+    delete:
+      tags: [Редакция Content]
+      operationId: deleteMaterial
+      summary: Удалить материал с сохранением истории (admin)
+      parameters: [*csrf, *key, *sessionHint]
+      requestBody: &materialTransition {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/MaterialTransition'}}}}
+      responses: *materialWriteResponses
+  /content/materials/{material_id}/versions/{version}:
+    parameters:
+      - {in: path, name: material_id, required: true, schema: *id}
+      - {in: path, name: version, required: true, schema: {$ref: 'schemas.yaml#/$defs/Version'}}
+    get:
+      tags: [Редакция Content]
+      operationId: getMaterialVersion
+      summary: Прочитать точную историческую версию (editor/admin)
+      parameters: [*sessionHint]
+      responses: *materialReadResponses
+  /content/materials/{material_id}/submissions:
+    parameters: [{in: path, name: material_id, required: true, schema: *id}]
+    post:
+      tags: [Редакция Content]
+      operationId: submitMaterial
+      summary: Передать черновик на рецензирование (editor)
+      parameters: [*csrf, *key, *sessionHint]
+      requestBody: *materialTransition
+      responses: *materialWriteResponses
+  /content/materials/{material_id}/approvals:
+    parameters: [{in: path, name: material_id, required: true, schema: *id}]
+    post:
+      tags: [Редакция Content]
+      operationId: approveMaterial
+      summary: Одобрить материал от своего имени (admin)
+      parameters: [*csrf, *key, *sessionHint]
+      requestBody: *materialTransition
+      responses: *materialWriteResponses
+  /content/materials/{material_id}/publications:
+    parameters: [{in: path, name: material_id, required: true, schema: *id}]
+    post:
+      tags: [Редакция Content]
+      operationId: publishMaterial
+      summary: Опубликовать одобренную редакцию (admin)
+      parameters: [*csrf, *key, *sessionHint]
+      requestBody: *materialTransition
+      responses: *materialWriteResponses
+  /content/materials/{material_id}/unpublications:
+    parameters: [{in: path, name: material_id, required: true, schema: *id}]
+    post:
+      tags: [Редакция Content]
+      operationId: unpublishMaterial
+      summary: Снять материал с публикации (admin)
+      parameters: [*csrf, *key, *sessionHint]
+      requestBody: *materialTransition
+      responses: *materialWriteResponses
   /knowledge-base/articles:
     get:
       tags: [База знаний]
@@ -467,6 +562,7 @@ paths:
         '200': {description: Список материалов с total после фильтрации, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/ArticlePage'}}}}
         '400': *host400
         '422': {description: 'Недопустимый раздел `section` или неверная пагинация (`VALIDATION_ERROR`): `limit` должен быть от 1 до 100, `offset` — от 0. Отсутствие статей по фильтрам даёт пустой список, а не ошибку.', content: *errorBody}
+        '503': {description: 'Content недоступен; демонстрационные материалы не подставляются.', content: *errorBody}
         '500': *internal500
   /knowledge-base/articles/{slug}:
     parameters: [{in: path, name: slug, required: true, schema: {type: string}}]
@@ -480,6 +576,7 @@ paths:
         '200': {description: Рецензированная редакция, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/Article'}}}}
         '400': *host400
         '404': {description: 'Опубликованной статьи с таким `slug` нет (`NOT_FOUND`).', content: *errorBody}
+        '503': {description: 'Content недоступен.', content: *errorBody}
         '500': *internal500
   /doctor-route:
     get:
@@ -491,6 +588,8 @@ paths:
       responses:
         '200': {description: Опубликованный маршрут и подготовка к приёму, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/DoctorRoute'}}}}
         '400': *host400
+        '404': {description: 'Опубликованного маршрута нет.', content: *errorBody}
+        '503': {description: 'Content недоступен.', content: *errorBody}
         '500': *internal500
   /me/screening-results:
     get:

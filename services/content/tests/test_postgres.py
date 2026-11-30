@@ -1,0 +1,282 @@
+"""Run with run_postgres.py: every query uses the real Content app role."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import unittest
+from uuid import uuid7
+
+from pg8000.dbapi import DatabaseError
+from contracts.common.v1 import metadata_pb2 as meta
+
+from services.content.postgres_store import PostgresContentStore
+from services.content.workflow import ContentWorkflow
+from .test_workflow import WorkflowRules, ADMIN, authorize, command
+
+CONNECT = None  # Bound by the disposable runner, never by production configuration.
+
+
+class PostgresWorkflow(WorkflowRules, unittest.TestCase):
+    def make_store(self):
+        return PostgresContentStore(CONNECT)
+
+    def test_reopening_store_keeps_current_revision_and_original_snapshot(self):
+        mid, _ = self.create()
+        self.publish(mid)
+        reopened = self.make_store()
+        with reopened.transaction() as tx:
+            self.assertTrue(tx.get_current(mid).is_public)
+            self.assertEqual(tx.get_revision(mid, 1).status, 'draft')
+
+    def test_application_cannot_modify_or_delete_saved_revisions(self):
+        mid, _ = self.create()
+        for query in ('UPDATE material_versions SET title=\'tampered\' WHERE material_id=%s',
+                      'DELETE FROM material_versions WHERE material_id=%s'):
+            with self.assertRaises(DatabaseError):
+                with CONNECT() as db:
+                    db.cursor().execute(query, (mid,))
+
+    def test_outbox_failure_rolls_back_every_write_and_allows_retry(self):
+        @contextmanager
+        def failing():
+            with self.store.transaction() as tx:
+                append = tx.append_event
+                def fail(event):
+                    append(event)
+                    raise OSError('simulated failure after outbox insert')
+                tx.append_event = fail
+                yield tx
+        wrapper = type('FailingStore', (), {'transaction': staticmethod(failing)})()
+        cmd = command()
+        with self.assertRaises(OSError):
+            ContentWorkflow(wrapper, authorize).execute(cmd)
+        self.assertIsNone(self.current(cmd.metadata.command_id))
+        with self.store.transaction() as tx:
+            self.assertIsNone(tx.get_operation(cmd.metadata.operation_id))
+            self.assertIsNone(tx.get_receipt(cmd.metadata.command_id))
+        with CONNECT() as db:
+            cur = db.cursor()
+            cur.execute('SELECT count(*) FROM outbox_events WHERE operation_id=%s', (cmd.metadata.operation_id,))
+            self.assertEqual(cur.fetchone()[0], 0)
+        self.execute(cmd)
+
+    def test_operation_failure_also_rolls_back_revision_event_and_slug_reservation(self):
+        @contextmanager
+        def failing():
+            with self.store.transaction() as tx:
+                save = tx.save_operation
+                def fail(operation):
+                    save(operation)
+                    raise OSError('simulated failure after operation insert')
+                tx.save_operation = fail
+                yield tx
+        wrapper = type('FailingStore', (), {'transaction': staticmethod(failing)})()
+        cmd = command()
+        with self.assertRaises(OSError):
+            ContentWorkflow(wrapper, authorize).execute(cmd)
+        with CONNECT() as db:
+            cur = db.cursor()
+            for table in ('materials', 'material_slug_history'):
+                cur.execute(f'SELECT count(*) FROM {table} WHERE slug=%s', (cmd.create.content.slug,))
+                self.assertEqual(cur.fetchone()[0], 0)
+        self.execute(cmd)
+
+    def test_identity_conflict_leaves_no_partial_material_or_slug_claim(self):
+        _, first = self.create()
+        conflict = command()
+        conflict.create.content.editorial_code = first.create.content.editorial_code
+        self.execute(conflict, code='MATERIAL_IDENTITY_CONFLICT')
+        self.assertIsNone(self.current(conflict.metadata.command_id))
+        retry = command()
+        retry.create.content.slug = conflict.create.content.slug
+        self.execute(retry)
+
+    def test_concurrent_publications_have_one_winner_and_one_current_version(self):
+        mid, _ = self.create()
+        self.execute(command('submit_for_review', mid, 1))
+        self.execute(command('approve', mid, 2, actor=ADMIN))
+        commands = [command('publish', mid, 3, actor=ADMIN) for _ in range(2)]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(self.workflow.execute, commands))
+        self.assertEqual(sorted(x.state for x in results), [meta.OPERATION_STATE_SUCCEEDED, meta.OPERATION_STATE_REJECTED])
+        self.assertEqual(self.current(mid).version, 4)
+        with CONNECT() as db:
+            cur = db.cursor()
+            cur.execute('SELECT count(*) FROM material_versions WHERE material_id=%s AND version=4', (mid,))
+            self.assertEqual(cur.fetchone()[0], 1)
+
+    def test_pre_migration_rows_survive_and_do_not_gain_fabricated_publication_dates(self):
+        mid = os.environ['CONTENT_TEST_LEGACY_MATERIAL']
+        self.assertEqual(self.revision(mid, 1).content.title, 'Legacy draft')
+        self.assertEqual(self.revision(mid, 1).content.sources[0].title, 'Legacy source')
+        current = self.current(mid)
+        self.assertEqual(current.version, 2)
+        self.assertIsNone(current.published_at)
+        self.assertFalse(current.is_public)
+
+    def test_legacy_inbox_ids_remain_reserved(self):
+        cmd = command()
+        cmd.metadata.command_id = os.environ['CONTENT_TEST_LEGACY_COMMAND']
+        self.execute(cmd, code='COMMAND_ID_CONFLICT')
+        cmd.metadata.command_id = str(uuid7())
+        cmd.metadata.operation_id = os.environ['CONTENT_TEST_LEGACY_OPERATION']
+        self.execute(cmd, code='OPERATION_OUTCOME_UNAVAILABLE')
+
+    def test_sources_are_restored_from_the_immutable_snapshot(self):
+        mid, _ = self.create()
+        snapshot = self.current(mid).to_article()
+        snapshot.content.sources[0].title = 'caller mutation'
+        self.assertEqual(self.current(mid).content.sources[0].title, 'Источник')
+
+    def test_infrastructure_schema_fixture_uses_the_current_revision_pointer(self):
+        path = Path(__file__).resolve().parents[3] / 'infra/db/tests/content.sql'
+        with CONNECT() as db:
+            db.cursor().execute(path.read_text(encoding='utf-8'))
+            db.rollback()
+
+
+class DeliveryPostgres(unittest.TestCase):
+    def test_null_uuid_header_is_dead_lettered_and_does_not_block_the_next_command(self):
+        from dataclasses import replace
+        from services.content.messaging import HEADER
+        import json
+        record = self.record(command())
+        header = json.loads(record.headers[0][1])
+        header['id'] = None
+        handler = self.Consumer(self.store, self.workflow)
+        self.assertIsNone(handler.handle(replace(record, headers=[(HEADER, json.dumps(header).encode())])))
+        next_command = command()
+        self.assertEqual(handler.handle(self.record(next_command)).state, meta.OPERATION_STATE_SUCCEEDED)
+        with self.store.transaction() as tx:
+            tx.cursor.execute('SELECT code FROM content_dead_letters WHERE source_offset=%s', (record.offset,))
+            self.assertEqual(tx.cursor.fetchone(), ['INVALID_MESSAGE'])
+    def setUp(self):
+        from services.content.messaging import ContentConsumer
+        from services.content.outbox import OutboxPublisher, PublishFailure
+        self.Consumer, self.Publisher, self.PublishFailure = ContentConsumer, OutboxPublisher, PublishFailure
+        self.store = PostgresContentStore(CONNECT)
+        self.workflow = ContentWorkflow(self.store, authorize)
+        with CONNECT() as db:
+            cur = db.cursor()
+            cur.execute('UPDATE outbox_events SET published_at=now() WHERE published_at IS NULL AND quarantined_at IS NULL')
+            cur.execute('UPDATE content_dead_letters SET published_at=now() WHERE published_at IS NULL AND quarantined_at IS NULL')
+            db.commit()
+
+    def record(self, cmd):
+        from .test_delivery import record_for
+        from uuid import UUID
+        return record_for(cmd, offset=UUID(cmd.metadata.command_id).int % (1 << 31))
+
+    def test_protocol_rejection_saves_outcome_and_dlq_once(self):
+        from dataclasses import replace
+        from services.content.messaging import HEADER
+        import json
+        cmd = command()
+        record = self.record(cmd)
+        header = json.loads(record.headers[0][1])
+        header['version'] = 9
+        record = replace(record, headers=[(HEADER, json.dumps(header).encode())])
+        consumer = self.Consumer(self.store, self.workflow)
+        result = consumer.handle(record)
+        self.assertEqual(result.error.code, 'ENVELOPE_MISMATCH')
+        self.assertEqual(consumer.handle(record), result)
+        with self.store.transaction() as tx:
+            self.assertIsNotNone(tx.get_operation(cmd.metadata.operation_id))
+            self.assertIsNone(tx.get_current(cmd.metadata.command_id))
+            tx.cursor.execute('SELECT count(*) FROM content_dead_letters WHERE source_offset=%s', (record.offset,))
+            self.assertEqual(tx.cursor.fetchone()[0], 1)
+
+    def test_untrustworthy_identity_gets_dlq_without_invented_operation(self):
+        from dataclasses import replace
+        record = replace(self.record(command()), value=b'invalid protobuf')
+        consumer = self.Consumer(self.store, self.workflow)
+        self.assertIsNone(consumer.handle(record))
+        self.assertIsNone(consumer.handle(record))
+        with self.store.transaction() as tx:
+            tx.cursor.execute('SELECT code,operation_id FROM content_dead_letters WHERE source_offset=%s', (record.offset,))
+            self.assertEqual(tx.cursor.fetchone(), ['INVALID_MESSAGE', None])
+
+    def test_unavailable_iam_rolls_back_and_redelivery_succeeds(self):
+        def unavailable(_):
+            raise OSError('simulated unavailable IAM')
+        cmd = command()
+        with self.assertRaises(OSError):
+            self.Consumer(self.store, ContentWorkflow(self.store, unavailable)).handle(self.record(cmd))
+        with self.store.transaction() as tx:
+            self.assertIsNone(tx.get_operation(cmd.metadata.operation_id))
+        result = self.Consumer(self.store, self.workflow).handle(self.record(cmd))
+        self.assertEqual(result.state, meta.OPERATION_STATE_SUCCEEDED)
+
+    def test_terminal_internal_failure_records_failed_operation(self):
+        class BrokenWorkflow(ContentWorkflow):
+            def _apply(self, *args, **kwargs):
+                raise RuntimeError('simulated permanent command failure')
+        cmd = command()
+        result = self.Consumer(self.store, BrokenWorkflow(self.store, authorize)).handle(self.record(cmd))
+        self.assertEqual(result.state, meta.OPERATION_STATE_FAILED)
+        self.assertEqual(result.error.code, 'COMMAND_FAILED')
+        with self.store.transaction() as tx:
+            self.assertIsNone(tx.get_current(cmd.metadata.command_id))
+            self.assertIsNotNone(tx.get_receipt(cmd.metadata.command_id))
+
+    def test_database_commit_precedes_offset_commit_and_retry_does_not_duplicate_event(self):
+        from services.content.messaging import consume_one
+        cmd = command()
+        record = self.record(cmd)
+        outer = self
+        class Message:
+            def error(self): return None
+            def topic(self): return record.topic
+            def key(self): return record.key.encode()
+            def value(self): return record.value
+            def headers(self): return record.headers
+            def partition(self): return record.partition
+            def offset(self): return record.offset
+        class Client:
+            def poll(self, timeout): return Message()
+            def commit(self, **kwargs):
+                with outer.store.transaction() as tx:
+                    outer.assertIsNotNone(tx.get_operation(cmd.metadata.operation_id))
+                raise OSError('simulated offset commit failure')
+        consumer = self.Consumer(self.store, self.workflow)
+        with self.assertRaises(OSError):
+            consume_one(Client(), consumer)
+        consumer.handle(record)
+        with self.store.transaction() as tx:
+            tx.cursor.execute('SELECT count(*) FROM outbox_events WHERE operation_id=%s', (cmd.metadata.operation_id,))
+            self.assertEqual(tx.cursor.fetchone()[0], 1)
+
+    def test_failure_after_broker_ack_resends_same_event_id(self):
+        cmd = command()
+        self.workflow.execute(cmd)
+        sent = []
+        def ack_then_crash(*args):
+            sent.append(args)
+            raise OSError('simulated crash after ack')
+        with self.assertRaises(OSError):
+            self.Publisher(self.store, ack_then_crash).publish_one()
+        self.assertTrue(self.Publisher(self.store, lambda *args: sent.append(args)).publish_one())
+        self.assertEqual(sent[0], sent[1])
+        self.assertFalse(self.Publisher(self.store, lambda *args: sent.append(args)).publish_one())
+
+    def test_multiple_publishers_preserve_material_version_order(self):
+        cmd = command()
+        self.workflow.execute(cmd)
+        self.workflow.execute(command('submit_for_review', cmd.metadata.command_id, 1))
+        versions = []
+        def send(topic, key, value, headers):
+            from contracts.events.v1.content_pb2 import ContentEvent
+            versions.append(ContentEvent.FromString(value).metadata.entity_version)
+        publishers = [self.Publisher(self.store, send) for _ in range(2)]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertTrue(all(pool.map(lambda p: p.publish_one(), publishers)))
+        self.assertEqual(versions, [1, 2])
+
+    def test_permanent_publish_failure_quarantines_entity_without_skipping_its_version(self):
+        cmd = command()
+        self.workflow.execute(cmd)
+        self.workflow.execute(command('submit_for_review', cmd.metadata.command_id, 1))
+        def denied(*args):
+            raise self.PublishFailure('MESSAGE_TOO_LARGE', permanent=True)
+        self.assertTrue(self.Publisher(self.store, denied).publish_one())
+        self.assertFalse(self.Publisher(self.store, lambda *args: self.fail('later version must be blocked')).publish_one())

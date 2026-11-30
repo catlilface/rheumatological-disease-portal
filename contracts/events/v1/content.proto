@@ -2,16 +2,21 @@ syntax = "proto3";
 
 package rheuma.content.events.v1;
 
+option go_package = "portal/bff/internal/gen/contenteventsv1";
+
 import "contracts/common/v1/content.proto";
 import "contracts/common/v1/metadata.proto";
 
-// Source: content; entity_type = knowledge_article. Emit on every revision,
+// Source: content; entity_type = knowledge_article or doctor_route.
+// Emit on every revision,
 // review/publication transition and deletion, not just initial publication.
 message ContentEvent {
   rheuma.common.v1.EventMetadata metadata = 1;
   oneof payload {
     ArticleChanged article_changed = 2;
     ArticleDeleted article_deleted = 3;
+    DoctorRouteChanged doctor_route_changed = 4;
+    DoctorRouteDeleted doctor_route_deleted = 5;
   }
 }
 
@@ -28,4 +33,16 @@ message ArticleChanged {
 // Consumers remove all derived content and retain the versioned tombstone.
 message ArticleDeleted {
   string article_id = 1;
+}
+
+// Full editorial revision, including status, sources and reviewer. Uses the
+// shared revision shape; content.kind must be MATERIAL_KIND_DOCTOR_ROUTE.
+// Non-PUBLISHED snapshots invalidate the previous published route immediately.
+message DoctorRouteChanged {
+  rheuma.content.v1.Article revision = 1;
+}
+
+message DoctorRouteDeleted {
+  // UUIDv7; metadata carries the new tombstone version.
+  string route_id = 1;
 }

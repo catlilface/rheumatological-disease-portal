@@ -1,0 +1,225 @@
+package content_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"google.golang.org/protobuf/proto"
+
+	common "portal/bff/internal/gen/commonv1"
+	pb "portal/bff/internal/gen/contentcommandsv1"
+	events "portal/bff/internal/gen/contenteventsv1"
+	c "portal/bff/internal/gen/contentv1"
+	"portal/bff/internal/repo/archive"
+	"portal/bff/internal/repo/content"
+	"portal/bff/pkg/delivery"
+)
+
+type broker struct {
+	mu      sync.Mutex
+	records []*kgo.Record
+	fail    bool
+}
+
+func (b *broker) ProduceSync(ctx context.Context, records ...*kgo.Record) kgo.ProduceResults {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var results kgo.ProduceResults
+	for _, record := range records {
+		b.records = append(b.records, record)
+		var err error
+		if b.fail {
+			err = errors.New("simulated uncertain broker ack")
+		}
+		results = append(results, kgo.ProduceResult{Record: record, Err: err})
+	}
+	return results
+}
+func actor() content.Actor {
+	return content.Actor{SubjectID: uuid.Must(uuid.NewV7()).String(), SessionID: uuid.Must(uuid.NewV7()).String()}
+}
+func create() *pb.ContentCommand {
+	return &pb.ContentCommand{Payload: &pb.ContentCommand_Create{Create: &pb.CreateArticle{Content: &c.ArticleBody{
+		Slug: "go-wire-material", EditorialCode: "GO_WIRE_MATERIAL", Kind: c.MaterialKind_MATERIAL_KIND_ARTICLE,
+		Section: "diseases", Title: "Go → Python", Summary: "wire", BodyMarkdown: "Согласованный транспорт",
+		Sources: []*c.Source{{Title: "Source", Url: "https://example.org/source"}},
+	}}}}
+}
+func require(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUncertainAckAndRestartPreserveOriginalCommandAndSession(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "archive.db")
+	store, err := archive.Open(path)
+	require(t, err)
+	b := &broker{fail: true}
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	require(t, err)
+	a, key := actor(), uuid.NewString()
+	r, err := sender.Submit(context.Background(), a, key, "knowledge_article", create())
+	if err == nil || r.OperationID != "" {
+		t.Fatal("no receipt before broker ack")
+	}
+	require(t, store.Close())
+	store, err = archive.Open(path)
+	require(t, err)
+	defer store.Close()
+	b.fail = false
+	sender, err = content.NewSender(store, b, "dev.content.commands.v1")
+	require(t, err)
+	a.SessionID = uuid.Must(uuid.NewV7()).String()
+	r, err = sender.Submit(context.Background(), a, key, "knowledge_article", create())
+	require(t, err)
+	if len(b.records) != 2 || !bytes.Equal(b.records[0].Value, b.records[1].Value) || !bytes.Equal(b.records[0].Headers[0].Value, b.records[1].Headers[0].Value) {
+		t.Fatal("retry changed wire command")
+	}
+	var decoded pb.ContentCommand
+	require(t, proto.Unmarshal(b.records[1].Value, &decoded))
+	if r.OperationID != decoded.Metadata.OperationId || decoded.Metadata.Actor.SessionId == a.SessionID {
+		t.Fatal("receipt/session identity changed")
+	}
+}
+
+func TestSameKeyWithDifferentPayloadConflicts(t *testing.T) {
+	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	require(t, err)
+	defer store.Close()
+	b := &broker{}
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	require(t, err)
+	a, key := actor(), uuid.NewString()
+	cmd := create()
+	_, err = sender.Submit(context.Background(), a, key, "knowledge_article", cmd)
+	require(t, err)
+	cmd.GetCreate().Content.Title = "Changed"
+	if _, err = sender.Submit(context.Background(), a, key, "knowledge_article", cmd); err == nil {
+		t.Fatal("key reuse was accepted")
+	}
+	if len(b.records) != 1 {
+		t.Fatal("conflict reached broker")
+	}
+}
+
+func TestInputMetadataCannotClaimAnotherActor(t *testing.T) {
+	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	require(t, err)
+	defer store.Close()
+	b := &broker{}
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	require(t, err)
+	cmd := create()
+	cmd.Metadata = &common.CommandMetadata{Actor: &common.ActorContext{SubjectId: "browser claim"}}
+	if _, err = sender.Submit(context.Background(), actor(), uuid.NewString(), "knowledge_article", cmd); err == nil {
+		t.Fatal("untrusted metadata accepted")
+	}
+	if len(b.records) != 0 {
+		t.Fatal("untrusted identity published")
+	}
+}
+
+func TestConcurrentRetryUsesOneIntent(t *testing.T) {
+	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	require(t, err)
+	defer store.Close()
+	b := &broker{}
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	require(t, err)
+	a, key := actor(), uuid.NewString()
+	var group sync.WaitGroup
+	for range 2 {
+		group.Go(func() {
+			_, err := sender.Submit(context.Background(), a, key, "knowledge_article", create())
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	group.Wait()
+	if len(b.records) != 2 || !bytes.Equal(b.records[0].Value, b.records[1].Value) {
+		t.Fatal("concurrent retries generated different intents")
+	}
+}
+
+func TestEmitInteroperabilityRecord(t *testing.T) {
+	output := os.Getenv("MIS34_WIRE_OUTPUT")
+	if output == "" {
+		t.Skip("run Content transport integration")
+	}
+	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	require(t, err)
+	defer store.Close()
+	a := content.Actor{SubjectID: os.Getenv("MIS34_SUBJECT_ID"), SessionID: os.Getenv("MIS34_SESSION_ID")}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	client, err := kgo.NewClient(kgo.SeedBrokers(os.Getenv("TEST_KAFKA_BROKERS")), kgo.AllowAutoTopicCreation())
+	require(t, err)
+	defer client.Close()
+	sender, err := content.NewSender(store, client, os.Getenv("MIS34_COMMAND_TOPIC"))
+	require(t, err)
+	r, err := sender.Submit(ctx, a, uuid.NewString(), "knowledge_article", create())
+	require(t, err)
+	encoded, err := json.Marshal(r)
+	require(t, err)
+	require(t, os.WriteFile(output, encoded, 0600))
+}
+
+func TestConsumePythonEvents(t *testing.T) {
+	topic := os.Getenv("MIS34_EVENT_TOPIC")
+	if topic == "" {
+		t.Skip("run Content transport integration")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	client, err := kgo.NewClient(kgo.SeedBrokers(os.Getenv("TEST_KAFKA_BROKERS")), kgo.ConsumeTopics(topic),
+		kgo.ConsumerGroup("mis34-go-events-"+uuid.NewString()), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
+	require(t, err)
+	defer client.Close()
+	var versions []uint64
+	seen := map[string]bool{}
+	for len(versions) < 6 {
+		fetches := client.PollRecords(ctx, 6)
+		require(t, fetches.Err())
+		iter := fetches.RecordIter()
+		for !iter.Done() {
+			r := iter.Next()
+			var event events.ContentEvent
+			require(t, proto.Unmarshal(r.Value, &event))
+			if event.Metadata.EntityId != os.Getenv("MIS34_EVENT_ENTITY") {
+				continue
+			}
+			if len(r.Headers) != 1 || r.Headers[0].Key != delivery.Header {
+				t.Fatal("missing MIS-29 header")
+			}
+			var header delivery.Metadata
+			require(t, json.Unmarshal(r.Headers[0].Value, &header))
+			if header.ID.String() != event.Metadata.EventId || header.Version != int64(event.Metadata.EntityVersion) ||
+				header.Key() != string(r.Key) || header.Kind != delivery.Event {
+				t.Fatal("header does not match ContentEvent")
+			}
+			if len(versions) == 1 && !seen[event.Metadata.EventId] {
+				t.Fatal("retry changed event ID")
+			}
+			seen[event.Metadata.EventId] = true
+			versions = append(versions, event.Metadata.EntityVersion)
+		}
+	}
+	want := []uint64{1, 1, 2, 3, 4, 5}
+	for i, version := range versions {
+		if version != want[i] {
+			t.Fatal("unexpected version order", versions)
+		}
+	}
+}

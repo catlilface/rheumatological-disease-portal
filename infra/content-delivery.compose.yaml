@@ -1,0 +1,16 @@
+# Compatibility overlay; Content is enabled by the base Compose stack too.
+# Requires the v3 trust bundle from infra/db/prepare-content-tls.sh.
+services:
+  bff:
+    networks: [edge, rpc, broker]
+    environment:
+      BFF_CONTENT_COMMANDS_ENABLED: "true"
+      BFF_CONTENT_BROKERS: ${BFF_CONTENT_BROKERS:-kafka:19092}
+      BFF_CONTENT_COMMAND_TOPIC: ${BFF_CONTENT_COMMAND_TOPIC:-dev.content.commands.v1}
+  content:
+    environment:
+      CONTENT_COMMANDS_ENABLED: "true"
+      KAFKA_BOOTSTRAP_SERVERS: ${BFF_CONTENT_BROKERS:-kafka:19092}
+      CONTENT_COMMAND_TOPIC: ${BFF_CONTENT_COMMAND_TOPIC:-dev.content.commands.v1}
+    volumes:
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/content:/run/iam-tls:ro

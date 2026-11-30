@@ -2,13 +2,16 @@ syntax = "proto3";
 
 package rheuma.content.grpc.v1;
 
+option go_package = "portal/bff/internal/gen/contentgrpcv1";
+
 import "contracts/common/v1/content.proto";
 import "contracts/common/v1/metadata.proto";
 
 service ContentQueryService {
   rpc ListPublishedArticles(ListPublishedArticlesRequest) returns (ListPublishedArticlesResponse);
   rpc GetPublishedArticle(GetPublishedArticleRequest) returns (rheuma.content.v1.Article);
-  // Author/reviewer read: IAM must authorize access to unpublished revisions.
+  // editor/admin read: IAM must authorize access to unpublished revisions.
+  // These two editorial methods also accept doctor-route material IDs.
   rpc GetArticle(GetArticleRequest) returns (rheuma.content.v1.Article);
   // Same protected editorial read, but selects the current revision in any
   // review state. Use the returned reference when resolving an edit conflict.
@@ -17,11 +20,13 @@ service ContentQueryService {
   rpc GetOperation(rheuma.common.v1.GetOperationRequest) returns (rheuma.common.v1.Operation);
 }
 
-// Order by published_at descending, then numeric article ID ascending for ties.
+// Only kind=ARTICLE. Order by published_at DESC, then UUIDv7 material ID ASC.
 message ListPublishedArticlesRequest {
   rheuma.common.v1.RequestContext context = 1;
   rheuma.common.v1.PageRequest page = 2;
   optional string disease_tag = 3;
+  // Filter before pagination/count; doctor routes never appear in this list.
+  optional string section = 4;
 }
 
 message ListPublishedArticlesResponse {

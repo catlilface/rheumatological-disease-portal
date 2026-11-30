@@ -36,6 +36,11 @@ spec:
       containers:
       - name: bff
         image: rdp-bff:mvp
+        env:
+        - {name: BFF_CONTENT_COMMANDS_ENABLED, value: "true"}
+        - {name: BFF_CONTENT_BROKERS, value: "kafka:19092"}
+        - {name: BFF_CONTENT_COMMAND_TOPIC, value: "dev.content.commands.v1"}
+        - {name: CONTENT_GRPC_ADDRESS, value: "content:50051"}
         ports:
         - containerPort: 8000
         volumeMounts:
@@ -54,7 +59,7 @@ spec:
       - name: archive
         persistentVolumeClaim: {claimName: patient-archive}
       - name: tls
-        secret: {secretName: portal-tls-v2-bff}
+        secret: {secretName: portal-tls-v3-bff}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

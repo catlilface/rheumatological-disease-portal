@@ -109,5 +109,14 @@ func (a *API) identity() {
 		c.status = http.StatusNoContent
 		return nil, a.auth.WithdrawConsent(c.ctx, c.accessCookie)
 	})
-	a.on(opGetOperation, current, func(c *call) (any, error) { return a.commands.Get(c.actor, c.id("owner"), c.id("operation_id")) })
+	a.on(opGetOperation, current, func(c *call) (any, error) {
+		if c.id("owner") == "content" {
+			c.header.Set("Cache-Control", "no-store")
+			if a.editorial == nil {
+				return nil, contentUnavailable()
+			}
+			return a.editorial.Operation(c.ctx, c.login, c.id("operation_id"))
+		}
+		return a.commands.Get(c.actor, c.id("owner"), c.id("operation_id"))
+	})
 }

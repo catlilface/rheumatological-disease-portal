@@ -31,6 +31,7 @@ type API struct {
 	tx         service.UnitOfWork
 	auth       Identity
 	commands   Operations
+	editorial  ContentEditor
 	screenings Screenings
 	reports    service.Reports
 	demo       bool // Only the contract-test binary enables in-memory identity and demo routes.
@@ -292,7 +293,7 @@ func (a *API) authorize(c *call, id string, level access) error {
 		return models.Fail(models.Conflict, "SESSION_CHANGED")
 	}
 	c.login, c.actor = l, l.Actor
-	if !a.demo && mvpResources[id] != "" {
+	if !a.demo && mvpResources[id] != "" && !(id == opGetOperation && c.id("owner") == "content") {
 		return a.checkResource(c, id)
 	}
 	if level >= registered {
@@ -355,7 +356,7 @@ func (a *API) on(id string, level access, h handler) {
 				}
 			})
 		} else if err = a.authorize(c, id, level); err == nil {
-			if resource == "" {
+			if resource == "" || (id == opGetOperation && c.id("owner") == "content") {
 				dispatch()
 			} else {
 				a.tx.Within(func() {

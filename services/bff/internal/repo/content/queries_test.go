@@ -1,0 +1,112 @@
+package content
+
+import (
+	"context"
+	"errors"
+	"net"
+	"path/filepath"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/proto"
+	commands "portal/bff/internal/gen/contentcommandsv1"
+	api "portal/bff/internal/gen/contentgrpcv1"
+	pb "portal/bff/internal/gen/contentv1"
+	"portal/bff/internal/models"
+	"portal/bff/internal/repo/archive"
+	"portal/bff/internal/service"
+)
+
+type readServer struct {
+	api.UnimplementedContentQueryServiceServer
+	total *uint64
+}
+
+func (s *readServer) GetArticle(ctx context.Context, r *api.GetArticleRequest) (*pb.Article, error) {
+	if r.GetArticle().GetVersion() != 1 {
+		return nil, status.Error(codes.NotFound, "revision absent")
+	}
+	return &pb.Article{Reference: r.Article, Content: &pb.ArticleBody{Kind: pb.MaterialKind_MATERIAL_KIND_ARTICLE}, Status: pb.ReviewStatus_REVIEW_STATUS_DRAFT}, nil
+}
+func (s *readServer) ListPublishedArticles(context.Context, *api.ListPublishedArticlesRequest) (*api.ListPublishedArticlesResponse, error) {
+	return &api.ListPublishedArticlesResponse{Total: s.total}, nil
+}
+func testClient(t *testing.T, s *readServer) *Client {
+	t.Helper()
+	listener := bufconn.Listen(1 << 20)
+	server := grpc.NewServer()
+	api.RegisterContentQueryServiceServer(server, s)
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(server.Stop)
+	conn, e := grpc.NewClient("passthrough:///content-test", grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }))
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { conn.Close() })
+	return &Client{rpc: api.NewContentQueryServiceClient(conn), conn: conn}
+}
+
+type acknowledgedBroker struct{ records []*kgo.Record }
+
+func (b *acknowledgedBroker) ProduceSync(_ context.Context, records ...*kgo.Record) kgo.ProduceResults {
+	b.records = append(b.records, records...)
+	results := kgo.ProduceResults{}
+	for _, r := range records {
+		results = append(results, kgo.ProduceResult{Record: r})
+	}
+	return results
+}
+func TestCommandExpectedVersionIsValidatedByContentOwner(t *testing.T) {
+	client := testClient(t, &readServer{})
+	journal, e := archive.Open(filepath.Join(t.TempDir(), "commands.db"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer journal.Close()
+	broker := &acknowledgedBroker{}
+	client.Commands, e = NewSender(journal, broker, "test.content.commands")
+	if e != nil {
+		t.Fatal(e)
+	}
+	login := &service.Login{Actor: &models.Actor{ID: uuid.Must(uuid.NewV7()).String()}, SessionID: uuid.Must(uuid.NewV7()).String(), Roles: []string{"editor"}, Access: "private-access-token"}
+	id, key := uuid.Must(uuid.NewV7()).String(), uuid.NewString()
+	receipt, e := client.Send(context.Background(), login, key, "submit", id, 99, models.ContentBody{})
+	if e != nil {
+		t.Fatalf("BFF rejected expected version before the owner: %v", e)
+	}
+	if receipt.ID == "" || len(broker.records) != 1 {
+		t.Fatal("missing acknowledged command")
+	}
+	var cmd commands.ContentCommand
+	if e := proto.Unmarshal(broker.records[0].Value, &cmd); e != nil {
+		t.Fatal(e)
+	}
+	if cmd.GetSubmitForReview().GetExpectedArticle().GetVersion() != 99 {
+		t.Fatal("BFF replaced the client's expected version")
+	}
+	_, e = client.Send(context.Background(), login, key, "submit", id, 100, models.ContentBody{})
+	var problem *models.Problem
+	if !errors.As(e, &problem) || problem.Code != "IDEMPOTENCY_KEY_REUSED" {
+		t.Fatalf("changed version hid key conflict: %v", e)
+	}
+}
+func TestPublicListRequiresExplicitOwnerTotal(t *testing.T) {
+	client := testClient(t, &readServer{})
+	_, e := client.ReadList(context.Background(), nil, nil, models.Window{Limit: 20})
+	var problem *models.Problem
+	if !errors.As(e, &problem) || problem.Kind != models.Unavailable {
+		t.Fatal("missing total treated as empty catalogue")
+	}
+	zero := uint64(0)
+	client = testClient(t, &readServer{total: &zero})
+	page, e := client.ReadList(context.Background(), nil, nil, models.Window{Limit: 20, Offset: 100})
+	if e != nil || page.Total != 0 || page.Items == nil || page.Offset != 100 {
+		t.Fatal("explicit empty total lost")
+	}
+}

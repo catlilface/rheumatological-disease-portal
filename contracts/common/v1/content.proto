@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package rheuma.content.v1;
 
+option go_package = "portal/bff/internal/gen/contentv1";
+
 import "google/protobuf/timestamp.proto";
 
 enum ReviewStatus {
@@ -12,8 +14,15 @@ enum ReviewStatus {
   REVIEW_STATUS_PUBLISHED = 4;
 }
 
+enum MaterialKind {
+  // Legacy CreateArticle payloads omit kind; Content treats them as ARTICLE.
+  MATERIAL_KIND_UNSPECIFIED = 0;
+  MATERIAL_KIND_ARTICLE = 1;
+  MATERIAL_KIND_DOCTOR_ROUTE = 2;
+}
+
 message ArticleReference {
-  // Decimal representation of knowledge_articles.id, not a database join key.
+  // Opaque UUIDv7 of the Content material, also used for doctor-route revisions.
   string article_id = 1;
   uint64 version = 2;
 }
@@ -32,6 +41,13 @@ message ArticleBody {
   string summary = 4;
   string body_markdown = 5;
   repeated Source sources = 6;
+  MaterialKind kind = 7;
+  // Stable editorial identity, e.g. RA_OVERVIEW; separate from UUID and slug.
+  string editorial_code = 8;
+  string source_version = 9;
+  // diseases, medications or special_situations; empty for a doctor route.
+  string section = 10;
+  string template_version = 11;
 }
 
 message Reviewer {
@@ -49,6 +65,7 @@ message Article {
   Reviewer reviewer = 5;
   google.protobuf.Timestamp published_at = 6;
   google.protobuf.Timestamp updated_at = 7;
+  google.protobuf.Timestamp reviewed_at = 8;
 }
 
 message ArticleSummary {
@@ -59,6 +76,7 @@ message ArticleSummary {
   string summary = 5;
   Reviewer reviewer = 6;
   google.protobuf.Timestamp published_at = 7;
+  string section = 8;
 }
 
 // The doctor-route page is curated Content, not an AI-generated medical action.

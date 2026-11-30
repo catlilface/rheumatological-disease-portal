@@ -5,10 +5,13 @@ cd "$(dirname "$0")/../.."
 
 check() {
   local ports
-  ports=$(TAG_NAME=port-check docker compose --env-file .env.example --profile '*' "$@" config --format json | jq -r '
-    .services | to_entries[] | .key as $service | .value |
-    (select(.network_mode == "host") | "\($service) uses host networking"),
-    (.ports[]? | "\($service) \(.published):\(.target)/\(.protocol)")')
+  ports=$(TAG_NAME=port-check docker compose --env-file .env.example --profile '*' "$@" config --format json | python3 -c '
+import json,sys
+for name,config in json.load(sys.stdin)["services"].items():
+    if config.get("network_mode")=="host": print(name+" uses host networking")
+    for port in config.get("ports",[]):
+        print("{} {}:{}/{}".format(name,port["published"],port["target"],port["protocol"]))
+')
   if [[ $ports != 'frontend 8080:80/tcp' ]]; then
     printf 'Unexpected host exposure (%s):\n%s\n' "$*" "$ports" >&2
     return 1
@@ -17,4 +20,5 @@ check() {
 
 check -f compose.yaml
 check -f compose.yaml -f infra/bff-delivery.compose.yaml
+check -f compose.yaml -f infra/content-delivery.compose.yaml
 check -f deploy.yml

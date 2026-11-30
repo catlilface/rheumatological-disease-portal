@@ -1,0 +1,85 @@
+"""Publish committed Content events, preserving IDs and per-material ordering."""
+import json
+
+from contracts.events.v1.content_pb2 import ContentEvent
+from .messaging import HEADER, valid_topic
+
+
+class PublishFailure(OSError):
+    def __init__(self, code, *, permanent=False):
+        self.code, self.permanent = code, permanent
+        super().__init__(code)
+
+
+class OutboxPublisher:
+    def __init__(self, store, publish, *, topic='dev.content.events.v1', dead_topic='dev.content.dead.v1'):
+        if not valid_topic(topic) or not valid_topic(dead_topic) or topic == dead_topic:
+            raise ValueError('Invalid Content event/DLQ topics')
+        self.store, self.publish, self.topic, self.dead_topic = store, publish, topic, dead_topic
+
+    def publish_one(self) -> bool:
+        with self.store.transaction() as tx:
+            tx.cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('content:publisher',0))")
+            tx.cursor.execute('''SELECT event_id,payload FROM outbox_events AS pending
+                WHERE pending.published_at IS NULL AND pending.quarantined_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM outbox_events AS earlier
+                    WHERE earlier.source=pending.source AND earlier.entity_type=pending.entity_type
+                    AND earlier.entity_id=pending.entity_id AND earlier.entity_version<pending.entity_version
+                    AND earlier.published_at IS NULL)
+                ORDER BY pending.occurred_at,pending.event_id LIMIT 1''')
+            row = tx.cursor.fetchone()
+            table = 'outbox_events'
+            if row:
+                event_id, value = row[0], bytes(row[1])
+                meta = ContentEvent.FromString(value).metadata
+                key = meta.entity_type + ':' + meta.entity_id
+                header = dict(id=str(event_id), operation_id=meta.operation_id, stream=meta.entity_type,
+                              entity_id=meta.entity_id, version=meta.entity_version, kind='event')
+                topic, headers = self.topic, [(HEADER, json.dumps(header, separators=(',', ':')).encode())]
+            else:
+                table = 'content_dead_letters'
+                tx.cursor.execute('''SELECT event_id,source_topic,source_partition,source_offset,code,operation_id
+                    FROM content_dead_letters WHERE published_at IS NULL AND quarantined_at IS NULL
+                    ORDER BY occurred_at,event_id LIMIT 1''')
+                row = tx.cursor.fetchone()
+                if row is None:
+                    return False
+                event_id = row[0]
+                body = dict(topic=row[1], partition=row[2], offset=row[3], code=row[4])
+                if row[5]:
+                    body['operation_id'] = str(row[5])
+                value, key = json.dumps(body, separators=(',', ':')).encode(), f'{row[1]}:{row[2]}:{row[3]}'
+                topic, headers = self.dead_topic, []
+            try:
+                self.publish(topic, key, value, headers)
+            except PublishFailure as error:
+                if not error.permanent:
+                    raise
+                tx.cursor.execute(f'UPDATE {table} SET quarantined_at=now(),publish_error=%s WHERE event_id=%s',
+                                  (error.code, event_id))
+            else:
+                tx.cursor.execute(f'UPDATE {table} SET published_at=now() WHERE event_id=%s', (event_id,))
+            return True
+
+
+class KafkaPublisher:
+    """Confluent synchronous ack boundary; never interpret enqueue as delivery."""
+    def __init__(self, producer, *, timeout=10):
+        self.producer, self.timeout = producer, timeout
+
+    def __call__(self, topic, key, value, headers):
+        from confluent_kafka import KafkaError, KafkaException
+        outcome = []
+        try:
+            self.producer.produce(topic, key=key.encode(), value=value, headers=headers,
+                                  on_delivery=lambda error, message: outcome.append(error))
+            self.producer.flush(self.timeout)
+        except KafkaException as error:
+            outcome.append(error.args[0])
+        if not outcome:
+            raise PublishFailure('ACK_TIMEOUT')
+        if outcome[0] is not None:
+            error = outcome[0]
+            permanent = error.code() in {KafkaError.MSG_SIZE_TOO_LARGE, KafkaError.TOPIC_AUTHORIZATION_FAILED,
+                                        KafkaError.TOPIC_EXCEPTION}
+            raise PublishFailure(str(error.code()), permanent=permanent)
