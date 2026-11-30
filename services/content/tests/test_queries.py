@@ -1,6 +1,9 @@
 """Public Content filtering/pagination on one PostgreSQL snapshot."""
+from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
 import unittest
+from unittest.mock import patch
 
 import grpc
 from contracts.common.v1 import content_pb2 as content
@@ -99,6 +102,76 @@ class PublicQueries(unittest.TestCase):
         req.page.page_size = 100
         result = self.queries.list(req)
         self.assertEqual((len(result.articles), result.total), (21, 21))
+
+    def test_page_fetches_only_its_summaries_from_postgres(self):
+        articles = sorted(self.material() for _ in range(3))
+        expected = self.queries.article(articles[1][1])
+        fetched = []
+        transaction = self.store.transaction
+
+        @contextmanager
+        def observe_transaction():
+            with transaction() as tx:
+                fetch = tx.cursor.fetchall
+
+                def fetch_page():
+                    rows = fetch()
+                    fetched.extend(rows)
+                    return rows
+
+                with patch.object(tx.cursor, 'fetchall', side_effect=fetch_page):
+                    yield tx
+
+        request = self.request(size=1)
+        request.page.offset = 1
+        with patch.object(self.store, 'transaction', side_effect=observe_transaction):
+            page = self.queries.list(request)
+        self.assertEqual((page.total, len(page.articles), len(fetched)), (3, 1, 1))
+        self.assertFalse(any(isinstance(value, (bytes, bytearray, memoryview)) for value in fetched[0]))
+        self.assertNotIn(expected.content.body_markdown, fetched[0])
+        self.assertEqual(page.articles[0], content.ArticleSummary(
+            reference=expected.reference, slug=expected.content.slug, disease_tag=expected.content.disease_tag,
+            title=expected.content.title, summary=expected.content.summary, reviewer=expected.reviewer,
+            published_at=expected.published_at, section=expected.content.section))
+
+    def publication_from_previous_writer(self, snapshot_status=content.REVIEW_STATUS_PUBLISHED):
+        mid, slug = self.material(published=False, section='medications')
+        display_name = 'Редактор'
+        with self.store.transaction() as tx:
+            draft = tx.get_current(mid)
+            published = replace(draft, version=2, status='published', reviewer_id=ADMIN,
+                                reviewed_at=self.now, published_at=self.now, reviewer_name=display_name).to_article()
+            published.status = snapshot_status
+            published.content.body_markdown = 'Long article body. ' * 30
+            # The previous Content image does not supply the catalogue columns.
+            cur = tx.cursor
+            cur.execute('''INSERT INTO material_versions
+                (material_id,version,title,summary,body_markdown,disease_tag,author_id,reviewer_id,
+                 reviewed_at,status,slug,snapshot,published_at)
+                SELECT material_id,2,title,summary,%s,disease_tag,author_id,%s,%s,'published',slug,%s,%s
+                FROM material_versions WHERE material_id=%s AND version=1 RETURNING id''',
+                        (published.content.body_markdown, ADMIN, self.now,
+                         published.SerializeToString(), self.now, mid))
+            (version_id,) = cur.fetchone()
+            for ordinal, source in enumerate(published.content.sources):
+                cur.execute('INSERT INTO material_sources(version_id,ordinal,title,url) VALUES (%s,%s,%s,%s)',
+                            (version_id, ordinal, source.title, source.url))
+            cur.execute('UPDATE materials SET current_version=2 WHERE id=%s', (mid,))
+        return slug, published
+
+    def test_publication_from_previous_writer_keeps_section_and_reviewer(self):
+        slug, published = self.publication_from_previous_writer()
+        request = self.request()
+        request.section = 'medications'
+        result = self.queries.list(request)
+        self.assertEqual(result.total, 1)
+        self.assertEqual((result.articles[0].slug, result.articles[0].section), (slug, 'medications'))
+        self.assertEqual(result.articles[0].reviewer, published.reviewer)
+
+    def test_publication_from_previous_writer_with_draft_snapshot_stays_hidden(self):
+        self.publication_from_previous_writer(content.REVIEW_STATUS_DRAFT)
+        result = self.queries.list(self.request())
+        self.assertEqual((result.total, len(result.articles)), (0, 0))
 
     def test_unpublish_hides_card_and_doctor_route_uses_persisted_revision(self):
         mid, slug = self.material()

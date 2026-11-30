@@ -10,6 +10,13 @@ from .domain import StoredOperation
 from .workflow import MAX_VERSION, uuid7_string
 
 
+PUBLIC_REVISIONS = '''FROM materials m
+    JOIN material_versions v ON v.material_id=m.id AND v.version=m.current_version
+    WHERE m.kind=%s AND m.deleted_at IS NULL AND v.status='published'
+      AND v.published_at IS NOT NULL AND v.reviewer_id IS NOT NULL
+      AND v.reviewed_at IS NOT NULL AND v.snapshot IS NOT NULL'''
+
+
 class QueryError(ValueError):
     def __init__(self, status, code):
         self.status, self.code = status, code
@@ -36,12 +43,7 @@ class ContentQueries:
             if selector is not None:
                 where = ' AND m.id=%s' if by_id else ' AND m.slug=%s'
                 params.append(selector)
-            tx.cursor.execute('''SELECT m.id,m.current_version,v.snapshot FROM materials m
-                JOIN material_versions v ON v.material_id=m.id AND v.version=m.current_version
-                WHERE m.kind=%s AND m.deleted_at IS NULL AND v.status='published'
-                  AND v.published_at IS NOT NULL AND v.reviewer_id IS NOT NULL
-                  AND v.reviewed_at IS NOT NULL AND v.snapshot IS NOT NULL''' + where +
-                              ' ORDER BY v.published_at DESC,m.id ASC', tuple(params))
+            tx.cursor.execute('SELECT m.id,m.current_version,v.snapshot ' + PUBLIC_REVISIONS + where, tuple(params))
             rows = tx.cursor.fetchall()
         articles = []
         expected = content.MATERIAL_KIND_ARTICLE if kind == 'article' else content.MATERIAL_KIND_DOCTOR_ROUTE
@@ -80,15 +82,37 @@ class ContentQueries:
                 offset = state['offset']
             except (ValueError, TypeError, UnicodeError, binascii.Error, RecursionError):
                 invalid()
-        rows = [a for a in self._published('article')
-                if (tag is None or a.content.disease_tag == tag) and (section is None or a.content.section == section)]
-        result = api.ListPublishedArticlesResponse(total=len(rows))
-        for article in rows[offset:offset + size]:
-            body = article.content
-            result.articles.add(reference=article.reference, slug=body.slug, disease_tag=body.disease_tag,
-                                          title=body.title, summary=body.summary, reviewer=article.reviewer,
-                                          published_at=article.published_at, section=body.section)
-        if offset + size < len(rows):
+        where = PUBLIC_REVISIONS + '''
+            AND v.reviewer_display_name <> ''
+            AND EXISTS (SELECT 1 FROM material_sources s WHERE s.version_id=v.id)'''
+        params = ['article']
+        if tag is not None:
+            where += " AND coalesce(v.disease_tag, '')=%s"
+            params.append(tag)
+        if section is not None:
+            where += ' AND v.section=%s'
+            params.append(section)
+
+        with self.store.transaction() as tx:
+            tx.cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+            tx.cursor.execute('SELECT count(*) ' + where, tuple(params))
+            (total,) = tx.cursor.fetchone()
+            result = api.ListPublishedArticlesResponse(total=total)
+            if offset >= total:
+                return result
+            tx.cursor.execute('''SELECT v.material_id,v.version,v.slug,v.disease_tag,v.title,v.summary,
+                v.reviewer_id,v.reviewer_display_name,v.published_at,v.section ''' + where +
+                              ' ORDER BY v.published_at DESC,v.material_id ASC LIMIT %s OFFSET %s',
+                              (*params, size, offset))
+            rows = tx.cursor.fetchall()
+
+        for mid, version, slug, disease_tag, title, summary, reviewer_id, reviewer_name, published_at, section_name in rows:
+            card = result.articles.add(slug=slug, disease_tag=disease_tag or '', title=title, summary=summary,
+                                       section=section_name)
+            card.reference.article_id, card.reference.version = str(mid), version
+            card.reviewer.subject_id, card.reviewer.display_name = str(reviewer_id), reviewer_name
+            card.published_at.FromDatetime(published_at)
+        if offset + size < total:
             state = dict(v=1, offset=offset + size, size=size, tag=tag, section=section)
             result.next_page_token = base64.urlsafe_b64encode(json.dumps(state, separators=(',', ':')).encode()).decode().rstrip('=')
         return result

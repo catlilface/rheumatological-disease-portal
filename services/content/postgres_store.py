@@ -161,11 +161,12 @@ class _PostgresTransaction:
             snapshot = revision.to_article().SerializeToString(deterministic=True)
             row = self._one('''INSERT INTO material_versions
                 (material_id,version,title,summary,body_markdown,disease_tag,author_id,reviewer_id,
-                 reviewed_at,status,slug,snapshot,updated_at,published_at)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
+                 reviewed_at,status,slug,snapshot,updated_at,published_at,section,reviewer_display_name)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
                             (mid, revision.version, body.title, body.summary, body.body_markdown, body.disease_tag or None,
                              UUID(revision.author_id), UUID(revision.reviewer_id) if revision.reviewer_id else None,
-                             revision.reviewed_at, revision.status, body.slug, snapshot, revision.updated_at, revision.published_at))
+                             revision.reviewed_at, revision.status, body.slug, snapshot, revision.updated_at,
+                             revision.published_at, body.section, revision.reviewer_name if revision.reviewer_id else None))
             for ordinal, source in enumerate(body.sources):
                 self.cursor.execute('INSERT INTO material_sources(version_id,ordinal,title,url) VALUES (%s,%s,%s,%s)',
                                     (row[0], ordinal, source.title, source.url))
