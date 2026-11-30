@@ -466,7 +466,7 @@ paths:
         '403': {description: 'Нет роли editor/admin для выбранного действия (EDITORIAL_ROLE_REQUIRED) либо запрос не прошёл браузерную проверку.', content: *errorBody}
         '404': *notOwned404
         '409': *key409
-        '422': {description: 'Неверный UUID, ключ, версия или тело. Поля metadata, author_id, reviewer и status запрещены.', content: *errorBody}
+        '422': {description: 'Неверный UUID, ключ, версия или тело. Превышение лимита размера команды Kafka даёт VALIDATION_ERROR. Уменьшите команду и отправьте её с новым ключом. Поля metadata, author_id, reviewer и status запрещены.', content: *errorBody}
         '500': *internal500
         '503': {description: 'IAM, Content или доставка Kafka недоступны. Повторите исходный запрос с прежним ключом.', content: *errorBody}
   /content/materials/{material_id}:

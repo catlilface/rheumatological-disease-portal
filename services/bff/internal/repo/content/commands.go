@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -37,6 +38,12 @@ type Sender struct {
 
 var ErrUnavailable = errors.New("content command delivery unavailable")
 
+// CommandBatchMaxBytes is the batch limit enforced by the Content producer.
+const CommandBatchMaxBytes = 1_000_012
+
+// Reserve enough space for the Kafka batch and single-record framing.
+const commandFramingBytes = 128
+
 func NewSender(journal IntentJournal, broker delivery.Broker, topic string) (*Sender, error) {
 	if journal == nil || broker == nil || !delivery.ValidTopic(topic) {
 		return nil, errors.New("invalid Content sender configuration")
@@ -53,6 +60,9 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 	id, err := uuid.Parse(key)
 	if err != nil || id == uuid.Nil || !validID(actor.SubjectID) || !validID(actor.SessionID) || input == nil || input.Metadata != nil ||
 		(entityType != "knowledge_article" && entityType != "doctor_route") {
+		return invalid()
+	}
+	if proto.Size(input) > CommandBatchMaxBytes {
 		return invalid()
 	}
 	command := proto.Clone(input).(*pb.ContentCommand)
@@ -120,13 +130,23 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 			return models.ContentIntent{}, err
 		}
 		payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(command)
-		return models.ContentIntent{CommandID: cid.String(), OperationID: opid.String(), Topic: s.topic, Key: entityType + ":" + mid.String(), Payload: payload, Header: header}, err
+		if err != nil {
+			return models.ContentIntent{}, err
+		}
+		recordKey := entityType + ":" + mid.String()
+		if len(recordKey)+len(payload)+len(delivery.Header)+len(header)+commandFramingBytes > CommandBatchMaxBytes {
+			return models.ContentIntent{}, models.Fail(models.Invalid, "VALIDATION_ERROR")
+		}
+		return models.ContentIntent{CommandID: cid.String(), OperationID: opid.String(), Topic: s.topic, Key: recordKey, Payload: payload, Header: header}, nil
 	})
 	if err != nil {
 		return Receipt{}, err
 	}
 	record := &kgo.Record{Topic: intent.Topic, Key: []byte(intent.Key), Value: intent.Payload, Headers: []kgo.RecordHeader{{Key: delivery.Header, Value: intent.Header}}}
 	if err = s.broker.ProduceSync(ctx, record).FirstErr(); err != nil {
+		if errors.Is(err, kerr.MessageTooLarge) || errors.Is(err, kerr.RecordListTooLarge) {
+			return invalid()
+		}
 		return Receipt{}, ErrUnavailable
 	}
 	var envelope delivery.Metadata

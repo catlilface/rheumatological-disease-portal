@@ -7,11 +7,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"google.golang.org/protobuf/proto"
 
@@ -19,6 +21,7 @@ import (
 	pb "portal/bff/internal/gen/contentcommandsv1"
 	events "portal/bff/internal/gen/contenteventsv1"
 	c "portal/bff/internal/gen/contentv1"
+	"portal/bff/internal/models"
 	"portal/bff/internal/repo/archive"
 	"portal/bff/internal/repo/content"
 	"portal/bff/pkg/delivery"
@@ -27,7 +30,7 @@ import (
 type broker struct {
 	mu      sync.Mutex
 	records []*kgo.Record
-	fail    bool
+	err     error
 }
 
 func (b *broker) ProduceSync(ctx context.Context, records ...*kgo.Record) kgo.ProduceResults {
@@ -36,11 +39,7 @@ func (b *broker) ProduceSync(ctx context.Context, records ...*kgo.Record) kgo.Pr
 	var results kgo.ProduceResults
 	for _, record := range records {
 		b.records = append(b.records, record)
-		var err error
-		if b.fail {
-			err = errors.New("simulated uncertain broker ack")
-		}
-		results = append(results, kgo.ProduceResult{Record: record, Err: err})
+		results = append(results, kgo.ProduceResult{Record: record, Err: b.err})
 	}
 	return results
 }
@@ -65,19 +64,19 @@ func TestUncertainAckAndRestartPreserveOriginalCommandAndSession(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "archive.db")
 	store, err := archive.Open(path)
 	require(t, err)
-	b := &broker{fail: true}
+	b := &broker{err: errors.New("simulated uncertain broker ack")}
 	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
 	require(t, err)
 	a, key := actor(), uuid.NewString()
 	r, err := sender.Submit(context.Background(), a, key, "knowledge_article", create())
-	if err == nil || r.OperationID != "" {
+	if !errors.Is(err, content.ErrUnavailable) || r.OperationID != "" {
 		t.Fatal("no receipt before broker ack")
 	}
 	require(t, store.Close())
 	store, err = archive.Open(path)
 	require(t, err)
 	defer store.Close()
-	b.fail = false
+	b.err = nil
 	sender, err = content.NewSender(store, b, "dev.content.commands.v1")
 	require(t, err)
 	a.SessionID = uuid.Must(uuid.NewV7()).String()
@@ -90,6 +89,50 @@ func TestUncertainAckAndRestartPreserveOriginalCommandAndSession(t *testing.T) {
 	require(t, proto.Unmarshal(b.records[1].Value, &decoded))
 	if r.OperationID != decoded.Metadata.OperationId || decoded.Metadata.Actor.SessionId == a.SessionID {
 		t.Fatal("receipt/session identity changed")
+	}
+}
+
+func TestOversizedCommandDoesNotReserveIdempotencyKey(t *testing.T) {
+	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	require(t, err)
+	defer store.Close()
+	b := &broker{}
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	require(t, err)
+
+	a, key := actor(), uuid.NewString()
+	cmd := create()
+	cmd.GetCreate().Content.BodyMarkdown = strings.Repeat("x", 999_600)
+	if proto.Size(cmd) >= content.CommandBatchMaxBytes {
+		t.Fatal("test command must exceed the limit only after adding delivery metadata")
+	}
+	receipt, err := sender.Submit(context.Background(), a, key, "knowledge_article", cmd)
+	var problem *models.Problem
+	if !errors.As(err, &problem) || problem.Kind != models.Invalid || problem.Code != "VALIDATION_ERROR" || receipt != (content.Receipt{}) {
+		t.Fatalf("oversized command returned receipt %+v and error %v", receipt, err)
+	}
+	if len(b.records) != 0 {
+		t.Fatal("oversized command reached Kafka")
+	}
+	_, err = sender.Submit(context.Background(), a, key, "knowledge_article", create())
+	require(t, err)
+}
+
+func TestBrokerSizeRejectionIsNonRetryable(t *testing.T) {
+	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	require(t, err)
+	defer store.Close()
+	for _, brokerErr := range []*kerr.Error{kerr.MessageTooLarge, kerr.RecordListTooLarge} {
+		t.Run(brokerErr.Message, func(t *testing.T) {
+			b := &broker{err: brokerErr}
+			sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+			require(t, err)
+			receipt, err := sender.Submit(context.Background(), actor(), uuid.NewString(), "knowledge_article", create())
+			var problem *models.Problem
+			if !errors.As(err, &problem) || problem.Kind != models.Invalid || problem.Code != "VALIDATION_ERROR" || receipt != (content.Receipt{}) {
+				t.Fatalf("broker rejection returned receipt %+v and error %v", receipt, err)
+			}
+		})
 	}
 }
 

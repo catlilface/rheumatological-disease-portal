@@ -156,6 +156,15 @@ func TestContentHTTPFlow(t *testing.T) {
 	create := func(kind, slug string) (string, string) {
 		body := `{"content":` + content(kind, slug) + `}`
 		key := uuid.Must(uuid.NewV7()).String()
+		if kind == "article" {
+			oversized := strings.Replace(body, "Synthetic body", strings.Repeat("x", 999_600), 1)
+			rejected := request("POST", "/content/materials", oversized, key, editor)
+			expect(rejected, http.StatusUnprocessableEntity)
+			var problem models.Problem
+			if err := json.Unmarshal(rejected.Body.Bytes(), &problem); err != nil || problem.Code != "VALIDATION_ERROR" {
+				t.Fatalf("unexpected response for oversized command: %s", rejected.Body)
+			}
+		}
 		w := request("POST", "/content/materials", body, key, editor)
 		expect(w, 202)
 		location := w.Header().Get("Location")
