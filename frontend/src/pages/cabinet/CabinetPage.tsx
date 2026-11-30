@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
 import { Link } from 'react-router'
+import { AccountAuth, AccountAuthSkeleton } from '@features'
 import { bff, BffError, type Command } from '@shared/api/client'
 import { useBffCommand, useBffQuery } from '@shared/api/useBff'
 import { onSessionChange } from '@shared/api/sessionChange'
@@ -204,41 +205,14 @@ export function CabinetPage() {
     (state.status === 'error' &&
       state.error instanceof BffError &&
       state.error.code === 'SESSION_REQUIRED')
+
+  if (state.status === 'loading') return <AccountAuthSkeleton />
+  if (needsLogin) return <AccountAuth />
+
   return (
     <section className="article portal-flow">
       <h1>{t('nav.cabinet')}</h1>
-      {needsLogin ? (
-        <form
-          className="portal-flow"
-          onSubmit={(event) => {
-            event.preventDefault()
-            const data = new FormData(event.currentTarget)
-            event.currentTarget.reset()
-            void action.run(async (signal) => {
-              await bff.signIn(
-                String(data.get('email')),
-                String(data.get('password')),
-                signal,
-              )
-            }, false)
-          }}
-        >
-          <label>
-            {t('cabinet.email')}{' '}
-            <input name="email" type="email" autoComplete="username" required />
-          </label>
-          <label>
-            {t('cabinet.password')}{' '}
-            <input
-              type="password"
-              name="password"
-              autoComplete="current-password"
-              required
-            />
-          </label>
-          <button disabled={action.busy}>{t('cabinet.login')}</button>
-        </form>
-      ) : state.status === 'success' ? (
+      {state.status === 'success' ? (
         <>
           {state.data.roles.includes('patient') ? (
             <PatientData

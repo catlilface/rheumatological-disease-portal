@@ -37,6 +37,7 @@ function PageContent({
 export default function App() {
   return (
     <div className="page">
+      <div className="page-backdrop" aria-hidden="true" />
       <SiteHeader />
       <main className="container main">
         <Routes>

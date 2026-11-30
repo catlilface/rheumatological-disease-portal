@@ -1,5 +1,6 @@
 :root {
   color-scheme: light;
+  scroll-padding-block: 6rem var(--mobile-nav-clearance, 0px);
   --color-bg: light-dark(#f5f9fb, #10202b);
   --color-surface: light-dark(#fff, #172d3a);
   --color-text: light-dark(#102e42, #eff7f9);
@@ -13,9 +14,18 @@
   --color-green-soft: light-dark(#e2f4ef, #1e4947);
   --glass-edge: light-dark(#fff, #46616c);
   --glass-fill: light-dark(rgb(255 255 255 / 72%), rgb(26 47 60 / 82%));
+  --glass-outline: light-dark(#c4dee5, #456678);
+  --glass-glint: light-dark(rgb(255 255 255 / 92%), rgb(152 211 227 / 19%));
+  --glass-cast: light-dark(rgb(18 79 101 / 13%), rgb(2 11 17 / 49%));
+  --glass-inset:
+    inset 0 1px 0 var(--glass-glint), inset 0 -1px 0 var(--glass-outline);
+  --glass-panel:
+    linear-gradient(145deg, var(--glass-glint), transparent 75%),
+    var(--glass-fill);
+  --action-tint: light-dark(#166780, #b1e7f3);
+  --action-shine: light-dark(rgb(219 250 255 / 30%), rgb(255 255 255 / 63%));
   --glass-shadow:
     inset 0 1px 0 var(--glass-edge), 0 16px 42px rgb(15 53 75 / 8%);
-  --page-glow: light-dark(#e5f5f0, #183c40);
   --hero-background: light-dark(#f8fcff, #152c39);
   --visual-background: light-dark(#e6f5fa, #1c3a4c);
   --hero-image-tint: light-dark(transparent, rgb(8 29 43 / 44%));
@@ -75,7 +85,8 @@ a,
   padding: 0.75rem 1rem;
   border: 1px solid var(--color-border);
   border-radius: 1rem;
-  background: var(--glass-fill);
+  background: var(--color-surface);
+  box-shadow: inset 0 1px 0 var(--glass-glint);
 }
 
 .portal-flow fieldset label {
@@ -94,19 +105,80 @@ a,
 
 .portal-flow button,
 .primary-link {
+  border-color: var(--action-tint);
   color: var(--color-highlight);
-  background: var(--color-accent);
+  background: linear-gradient(
+    165deg,
+    var(--action-tint),
+    var(--color-accent) 75%
+  );
+  box-shadow:
+    inset 0 1px 0 var(--action-shine),
+    0 5px 14px var(--glass-cast);
 }
 
-.portal-flow button:hover:not(:disabled),
-.primary-link:hover {
+.portal-flow button:is(:hover, :focus-visible):not(:disabled),
+.primary-link:is(:hover, :focus-visible) {
   color: var(--color-highlight);
-  background: var(--color-accent-hover);
+  box-shadow:
+    inset 0 1px 0 var(--action-shine),
+    0 8px 19px var(--glass-cast);
+}
+
+:is(.portal-flow button, .primary-link, .secondary-link) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+:is(.portal-flow button, .primary-link, .secondary-link)::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    112deg,
+    transparent 18%,
+    light-dark(rgb(213 250 255 / 16%), rgb(255 255 255 / 38%)),
+    transparent 82%
+  );
+  transform: translateX(-55%);
+  opacity: 0;
+  pointer-events: none;
+  content: '';
+}
+
+.secondary-link::before {
+  background: linear-gradient(
+    112deg,
+    transparent 18%,
+    light-dark(rgb(130 204 222 / 29%), rgb(151 210 226 / 22%)),
+    transparent 82%
+  );
+}
+
+:is(.portal-flow button, .primary-link, .secondary-link):is(
+    :hover,
+    :focus-visible
+  ):not(:disabled)::before {
+  transform: translateX(25%);
+  opacity: 1;
+}
+
+:is(.portal-flow button, .primary-link, .secondary-link):active:not(:disabled) {
+  box-shadow: inset 0 2px 6px var(--glass-cast);
 }
 
 .portal-flow button:disabled {
   opacity: 0.65;
   cursor: default;
+}
+
+.portal-flow [role='alert'] {
+  padding: 0.75rem 1rem;
+  border-inline-start: 3px solid var(--color-accent);
+  border-radius: 0.5rem;
+  background: var(--color-accent-soft);
 }
 
 .portal-actions {
@@ -123,9 +195,16 @@ a,
   list-style: none;
 }
 
-.material-list li + li {
-  padding-top: 1rem;
-  border-top: 1px solid var(--color-border);
+.material-list li {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--glass-outline);
+  border-radius: 1.25rem;
+  background: var(--color-surface);
+  box-shadow: var(--glass-inset);
+}
+
+.material-list li p {
+  margin-top: 0.35rem;
 }
 
 .material-text {
@@ -148,19 +227,90 @@ button {
 }
 
 .page {
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
+  padding-bottom: var(--mobile-nav-clearance, 0px);
+}
+
+.page-backdrop {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.page-backdrop::before,
+.page-backdrop::after {
+  position: absolute;
+  inset: -14%;
+  content: '';
+}
+
+.page-backdrop::before {
+  background:
+    radial-gradient(
+      ellipse 48% 35% at 22% 54%,
+      light-dark(rgb(142 204 226 / 63%), rgb(31 101 134 / 58%)),
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 49% 35% at 76% 34%,
+      light-dark(rgb(153 218 198 / 58%), rgb(32 109 88 / 57%)),
+      transparent 100%
+    );
+  transform: translate(-2%, 1%) rotate(-7deg);
+}
+
+.page-backdrop::after {
   background: radial-gradient(
-    ellipse 45rem 31rem at 80% 0%,
-    var(--page-glow),
-    transparent
+    ellipse 54% 17% at 53% 58%,
+    light-dark(rgb(255 255 255 / 76%), rgb(109 179 208 / 23%)),
+    transparent 100%
   );
+  transform: translate(1%, -5%) rotate(-16deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-backdrop::before {
+    animation: portal-backdrop-tide 10s ease-in-out infinite alternate;
+  }
+
+  .page-backdrop::after {
+    animation: portal-backdrop-sheen 8s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes portal-backdrop-tide {
+  to {
+    transform: translate(10%, 12%) rotate(9deg);
+  }
+}
+
+@keyframes portal-backdrop-sheen {
+  to {
+    transform: translate(-9%, 12%) rotate(-28deg);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .page-backdrop {
+    display: none;
+  }
 }
 
 .container {
-  width: min(100% - clamp(1.25rem, 5vw, 4rem), 76rem);
+  width: min(
+    100% -
+      max(
+        clamp(1.25rem, 5vw, 4rem),
+        calc(2 * max(env(safe-area-inset-left), env(safe-area-inset-right)))
+      ),
+    76rem
+  );
   margin-inline: auto;
 }
 
@@ -174,10 +324,14 @@ button {
   margin-inline: auto;
   padding: clamp(1.25rem, 5vw, 3.5rem);
   overflow-wrap: anywhere;
-  border: 1px solid var(--glass-edge);
+  border: 1px solid var(--glass-outline);
   border-radius: clamp(1.25rem, 3vw, 2.25rem);
-  background: var(--glass-fill);
-  box-shadow: var(--glass-shadow);
+  background:
+    linear-gradient(150deg, var(--glass-glint), transparent 17rem),
+    var(--glass-fill);
+  box-shadow:
+    var(--glass-inset),
+    0 16px 45px var(--glass-cast);
 }
 
 .article__lead,
@@ -211,6 +365,20 @@ button {
   color-scheme: dark;
 }
 
+@media (max-width: 47rem) {
+  :root {
+    --mobile-nav-inset: max(0.65rem, env(safe-area-inset-bottom));
+    --mobile-nav-clearance: calc(3.65rem + var(--mobile-nav-inset));
+    scroll-padding-top: 4.6rem;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-fill: var(--color-surface);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   :root,
   .header,
@@ -219,13 +387,24 @@ button {
   .hero,
   .cookie-notice,
   .cookie-notice button,
-  .portal-flow button,
-  .primary-link,
   a,
   .text-button {
     transition:
       color 180ms ease,
       background-color 180ms ease,
       border-color 180ms ease;
+  }
+
+  :is(.portal-flow button, .primary-link, .secondary-link) {
+    transition:
+      color 180ms ease,
+      border-color 180ms ease,
+      box-shadow 220ms ease;
+  }
+
+  :is(.portal-flow button, .primary-link, .secondary-link)::before {
+    transition:
+      transform 300ms cubic-bezier(0.2, 0.75, 0.25, 1),
+      opacity 220ms ease;
   }
 }
