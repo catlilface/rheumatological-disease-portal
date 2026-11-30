@@ -2,7 +2,7 @@ package storage
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -38,10 +38,7 @@ func (s Seaweed) Open(ctx context.Context, key string) (io.ReadCloser, error) {
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		if resp.StatusCode == http.StatusNotFound {
-			return nil, documents.ErrDenied
-		}
-		return nil, errors.New("object storage returned a failure")
+		return nil, fmt.Errorf("%w: object storage returned HTTP %d", documents.ErrUnavailable, resp.StatusCode)
 	}
 	return resp.Body, nil
 }
