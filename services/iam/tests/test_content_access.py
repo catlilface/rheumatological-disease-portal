@@ -68,6 +68,8 @@ class ContentAccess(unittest.TestCase):
     def test_logout_before_execution_revokes_queued_command(self):
         login = self.staff()
         req = self.command(login)
+        req.issued_at.FromDatetime(self.now + timedelta(seconds=1))
+        self.decision(req, True)
         self.iam.end(login.access_token)
         result = self.decision(req, False)
         self.assertEqual(result.reason_code, 'ACCESS_REVOKED')
@@ -109,11 +111,19 @@ class ContentAccess(unittest.TestCase):
                         (self.now, login.principal.actor.subject_id))
         self.decision(req, False)
 
-    def test_command_issue_time_must_belong_to_the_authenticated_session(self):
-        req = self.command(self.staff())
-        for instant in (self.now - timedelta(days=1), self.now + timedelta(seconds=1)):
-            req.issued_at.FromDatetime(instant)
-            self.decision(req, False)
+    def test_command_issue_time_allows_only_bounded_clock_skew(self):
+        started = self.now
+        login = self.staff()
+        self.now += timedelta(minutes=1)
+        skew = timedelta(seconds=5)
+        outside = skew + timedelta(microseconds=1)
+        for instant, allowed in ((started - skew, True), (self.now + skew, True),
+                                 (started - outside, False), (self.now + outside, False)):
+            with self.subTest(instant=instant):
+                req = self.command(login)
+                req.issued_at.FromDatetime(instant)
+                decision = self.decision(req, allowed)
+                self.assertEqual(decision.reason_code, 'ALLOW' if allowed else 'ACCESS_DENIED')
 
     def test_missing_or_malformed_command_metadata_is_invalid(self):
         valid = self.command(self.staff())

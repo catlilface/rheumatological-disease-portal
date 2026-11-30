@@ -18,6 +18,7 @@ from .content_policy import COMMANDS, CONTENT_TYPES, MATERIAL_TYPES, can_access_
 
 ACCESS_TTL = timedelta(hours=168)
 FAMILY_TTL = timedelta(days=30)
+CONTENT_COMMAND_CLOCK_SKEW = timedelta(seconds=5)
 POLICY = 'demo-medical-v1'
 CABINET_ACTIONS = {
     'getOnboarding', 'finishOnboarding', 'listMedications', 'addMedication', 'updateMedication',
@@ -360,7 +361,9 @@ class Authority:
             if live:
                 try:
                     principal = self.principal(cur, subject, session, row[2], at)
-                    allowed = (row[1] <= issued_at <= at and request.action in COMMANDS
+                    within_issue_window = (row[1] - issued_at <= CONTENT_COMMAND_CLOCK_SKEW
+                                           and issued_at - at <= CONTENT_COMMAND_CLOCK_SKEW)
+                    allowed = (within_issue_window and request.action in COMMANDS
                                and resource.resource_type in MATERIAL_TYPES
                                and can_access_content(principal, request.action, resource.resource_type, ''))
                 except Denied:
