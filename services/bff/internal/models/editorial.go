@@ -14,16 +14,32 @@ type ContentBody struct {
 	TemplateVersion string   `json:"template_version"`
 }
 
+// ContentRevisionBody represents unknown preserved provenance explicitly.
+// ContentBody remains the strict authoring shape used for new commands.
+type ContentRevisionBody struct {
+	Kind            string   `json:"kind"`
+	Slug            string   `json:"slug"`
+	EditorialCode   string   `json:"editorial_code"`
+	SourceVersion   *string  `json:"source_version"`
+	Section         string   `json:"section"`
+	DiseaseTag      string   `json:"disease_tag"`
+	Title           string   `json:"title"`
+	Summary         string   `json:"summary"`
+	BodyMarkdown    string   `json:"body_markdown"`
+	Sources         []Source `json:"sources"`
+	TemplateVersion string   `json:"template_version"`
+}
+
 type MaterialRevision struct {
-	MaterialID  string            `json:"material_id"`
-	Version     int               `json:"version"`
-	Status      string            `json:"status"`
-	Content     ContentBody       `json:"content"`
-	AuthorID    string            `json:"author_id"`
-	Reviewer    *MaterialReviewer `json:"reviewer"`
-	ReviewedAt  string            `json:"reviewed_at,omitempty"`
-	PublishedAt string            `json:"published_at,omitempty"`
-	UpdatedAt   string            `json:"updated_at"`
+	MaterialID  string              `json:"material_id"`
+	Version     int                 `json:"version"`
+	Status      string              `json:"status"`
+	Content     ContentRevisionBody `json:"content"`
+	AuthorID    string              `json:"author_id"`
+	Reviewer    *MaterialReviewer   `json:"reviewer"`
+	ReviewedAt  string              `json:"reviewed_at,omitempty"`
+	PublishedAt string              `json:"published_at,omitempty"`
+	UpdatedAt   string              `json:"updated_at"`
 }
 type MaterialReviewer struct {
 	SubjectID   string `json:"subject_id"`

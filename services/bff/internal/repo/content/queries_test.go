@@ -2,10 +2,12 @@ package content
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -15,6 +17,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	commands "portal/bff/internal/gen/contentcommandsv1"
 	api "portal/bff/internal/gen/contentgrpcv1"
 	pb "portal/bff/internal/gen/contentv1"
@@ -25,14 +28,27 @@ import (
 
 type readServer struct {
 	api.UnimplementedContentQueryServiceServer
-	total *uint64
+	total   *uint64
+	article *pb.Article
 }
 
 func (s *readServer) GetArticle(ctx context.Context, r *api.GetArticleRequest) (*pb.Article, error) {
+	if s.article != nil {
+		if !proto.Equal(r.Article, s.article.Reference) {
+			return nil, status.Error(codes.NotFound, "revision absent")
+		}
+		return proto.Clone(s.article).(*pb.Article), nil
+	}
 	if r.GetArticle().GetVersion() != 1 {
 		return nil, status.Error(codes.NotFound, "revision absent")
 	}
 	return &pb.Article{Reference: r.Article, Content: &pb.ArticleBody{Kind: pb.MaterialKind_MATERIAL_KIND_ARTICLE}, Status: pb.ReviewStatus_REVIEW_STATUS_DRAFT}, nil
+}
+func (s *readServer) GetCurrentArticle(ctx context.Context, r *api.GetCurrentArticleRequest) (*pb.Article, error) {
+	if s.article == nil || r.ArticleId != s.article.Reference.ArticleId {
+		return nil, status.Error(codes.NotFound, "material absent")
+	}
+	return proto.Clone(s.article).(*pb.Article), nil
 }
 func (s *readServer) ListPublishedArticles(context.Context, *api.ListPublishedArticlesRequest) (*api.ListPublishedArticlesResponse, error) {
 	return &api.ListPublishedArticlesResponse{Total: s.total}, nil
@@ -108,5 +124,55 @@ func TestPublicListRequiresExplicitOwnerTotal(t *testing.T) {
 	page, e := client.ReadList(context.Background(), nil, nil, models.Window{Limit: 20, Offset: 100})
 	if e != nil || page.Total != 0 || page.Items == nil || page.Offset != 100 {
 		t.Fatal("explicit empty total lost")
+	}
+}
+
+func TestEditorialReadRepresentsUnknownSourceVersionAsNull(t *testing.T) {
+	for _, sourceVersion := range []string{"", "1.0"} {
+		for _, current := range []bool{true, false} {
+			name := "history/" + sourceVersion
+			if current {
+				name = "current/" + sourceVersion
+			}
+			t.Run(name, func(t *testing.T) {
+				id := uuid.Must(uuid.NewV7()).String()
+				article := &pb.Article{Reference: &pb.ArticleReference{ArticleId: id, Version: 1},
+					Content: &pb.ArticleBody{Kind: pb.MaterialKind_MATERIAL_KIND_ARTICLE, Slug: "legacy-material",
+						EditorialCode: "LEGACY_MATERIAL", SourceVersion: sourceVersion, Section: "diseases",
+						Title: "Preserved material", Summary: "Summary", BodyMarkdown: "Original text", TemplateVersion: "legacy",
+						Sources: []*pb.Source{{Title: "Original source", Url: "https://example.org/source"}}},
+					AuthorId: uuid.Must(uuid.NewV7()).String(), Status: pb.ReviewStatus_REVIEW_STATUS_DRAFT,
+					UpdatedAt: timestamppb.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))}
+				client := testClient(t, &readServer{article: article})
+				login := &service.Login{Actor: &models.Actor{ID: uuid.Must(uuid.NewV7()).String()},
+					SessionID: uuid.Must(uuid.NewV7()).String(), Roles: []string{"editor"}}
+				var result models.MaterialRevision
+				var err error
+				if current {
+					result, err = client.Current(context.Background(), login, id)
+				} else {
+					result, err = client.Revision(context.Background(), login, id, 1)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				raw, err := json.Marshal(result)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var response map[string]any
+				if err := json.Unmarshal(raw, &response); err != nil {
+					t.Fatal(err)
+				}
+				body := response["content"].(map[string]any)
+				version, present := body["source_version"]
+				if !present || (sourceVersion == "" && version != nil) || (sourceVersion != "" && version != sourceVersion) {
+					t.Fatalf("source version %q must be an explicit unknown or its original string, got %v", sourceVersion, version)
+				}
+				if _, present := response["published_at"]; present {
+					t.Fatal("read invented a publication date")
+				}
+			})
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	js "github.com/santhosh-tekuri/jsonschema/v6"
+	"gopkg.in/yaml.v3"
 	"portal/bff/cmd/config"
 	"portal/bff/internal/models"
 	"portal/bff/internal/repo/archive"
@@ -78,8 +81,137 @@ func TestServeContentImporter(t *testing.T) {
 	t.Fatal("importer fixture did not stop")
 }
 
+func contentHTTPContract(t *testing.T, definition string) *js.Schema {
+	t.Helper()
+	root, err := config.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, config.ContractDir, config.SchemaFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document map[string]any
+	if err = yaml.Unmarshal(data, &document); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resource, err := js.UnmarshalJSON(bytes.NewReader(encoded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	compiler := js.NewCompiler()
+	compiler.AssertFormat()
+	const location = "https://contract.invalid/schemas.yaml"
+	if err = compiler.AddResource(location, resource); err != nil {
+		t.Fatal(err)
+	}
+	schema, err := compiler.Compile(location + "#/$defs/" + definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return schema
+}
+
+func TestLegacyContentHTTPContract(t *testing.T) {
+	api, _ := liveContentAPI(t)
+	id := os.Getenv("CONTENT_TEST_LEGACY_MATERIAL")
+	if id == "" {
+		t.Fatal("requires the pre-003 material fixture")
+	}
+	request := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "https://localhost/api/v1"+path, strings.NewReader(body))
+		r.Header.Set("Origin", "https://localhost")
+		r.Header.Set("X-Portal-Request", "1")
+		r.Header.Set("Content-Type", "application/json")
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		api.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("HTTP %d: %s", w.Code, w.Body.String())
+		}
+		return w
+	}
+	credentials, err := json.Marshal(map[string]string{"email": os.Getenv("CONTENT_HTTP_EDITOR_EMAIL"), "password": "test-read-password"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := request("POST", "/auth/session", string(credentials), nil)
+	var cookie *http.Cookie
+	for _, candidate := range login.Result().Cookies() {
+		if candidate.Name == "portal_session" {
+			cookie = candidate
+		}
+	}
+	if cookie == nil {
+		t.Fatal("no editor access cookie")
+	}
+	schema := contentHTTPContract(t, "MaterialRevision")
+	for _, revision := range []struct {
+		name, suffix, status string
+		version              int
+	}{
+		{"current", "", "published", 2},
+		{"draft history", "/versions/1", "draft", 1},
+		{"published history", "/versions/2", "published", 2},
+	} {
+		t.Run(revision.name, func(t *testing.T) {
+			w := request("GET", "/content/materials/"+id+revision.suffix, "", cookie)
+			var document map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &document); err != nil {
+				t.Fatal(err)
+			}
+			if err := schema.Validate(document); err != nil {
+				t.Fatalf("legacy HTTP response violates MaterialRevision: %v\n%s", err, w.Body.String())
+			}
+			content := document["content"].(map[string]any)
+			if value, exists := content["source_version"]; !exists || value != nil {
+				t.Fatalf("unknown legacy source_version must be present as null: %s", w.Body.String())
+			}
+			if document["material_id"] != id || document["version"] != float64(revision.version) || document["status"] != revision.status {
+				t.Fatalf("legacy revision identity/status changed: %s", w.Body.String())
+			}
+			if _, invented := document["published_at"]; invented {
+				t.Fatalf("legacy publication date was invented: %s", w.Body.String())
+			}
+		})
+	}
+	// Read-side unknown provenance must not relax create or update inputs.
+	body := map[string]any{"kind": "article", "slug": "contract-source-version", "editorial_code": "contract-source-version",
+		"source_version": "1.0", "section": "diseases", "title": "Contract title", "summary": "Summary",
+		"body_markdown": "Body", "sources": []any{}, "template_version": "content-v1"}
+	for _, definition := range []string{"ContentBody", "CreateMaterial", "UpdateMaterial"} {
+		t.Run(definition+" request source version", func(t *testing.T) {
+			schema := contentHTTPContract(t, definition)
+			var input any = body
+			if definition != "ContentBody" {
+				input = map[string]any{"content": body}
+				if definition == "UpdateMaterial" {
+					input.(map[string]any)["expected_version"] = float64(1)
+				}
+			}
+			body["source_version"] = "1.0"
+			if err := schema.Validate(input); err != nil {
+				t.Fatalf("valid write fixture rejected: %v", err)
+			}
+			for _, missing := range []any{nil, ""} {
+				body["source_version"] = missing
+				if err := schema.Validate(input); err == nil {
+					t.Fatalf("%s accepted source_version=%#v", definition, missing)
+				}
+			}
+		})
+	}
+}
+
 func TestContentHTTPFlow(t *testing.T) {
 	api, reads := liveContentAPI(t)
+	revisionContract := contentHTTPContract(t, "MaterialRevision")
 	request := func(method, path, body, key string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "https://localhost/api/v1"+path, strings.NewReader(body))
 		r.Header.Set("Origin", "https://localhost")
@@ -178,6 +310,18 @@ func TestContentHTTPFlow(t *testing.T) {
 			t.Fatal("missing created reference")
 		}
 		expect(request("GET", strings.TrimPrefix(location, "/api/v1"), "", "", admin), 404)
+		current := request("GET", "/content/materials/"+op.Resources[0].ID, "", "", editor)
+		expect(current, 200)
+		var document map[string]any
+		if err := json.Unmarshal(current.Body.Bytes(), &document); err != nil {
+			t.Fatal(err)
+		}
+		if err := revisionContract.Validate(document); err != nil {
+			t.Fatalf("normal HTTP response violates MaterialRevision: %v", err)
+		}
+		if document["content"].(map[string]any)["source_version"] != "1.0" {
+			t.Fatalf("known source version changed: %s", current.Body.String())
+		}
 		return op.Resources[0].ID, location
 	}
 	transition := func(id, action string, v int, cookie *http.Cookie) {

@@ -145,12 +145,19 @@ func private(ctx context.Context, l *service.Login) (context.Context, *common.Re
 	ctx = metadata.NewOutgoingContext(ctx, metadata.Pairs("cookie", "portal_session="+l.Access))
 	return ctx, &common.RequestContext{RequestId: uuid.Must(uuid.NewV7()).String(), Actor: &common.ActorContext{SubjectId: l.Actor.ID, SessionId: l.SessionID}}
 }
-func body(b *pb.ArticleBody) models.ContentBody {
+func body(b *pb.ArticleBody) models.ContentRevisionBody {
 	kind := "article"
 	if b.GetKind() == pb.MaterialKind_MATERIAL_KIND_DOCTOR_ROUTE {
 		kind = "doctor_route"
 	}
-	return models.ContentBody{Kind: kind, Slug: b.GetSlug(), EditorialCode: b.GetEditorialCode(), SourceVersion: b.GetSourceVersion(), Section: b.GetSection(), DiseaseTag: b.GetDiseaseTag(), Title: b.GetTitle(), Summary: b.GetSummary(), BodyMarkdown: b.GetBodyMarkdown(), Sources: sources(b.GetSources()), TemplateVersion: b.GetTemplateVersion()}
+	result := models.ContentRevisionBody{
+		Kind: kind, Slug: b.GetSlug(), EditorialCode: b.GetEditorialCode(),
+		Section: b.GetSection(), DiseaseTag: b.GetDiseaseTag(), Title: b.GetTitle(), Summary: b.GetSummary(),
+		BodyMarkdown: b.GetBodyMarkdown(), Sources: sources(b.GetSources()), TemplateVersion: b.GetTemplateVersion()}
+	if version := b.GetSourceVersion(); version != "" {
+		result.SourceVersion = &version
+	}
+	return result
 }
 func revision(a *pb.Article) (models.MaterialRevision, error) {
 	v, e := count(a.GetReference().GetVersion())

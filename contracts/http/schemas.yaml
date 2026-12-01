@@ -171,11 +171,11 @@ $defs:
     required: [body_markdown, sources]
     properties: {body_markdown: *text, sources: *sources}
   # ЛК: выбранные пользователем препараты/режим, не назначения портала.
-  ContentBody:
+  ContentBody: &contentBody
     type: object
     additionalProperties: false
     required: [kind, slug, editorial_code, source_version, title, summary, body_markdown, sources, template_version]
-    properties:
+    properties: &contentBodyProperties
       kind: {enum: [article, doctor_route]}
       slug: {type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 120}
       editorial_code: {type: string, minLength: 1, maxLength: 128}
@@ -197,6 +197,15 @@ $defs:
     if: {properties: {kind: {const: article}}}
     then: {required: [section], properties: {section: *section}}
     else: {properties: {section: {const: ''}, disease_tag: {const: ''}}}
+  ContentRevisionBody:
+    <<: *contentBody
+    description: Read-only content; null source_version means preserved provenance is unknown.
+    properties:
+      <<: *contentBodyProperties
+      source_version:
+        type: [string, 'null']
+        minLength: 1
+        description: Original source version, or null when it is unknown for a preserved revision.
   CreateMaterial:
     type: object
     additionalProperties: false
@@ -219,7 +228,7 @@ $defs:
       material_id: *id
       version: *version
       status: {enum: [draft, under_review, approved, published]}
-      content: {$ref: '#/$defs/ContentBody'}
+      content: {$ref: '#/$defs/ContentRevisionBody'}
       author_id: *id
       reviewer: {type: [object, 'null'], required: [subject_id, display_name], properties: {subject_id: *id, display_name: *text}}
       reviewed_at: *instant

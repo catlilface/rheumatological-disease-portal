@@ -111,8 +111,10 @@ class PostgresWorkflow(WorkflowRules, unittest.TestCase):
         mid = os.environ['CONTENT_TEST_LEGACY_MATERIAL']
         self.assertEqual(self.revision(mid, 1).content.title, 'Legacy draft')
         self.assertEqual(self.revision(mid, 1).content.sources[0].title, 'Legacy source')
+        self.assertEqual(self.revision(mid, 1).content.source_version, '')
         current = self.current(mid)
         self.assertEqual(current.version, 2)
+        self.assertEqual(current.content.source_version, '')
         self.assertIsNone(current.published_at)
         self.assertFalse(current.is_public)
 

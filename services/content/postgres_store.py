@@ -124,6 +124,8 @@ class _PostgresTransaction:
                             article.reviewer.display_name)
         # Preserve pre-003 rows without inventing publication dates or original
         # source/template versions. Complete new snapshots replace no old rows.
+        # An absent source_version stays unknown on the wire; the HTTP read
+        # contract represents it as null rather than a fabricated version.
         body = content.ArticleBody(slug=row[6], title=row[7], summary=row[8], body_markdown=row[9],
                                    disease_tag=row[10] or '', kind=content.MATERIAL_KIND_DOCTOR_ROUTE
                                    if row[14] == 'doctor_route' else content.MATERIAL_KIND_ARTICLE,

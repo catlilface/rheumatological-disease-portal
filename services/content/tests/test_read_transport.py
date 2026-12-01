@@ -155,9 +155,10 @@ class ReadTransport(TransportFixture, unittest.TestCase):
         workers = [Thread(target=target, args=(stopped,), daemon=True) for target in (transport.consume, transport.publish)]
         for worker in workers: worker.start()
         try:
-            subprocess.run([str(binary), '-test.v', '-test.run=^TestContentHTTPFlow$', '-test.timeout=120s'],
+            subprocess.run([str(binary), '-test.v', '-test.run=^(TestContentHTTPFlow|TestLegacyContentHTTPContract)$', '-test.timeout=120s'],
                            cwd=root / 'services/bff', check=True, env={**os.environ,
                            'CONTENT_TEST_COMMAND_KEY_FILE': self.command_key_file,
+                           'CONTENT_TEST_LEGACY_MATERIAL': os.environ['CONTENT_TEST_LEGACY_MATERIAL'],
                            'CONTENT_HTTP_ADDRESS': f'localhost:{self.port}', 'CONTENT_HTTP_IAM': f'localhost:{self.iam_port}',
                            'CONTENT_HTTP_TLS': str(self.tls / 'bff'), 'CONTENT_HTTP_EDITOR_EMAIL': self.emails['editor'],
                            'CONTENT_HTTP_ADMIN_EMAIL': self.emails['admin']})

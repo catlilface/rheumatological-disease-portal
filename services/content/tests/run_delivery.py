@@ -80,7 +80,8 @@ def main():
                         '--publish', '127.0.0.1::5432', 'postgres:18.7-alpine3.23',
                         env={**os.environ, 'POSTGRES_PASSWORD': password})
             port = int(docker('port', pg, '5432/tcp').rsplit(':', 1)[1])
-            prepare_content(port, password, app_password, [str(uuid7()) for _ in range(3)])
+            legacy = [str(uuid7()) for _ in range(3)]
+            prepare_content(port, password, app_password, legacy)
             # Keep the PDF corpus and transport fixtures in separate disposable databases.
             with closing(connect(host='127.0.0.1', port=port, user='postgres', password=password, database='postgres')) as db:
                 db.autocommit = True
@@ -122,6 +123,7 @@ def main():
                 future.result(timeout=20)
             env = {**os.environ, 'PYTHONPATH': os.pathsep.join([generated, str(ROOT)]), 'PYTHONUTF8': '1',
                    'CONTENT_TEST_PORT': str(port), 'CONTENT_TEST_PASSWORD': app_password,
+                   'CONTENT_TEST_LEGACY_MATERIAL': legacy[0],
                    'CONTENT_TEST_IAM_PASSWORD': iam_password, 'CONTENT_TEST_KAFKA_BROKERS': brokers,
                    'CONTENT_TEST_TOPIC_PREFIX': prefix, 'CONTENT_TEST_NETWORK': network,
                    'CONTENT_TEST_GO_IMAGE': go_image,
