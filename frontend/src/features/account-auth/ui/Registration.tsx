@@ -8,6 +8,7 @@ import { AuthFieldsSkeleton } from './AuthFieldsSkeleton'
 import {
   AuthRequestStatus,
   Credentials,
+  PasswordField,
   type AuthAction,
 } from './AuthFormParts'
 
@@ -143,18 +144,15 @@ function RegistrationForm({
           {t('auth.createAccount')}
         </legend>
         <Credentials registration />
-        <label className="account-auth__field">
-          {t('auth.passwordConfirmation')}
-          <input
-            name="passwordConfirmation"
-            type="password"
-            autoComplete="new-password"
-            maxLength={256}
-            required
-            aria-invalid={mismatch}
-            aria-describedby={`${hintId} ${errorId}`}
-          />
-        </label>
+        <PasswordField
+          label={t('auth.passwordConfirmation')}
+          name="passwordConfirmation"
+          autoComplete="new-password"
+          maxLength={256}
+          required
+          aria-invalid={mismatch}
+          aria-describedby={`${hintId} ${errorId}`}
+        />
         <p id={hintId}>{t('auth.passwordHint')}</p>
         {mismatch && (
           <p id={errorId} role="alert">

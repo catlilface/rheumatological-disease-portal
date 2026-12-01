@@ -352,7 +352,7 @@ export function createBffClient(
       }>('/me/onboarding', signal, session),
     history: (session: string, offset: number, signal: AbortSignal) =>
       get<{ items: Result[]; total: number; limit: number }>(
-        '/me/screening-results?offset=' + offset,
+        '/me/screening-results?limit=20&offset=' + offset,
         signal,
         session,
       ),

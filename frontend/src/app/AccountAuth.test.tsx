@@ -99,6 +99,32 @@ it('retries registration with the same key after a network error and an expired 
     { target: { value: password } },
   )
   const confirmation = fields.getByLabelText(t('auth.passwordConfirmation'))
+  const primaryPassword = fields.getByLabelText(t('cabinet.password'), {
+    exact: true,
+  })
+  expect(primaryPassword).toHaveAttribute('type', 'password')
+  fireEvent.click(
+    fields.getByRole('button', {
+      name: t('auth.showPassword', { field: t('cabinet.password') }),
+    }),
+  )
+  expect(primaryPassword).toHaveAttribute('type', 'text')
+  expect(primaryPassword).toHaveAttribute('spellcheck', 'false')
+  expect(primaryPassword).toHaveAttribute('autocapitalize', 'none')
+  expect(primaryPassword).toHaveValue(password)
+  expect(confirmation).toHaveAttribute('type', 'password')
+  fireEvent.click(
+    fields.getByRole('button', {
+      name: t('auth.showPassword', { field: t('auth.passwordConfirmation') }),
+    }),
+  )
+  expect(confirmation).toHaveAttribute('type', 'text')
+  fireEvent.click(
+    fields.getByRole('button', {
+      name: t('auth.hidePassword', { field: t('cabinet.password') }),
+    }),
+  )
+  expect(primaryPassword).toHaveAttribute('type', 'password')
   fireEvent.input(confirmation, { target: { value: 'different-password' } })
   fireEvent.click(
     fields.getByRole('checkbox', { name: t('auth.acceptConsent') }),
@@ -121,6 +147,7 @@ it('retries registration with the same key after a network error and an expired 
   fireEvent.click(consent)
   fireEvent.click(submit)
   expect(await screen.findByLabelText(t('cabinet.name'))).toBeInTheDocument()
+  expect(await screen.findByText(t('cabinet.noResults'))).toBeInTheDocument()
   expect(renewedGuest).toBe(true)
   expect(keys).toHaveLength(3)
   expect(keys[0]).toMatch(/^[a-f0-9-]{36}$/)
@@ -164,6 +191,13 @@ it('shows invalid credentials and permits a corrected sign-in', async () => {
   })
   const field = within(form).getByLabelText(t('cabinet.password'))
   fireEvent.input(field, { target: { value: 'incorrect' } })
+  fireEvent.click(
+    within(form).getByRole('button', {
+      name: t('auth.showPassword', { field: t('cabinet.password') }),
+    }),
+  )
+  expect(field).toHaveAttribute('type', 'text')
+  expect(field).toHaveValue('incorrect')
   const submit = within(form).getByRole('button', { name: t('cabinet.login') })
   fireEvent.click(submit)
   const registration = screen.getByRole('button', {

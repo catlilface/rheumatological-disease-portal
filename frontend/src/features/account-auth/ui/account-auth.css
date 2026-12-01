@@ -354,3 +354,34 @@
   height: 3rem;
   border-radius: 999px;
 }
+
+.account-auth__password input {
+  padding-inline-end: 6rem;
+}
+
+.account-auth__panel .account-auth__password-toggle {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: 0.2rem;
+  bottom: 0.125rem;
+  min-height: 2.75rem;
+  padding-inline: 0.65rem;
+  border-radius: 0.75rem;
+  color: var(--color-accent);
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.account-auth__panel .account-auth__password-toggle::before {
+  display: none;
+}
+
+.account-auth__password-toggle:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.account-auth__password-toggle:focus-visible {
+  outline-offset: -2px;
+}

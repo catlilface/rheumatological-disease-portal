@@ -1,8 +1,41 @@
+import { useId, useState, type ComponentPropsWithoutRef } from 'react'
 import { BffError } from '@shared/api/client'
 import type { Principal } from '@shared/api/contracts'
 import type { useBffCommand } from '@shared/api/useBff'
 import { t } from '@shared/i18n'
 import { RequestStatus } from '@shared/ui/RequestStatus'
+
+export function PasswordField({
+  label,
+  ...inputProps
+}: Omit<ComponentPropsWithoutRef<'input'>, 'id' | 'type'> & { label: string }) {
+  const id = useId()
+  const [visible, setVisible] = useState(false)
+  const action = visible ? 'auth.hidePassword' : 'auth.showPassword'
+
+  return (
+    <div className="account-auth__field account-auth__password">
+      <label htmlFor={id}>{label}</label>
+      <input
+        {...inputProps}
+        id={id}
+        type={visible ? 'text' : 'password'}
+        spellCheck={false}
+        autoCapitalize="none"
+        autoCorrect="off"
+      />
+      <button
+        type="button"
+        className="account-auth__password-toggle"
+        aria-controls={id}
+        aria-label={t(action, { field: label })}
+        onClick={() => setVisible((current) => !current)}
+      >
+        {t(visible ? 'auth.hide' : 'auth.show')}
+      </button>
+    </div>
+  )
+}
 
 export function Credentials({
   registration = false,
@@ -21,17 +54,14 @@ export function Credentials({
           required
         />
       </label>
-      <label className="account-auth__field">
-        {t('cabinet.password')}
-        <input
-          name="password"
-          type="password"
-          autoComplete={registration ? 'new-password' : 'current-password'}
-          minLength={registration ? 12 : undefined}
-          maxLength={256}
-          required
-        />
-      </label>
+      <PasswordField
+        label={t('cabinet.password')}
+        name="password"
+        autoComplete={registration ? 'new-password' : 'current-password'}
+        minLength={registration ? 12 : undefined}
+        maxLength={256}
+        required
+      />
     </>
   )
 }
