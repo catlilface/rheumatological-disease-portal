@@ -18,6 +18,9 @@ class ImportHTTP(unittest.TestCase):
                 self.end_headers()
                 self.wfile.write(json.dumps({'code': 'SESSION_REQUIRED'}).encode())
             def do_POST(self):
+                # Drain the request before closing so unread body bytes cannot
+                # reset the TCP connection while the client reads our response.
+                self.rfile.read(int(self.headers.get('Content-Length', '0')))
                 type(self).calls += 1
                 self.send_response(status)
                 for key, value in (headers or {}).items(): self.send_header(key, value)

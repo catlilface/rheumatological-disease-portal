@@ -90,6 +90,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --project packages/service-runtime --locked
+      - name: Verify IAM and local Content setup with existing administrators
+        run: packages/service-runtime/.venv/bin/python services/iam/tests/run_local.py
       - run: make test-content
         env: {PYTHONWARNINGS: 'error::DeprecationWarning'}
       - run: make test-content-delivery

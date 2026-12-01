@@ -55,7 +55,15 @@ python3 infra/content_setup.py --create-accounts --base-url http://localhost:808
 python3 infra/content_setup.py --base-url http://localhost:8080
 ```
 
-Первая команда создаёт локальные `admin@mis.local` и `editor@mis.local` со случайными паролями в игнорируемом `.secrets/content-operators.json`, назначает роль через защищённый HTTP API администратора и публикует корпус. Пароли существующих аккаунтов не сбрасываются. Повтор без `--create-accounts` сверяет публикации с журналом `.secrets/content-import.sqlite3`. В Windows используйте `packages/service-runtime/.venv/Scripts/python.exe` вместо `python3`. При `PORTAL_HTTP_PORT=18080` укажите `--base-url http://localhost:18080`.
+Если IAM ещё не создавал администратора, первая команда создаёт локальные `admin@mis.local` и `editor@mis.local` со случайными паролями в игнорируемом `.secrets/content-operators.json`, назначает роль через защищённый HTTP API администратора и публикует корпус. Пароли существующих аккаунтов не сбрасываются. Повтор без `--create-accounts` сверяет публикации с журналом `.secrets/content-import.sqlite3`. В Windows используйте `packages/service-runtime/.venv/Scripts/python.exe` вместо `python3`. При `PORTAL_HTTP_PORT=18080` укажите `--base-url http://localhost:18080`.
+
+Если администратор уже создан (например, через `IAM_ADMIN_EMAIL` / `IAM_ADMIN_PASSWORD` при запуске IAM), укажите его действующий email:
+
+```sh
+python3 infra/content_setup.py --create-accounts --admin-email admin@example.test --base-url http://localhost:8080
+```
+
+Пароль вводится скрыто; для автоматизации можно передать `CONTENT_IMPORT_ADMIN_PASSWORD`, а email — `CONTENT_IMPORT_ADMIN_EMAIL`. Пароль не принимается аргументом CLI. Данные администратора сохраняются в выбранном `--credentials` файле (по умолчанию `.secrets/content-operators.json`, права `0600`), существующий пароль редактора сохраняется. Следующий запуск и `content_smoke.py` используют этот файл без повторного ввода. Проверяются действующий пароль и роль `admin` до создания редактора; bootstrap не вызывается, если администратор успешно вошёл. Если bootstrap уже использован, а реквизиты неверны, скрипт останавливается с `IAM_EXISTING_ADMIN_CREDENTIALS_REQUIRED` и инструкцией повторного запуска. Действуют ограничения IAM на длину пароля: 12–256 символов.
 
 Проверка полного цикла на тестовом Compose:
 
