@@ -163,3 +163,26 @@ func TestDownloadRenewalWithGrantDeadline(t *testing.T) {
 		})
 	}
 }
+
+func TestDownloadRejectsTrailingBytes(t *testing.T) {
+	for _, prefix := range []string{"PDF", ""} {
+		t.Run("prefix "+prefix, func(t *testing.T) {
+			f := &fixture{
+				document: Document{ID: "file", OwnerID: "owner", Size: int64(len(prefix)), SHA256: sha256.Sum256([]byte(prefix))},
+				grant:    Grant{ExpiresAt: time.Now().Add(time.Minute)},
+				content:  prefix + "extra",
+			}
+			s := Service{Repository: f, Authority: f, Source: f, Objects: f}
+			actor := Actor{SubjectID: "owner", SessionID: "session", Token: "token"}
+			err := s.Download(context.Background(), actor, "file", func(context.Context, Document) error {
+				return nil
+			}, func(context.Context, []byte) error {
+				t.Fatal("final chunk was sent before confirming EOF")
+				return nil
+			})
+			if !errors.Is(err, ErrObjectSize) {
+				t.Fatalf("expected size mismatch, got %v", err)
+			}
+		})
+	}
+}
