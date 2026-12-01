@@ -52,6 +52,9 @@ func rpcError(err error) error {
 	if errors.Is(err, documents.ErrDenied) {
 		return status.Error(codes.NotFound, "document unavailable")
 	}
+	if errors.Is(err, documents.ErrObjectSize) {
+		return status.Error(codes.DataLoss, "document size mismatch")
+	}
 	if errors.Is(err, documents.ErrChecksum) {
 		return status.Error(codes.DataLoss, "document checksum mismatch")
 	}

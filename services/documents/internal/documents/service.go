@@ -17,6 +17,7 @@ const (
 )
 
 var (
+	ErrObjectSize  = errors.New("document size mismatch")
 	ErrChecksum    = errors.New("document checksum mismatch")
 	ErrDenied      = errors.New("document unavailable")
 	ErrUnavailable = errors.New("authorization unavailable")
@@ -156,12 +157,9 @@ func (s Service) Download(ctx context.Context, actor Actor, id string, metadata 
 	}
 
 	digest := sha256.New()
-	if document.Size == 0 && !bytes.Equal(digest.Sum(nil), document.SHA256[:]) {
-		return ErrChecksum
-	}
 	buffer := make([]byte, chunkSize)
 	nextGrantCheck := grantRecheckAt(document.AccessExpiresAt)
-	for remaining := document.Size; remaining > 0; {
+	for remaining := document.Size; ; {
 		if !time.Now().Before(expiry) {
 			return ErrUnavailable
 		}
@@ -186,7 +184,18 @@ func (s Service) Download(ctx context.Context, actor Actor, id string, metadata 
 		}
 		readCtx, cancelRead := context.WithDeadline(ctx, expiry)
 		stopRead := context.AfterFunc(readCtx, func() { _ = body.Close() })
-		n, err := body.Read(buffer[:min(int64(len(buffer)), remaining)])
+		var n int
+		var err error
+		if remaining > 0 {
+			n, err = body.Read(buffer[:min(int64(len(buffer)), remaining)])
+		}
+		if int64(n) == remaining && err == nil {
+			var extra [1]byte
+			_, err = io.ReadFull(body, extra[:])
+			if err == nil {
+				err = ErrObjectSize
+			}
+		}
 		stopRead()
 		cancelRead()
 		if ctx.Err() != nil {
@@ -195,7 +204,7 @@ func (s Service) Download(ctx context.Context, actor Actor, id string, metadata 
 		if !time.Now().Before(expiry) {
 			return ErrUnavailable
 		}
-		if n == 0 {
+		if n == 0 && remaining > 0 {
 			if err == nil || errors.Is(err, io.EOF) {
 				return io.ErrUnexpectedEOF
 			}
@@ -212,12 +221,17 @@ func (s Service) Download(ctx context.Context, actor Actor, id string, metadata 
 		if remaining == 0 && !bytes.Equal(digest.Sum(nil), document.SHA256[:]) {
 			return ErrChecksum
 		}
+		if n == 0 {
+			return nil
+		}
 		frameCtx, cancel := context.WithDeadline(ctx, expiry)
 		sendErr := send(frameCtx, buffer[:n:n])
 		cancel()
 		if sendErr != nil {
 			return sendErr
 		}
+		if remaining == 0 {
+			return nil
+		}
 	}
-	return nil
 }
