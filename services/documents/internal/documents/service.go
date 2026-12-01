@@ -171,7 +171,7 @@ func (s Service) Download(ctx context.Context, actor Actor, id string, metadata 
 				return err
 			}
 			if current.AccessExpiresAt.Equal(document.AccessExpiresAt) {
-				nextGrantCheck = time.Now().Add(grantRecheckInterval)
+				nextGrantCheck = earlierDeadline(time.Now().Add(grantRecheckInterval), grantRecheckAt(current.AccessExpiresAt))
 			} else {
 				nextGrantCheck = grantRecheckAt(current.AccessExpiresAt)
 			}
