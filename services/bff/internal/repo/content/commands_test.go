@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
+	bolt "go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 
 	common "portal/bff/internal/gen/commonv1"
@@ -60,6 +61,103 @@ func require(t *testing.T, err error) {
 	}
 }
 
+func storedIntent(t *testing.T, store *archive.Store, subject, key string) (models.ContentIntent, int) {
+	t.Helper()
+	var intent models.ContentIntent
+	var size int
+	require(t, store.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket([]byte("content-intents/" + subject))
+		if bucket == nil {
+			return errors.New("missing content journal bucket")
+		}
+		data := bucket.Get([]byte(key))
+		size = len(data)
+		return json.Unmarshal(data, &intent)
+	}))
+	return intent, size
+}
+
+func TestAcknowledgedIntentCompactsPayloadAndReplaysReceipt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "archive.db")
+	store, err := archive.Open(path)
+	require(t, err)
+	b := &broker{}
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	require(t, err)
+	a, key := actor(), uuid.NewString()
+	cmd := create()
+	materialID := uuid.Must(uuid.NewV7()).String()
+	cmd.GetCreate().MaterialId = &materialID
+	cmd.GetCreate().Content.BodyMarkdown = strings.Repeat("x", 900_000)
+	receipt, err := sender.Submit(context.Background(), a, key, "knowledge_article", cmd)
+	require(t, err)
+	if receipt.MaterialID != materialID {
+		t.Fatal("receipt lost the preallocated material identity")
+	}
+	saved, size := storedIntent(t, store, a.SubjectID, key)
+	if len(saved.Payload) != 0 || size > 1024 {
+		t.Fatalf("acknowledged command retained %d payload bytes in a %d-byte journal entry", len(saved.Payload), size)
+	}
+	if saved.CommandID != receipt.CommandID || saved.OperationID != receipt.OperationID {
+		t.Fatal("compaction lost receipt identity")
+	}
+	require(t, store.Close())
+	store, err = archive.Open(path)
+	require(t, err)
+	defer store.Close()
+	b.err = errors.New("broker unavailable after acknowledgement")
+	sender, err = content.NewSender(store, b, "dev.content.commands.v2")
+	require(t, err)
+	a.SessionID = uuid.Must(uuid.NewV7()).String()
+	replayed, err := sender.Submit(context.Background(), a, key, "knowledge_article", cmd)
+	require(t, err)
+	if replayed != receipt || len(b.records) != 1 {
+		t.Fatal("receipt replay changed identity or republished an acknowledged command")
+	}
+	cmd.GetCreate().Content.Title = "Changed after acknowledgement"
+	_, err = sender.Submit(context.Background(), a, key, "knowledge_article", cmd)
+	var problem *models.Problem
+	if !errors.As(err, &problem) || problem.Code != "IDEMPOTENCY_KEY_REUSED" || len(b.records) != 1 {
+		t.Fatalf("compact receipt lost payload conflict detection: %v", err)
+	}
+}
+
+type failingAcknowledgementJournal struct{ *archive.Store }
+
+func (j failingAcknowledgementJournal) AcknowledgeContentIntent(string, string, [32]byte) error {
+	return errors.New("simulated journal acknowledgement failure")
+}
+
+func TestJournalAcknowledgementFailureRetainsOriginalCommandForRetry(t *testing.T) {
+	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	require(t, err)
+	defer store.Close()
+	b := &broker{}
+	sender, err := content.NewSender(failingAcknowledgementJournal{store}, b, "dev.content.commands.v1")
+	require(t, err)
+	a, key := actor(), uuid.NewString()
+	receipt, err := sender.Submit(context.Background(), a, key, "knowledge_article", create())
+	if !errors.Is(err, content.ErrUnavailable) || receipt != (content.Receipt{}) {
+		t.Fatalf("journal failure returned receipt %+v and error %v", receipt, err)
+	}
+	saved, _ := storedIntent(t, store, a.SubjectID, key)
+	if len(b.records) != 1 || !bytes.Equal(saved.Payload, b.records[0].Value) {
+		t.Fatal("failed journal acknowledgement discarded the retry payload")
+	}
+	sender, err = content.NewSender(store, b, "dev.content.commands.v1")
+	require(t, err)
+	receipt, err = sender.Submit(context.Background(), a, key, "knowledge_article", create())
+	require(t, err)
+	if len(b.records) != 2 || !bytes.Equal(b.records[0].Value, b.records[1].Value) ||
+		receipt.CommandID != saved.CommandID || receipt.OperationID != saved.OperationID {
+		t.Fatal("retry after journal failure changed the command identity")
+	}
+	saved, _ = storedIntent(t, store, a.SubjectID, key)
+	if len(saved.Payload) != 0 {
+		t.Fatal("successful retry did not compact the journal")
+	}
+}
+
 func TestUncertainAckAndRestartPreserveOriginalCommandAndSession(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "archive.db")
 	store, err := archive.Open(path)
@@ -72,6 +170,20 @@ func TestUncertainAckAndRestartPreserveOriginalCommandAndSession(t *testing.T) {
 	if !errors.Is(err, content.ErrUnavailable) || r.OperationID != "" {
 		t.Fatal("no receipt before broker ack")
 	}
+	// An entry written by the previous version has no acknowledgement marker.
+	require(t, store.Update(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket([]byte("content-intents/" + a.SubjectID))
+		var legacy map[string]json.RawMessage
+		if err := json.Unmarshal(bucket.Get([]byte(key)), &legacy); err != nil {
+			return err
+		}
+		delete(legacy, "Acknowledged")
+		data, err := json.Marshal(legacy)
+		if err != nil {
+			return err
+		}
+		return bucket.Put([]byte(key), data)
+	}))
 	require(t, store.Close())
 	store, err = archive.Open(path)
 	require(t, err)
@@ -294,16 +406,23 @@ func TestConcurrentRetryUsesOneIntent(t *testing.T) {
 	require(t, err)
 	a, key := actor(), uuid.NewString()
 	var group sync.WaitGroup
-	for range 2 {
+	var receipts [2]content.Receipt
+	for i := range 2 {
 		group.Go(func() {
-			_, err := sender.Submit(context.Background(), a, key, "knowledge_article", create())
+			receipt, err := sender.Submit(context.Background(), a, key, "knowledge_article", create())
 			if err != nil {
 				t.Error(err)
 			}
+			receipts[i] = receipt
 		})
 	}
 	group.Wait()
-	if len(b.records) != 2 || !bytes.Equal(b.records[0].Value, b.records[1].Value) {
+	if receipts[0] == (content.Receipt{}) || receipts[0] != receipts[1] {
+		t.Fatal("concurrent retries returned different receipts")
+	}
+	// The second caller may observe the first caller's persisted acknowledgement.
+	if len(b.records) < 1 || len(b.records) > 2 ||
+		(len(b.records) == 2 && !bytes.Equal(b.records[0].Value, b.records[1].Value)) {
 		t.Fatal("concurrent retries generated different intents")
 	}
 }

@@ -29,6 +29,7 @@ type Receipt struct {
 }
 type IntentJournal interface {
 	PrepareContentIntent(string, string, [32]byte, func() (models.ContentIntent, error)) (models.ContentIntent, error)
+	AcknowledgeContentIntent(string, string, [32]byte) error
 }
 type Sender struct {
 	journal IntentJournal
@@ -152,6 +153,14 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 	if err != nil {
 		return Receipt{}, err
 	}
+	var envelope delivery.Metadata
+	if err = json.Unmarshal(intent.Header, &envelope); err != nil {
+		return Receipt{}, err
+	}
+	receipt := Receipt{CommandID: intent.CommandID, OperationID: intent.OperationID, MaterialID: envelope.EntityID.String()}
+	if intent.Acknowledged {
+		return receipt, nil
+	}
 	// Retain the journaled command identity, but route retries to the current topic.
 	record := &kgo.Record{Topic: s.topic, Key: []byte(intent.Key), Value: intent.Payload, Headers: []kgo.RecordHeader{{Key: delivery.Header, Value: intent.Header}}}
 	if err = s.broker.ProduceSync(ctx, record).FirstErr(); err != nil {
@@ -160,9 +169,8 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 		}
 		return Receipt{}, ErrUnavailable
 	}
-	var envelope delivery.Metadata
-	if err = json.Unmarshal(intent.Header, &envelope); err != nil {
-		return Receipt{}, err
+	if err = s.journal.AcknowledgeContentIntent(actor.SubjectID, key, fingerprint); err != nil {
+		return Receipt{}, ErrUnavailable
 	}
-	return Receipt{CommandID: intent.CommandID, OperationID: intent.OperationID, MaterialID: envelope.EntityID.String()}, nil
+	return receipt, nil
 }

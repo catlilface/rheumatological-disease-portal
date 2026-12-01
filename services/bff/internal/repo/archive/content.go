@@ -31,3 +31,28 @@ func (s *Store) PrepareContentIntent(actor, key string, fingerprint [32]byte, cr
 	})
 	return intent, err
 }
+
+// AcknowledgeContentIntent frees the command body only after a Kafka ack.
+// Header retains the bounded delivery metadata needed to replay the receipt.
+func (s *Store) AcknowledgeContentIntent(actor, key string, fingerprint [32]byte) error {
+	return s.Update(func(tx *bolt.Tx) error {
+		bucket := "content-intents/" + actor
+		data := get(tx, bucket, []byte(key))
+		if data == nil {
+			return models.NotFound()
+		}
+		var intent models.ContentIntent
+		if err := json.Unmarshal(data, &intent); err != nil {
+			return err
+		}
+		if intent.Fingerprint != fingerprint {
+			return models.Fail(models.Conflict, "IDEMPOTENCY_KEY_REUSED")
+		}
+		if intent.Acknowledged {
+			return nil
+		}
+		intent.Acknowledged = true
+		intent.Payload, intent.Topic, intent.Key = nil, "", ""
+		return put(tx, bucket, []byte(key), intent)
+	})
+}
