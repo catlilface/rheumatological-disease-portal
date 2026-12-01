@@ -400,6 +400,56 @@ class WorkflowRules:
         cmd.metadata.schema_version = 2
         self.execute(cmd, code='UNSUPPORTED_SCHEMA')
 
+    def test_invalid_source_ports_are_rejected_on_create_and_update(self):
+        invalid_urls = ('https://example.org:bad/reference', 'https://example.org:-1/reference',
+                        'https://example.org:65536/reference', 'https://[2001:db8::1]:bad/reference',
+                        'https://example.org:１２３/reference')
+        for kind in (content.MATERIAL_KIND_ARTICLE, content.MATERIAL_KIND_DOCTOR_ROUTE):
+            for action in ('create', 'update'):
+                for url in invalid_urls:
+                    with self.subTest(kind=kind, action=action, url=url):
+                        if action == 'update':
+                            mid, original = self.create(kind=kind)
+                            self.publish(mid)
+                            saved = self.current(mid)
+                            cmd = command('update', mid, saved.version)
+                            cmd.update.content.CopyFrom(original.create.content)
+                        else:
+                            cmd = command()
+                            cmd.create.content.kind = kind
+                            if kind == content.MATERIAL_KIND_DOCTOR_ROUTE:
+                                cmd.create.content.section = ''
+                        getattr(cmd, action).content.sources[0].url = url
+                        count = len(self.store.outbox_events())
+                        result = self.execute(cmd, code='INVALID_SOURCE')
+                        self.assertEqual(self.workflow.execute(cmd), result)
+                        self.assertEqual(len(self.store.outbox_events()), count)
+                        if action == 'create':
+                            self.assertIsNone(self.current(cmd.metadata.command_id))
+                        else:
+                            self.assertEqual(self.current(mid), saved)
+                            self.assertIsNone(self.revision(mid, saved.version + 1))
+
+    def test_valid_source_ports_and_links_without_ports_are_preserved(self):
+        valid_urls = ('https://example.org/reference', 'https://example.org:443/reference',
+                      'http://example.org:80/reference', 'https://example.org:8443/reference',
+                      'https://example.org:65535/reference', 'https://example.org:0/reference',
+                      'https://[2001:db8::1]:8443/reference')
+        for kind in (content.MATERIAL_KIND_ARTICLE, content.MATERIAL_KIND_DOCTOR_ROUTE):
+            for url in valid_urls:
+                with self.subTest(kind=kind, url=url):
+                    cmd = command()
+                    cmd.create.content.kind = kind
+                    if kind == content.MATERIAL_KIND_DOCTOR_ROUTE:
+                        cmd.create.content.section = ''
+                    cmd.create.content.sources[0].url = url
+                    mid = self.execute(cmd).resources[0].resource_id
+                    update = command('update', mid, 1)
+                    update.update.content.CopyFrom(cmd.create.content)
+                    self.execute(update)
+                    self.assertEqual(self.current(mid).content.sources[0].url, url)
+                    self.assertEqual(self.revision(mid, 1).content.sources[0].url, url)
+
     def test_republication_keeps_old_published_revision_and_advances_current(self):
         mid, original = self.create()
         self.publish(mid)

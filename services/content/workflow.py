@@ -60,6 +60,8 @@ def normalize_body(value, previous: Revision | None = None):
     for source in body.sources:
         try:
             url = urlsplit(source.url)
+            # hostname alone does not validate numeric syntax or port range.
+            _ = url.port
             valid = (url.scheme in ('http', 'https') and url.hostname and not url.username and not url.password
                      and not any(ch.isspace() for ch in source.url))
         except ValueError:

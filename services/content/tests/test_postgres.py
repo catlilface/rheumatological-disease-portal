@@ -270,6 +270,24 @@ class DeliveryPostgres(unittest.TestCase):
                               (record.offset,))
             self.assertEqual(list(tx.cursor.fetchall()), [['INVALID_MATERIAL', cmd.metadata.operation_id]])
 
+    def test_signed_kafka_command_with_invalid_source_port_is_rejected(self):
+        cmd = command()
+        cmd.create.content.sources[0].url = 'https://example.org:bad/reference'
+        consumer = self.Consumer(self.store, self.workflow)
+        record = self.record(cmd)
+        result = consumer.handle(record)
+        self.assertEqual(result.state, meta.OPERATION_STATE_REJECTED)
+        self.assertEqual(result.error.code, 'INVALID_SOURCE')
+        self.assertEqual(consumer.handle(record), result)
+        with self.store.transaction() as tx:
+            self.assertIsNone(tx.get_current(cmd.metadata.command_id))
+            tx.cursor.execute('SELECT count(*) FROM outbox_events WHERE operation_id=%s',
+                              (cmd.metadata.operation_id,))
+            self.assertEqual(tx.cursor.fetchone()[0], 0)
+            tx.cursor.execute('SELECT code,operation_id::text FROM content_dead_letters WHERE source_offset=%s',
+                              (record.offset,))
+            self.assertEqual(list(tx.cursor.fetchall()), [['INVALID_SOURCE', cmd.metadata.operation_id]])
+
     def test_untrustworthy_identity_gets_dlq_without_invented_operation(self):
         from dataclasses import replace
         record = sign_record(replace(self.record(command()), value=b'invalid protobuf'), TEST_COMMAND_KEY)
