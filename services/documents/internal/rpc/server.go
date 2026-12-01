@@ -3,6 +3,7 @@ package rpc
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 
 	"google.golang.org/grpc/codes"
@@ -52,7 +53,7 @@ func rpcError(err error) error {
 	if errors.Is(err, documents.ErrDenied) {
 		return status.Error(codes.NotFound, "document unavailable")
 	}
-	if errors.Is(err, documents.ErrObjectSize) {
+	if errors.Is(err, documents.ErrObjectSize) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return status.Error(codes.DataLoss, "document size mismatch")
 	}
 	if errors.Is(err, documents.ErrChecksum) {
