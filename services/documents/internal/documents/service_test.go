@@ -124,14 +124,15 @@ func TestDownloadRenewalWithGrantDeadline(t *testing.T) {
 	for _, tc := range []struct {
 		name              string
 		lease, grant      time.Duration
-		extend            bool
+		extendAfterChunk  int
 		waitForGrantCheck bool
 		wantChecks        int
 	}{
-		{"fixed grant ends before IAM lease", maxDecisionTTL, 3 * time.Second, false, false, 1},
-		{"replacement grant extends access", 3 * time.Second, time.Minute, true, false, 4},
-		{"grant-bound transfer sees extension", maxDecisionTTL, 600 * time.Millisecond, true, true, 2},
-		{"unchanged short grant is not rechecked every chunk", maxDecisionTTL, 600 * time.Millisecond, false, true, 2},
+		{"fixed grant ends before IAM lease", maxDecisionTTL, 3 * time.Second, 0, false, 1},
+		{"replacement grant extends access", 3 * time.Second, time.Minute, 1, false, 4},
+		{"grant-bound transfer sees extension", maxDecisionTTL, 600 * time.Millisecond, 1, true, 2},
+		{"unchanged short grant is not rechecked every chunk", maxDecisionTTL, 600 * time.Millisecond, 0, true, 2},
+		{"grant extended after an unchanged recheck", maxDecisionTTL, 800 * time.Millisecond, 2, true, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &fixture{
@@ -146,15 +147,14 @@ func TestDownloadRenewalWithGrantDeadline(t *testing.T) {
 			err := s.Download(context.Background(), actor, "file", func(context.Context, Document) error {
 				return nil
 			}, func(_ context.Context, data []byte) error {
-				if sent == 0 {
-					if tc.waitForGrantCheck {
-						time.Sleep(time.Until(grantRecheckAt(f.grant.ExpiresAt)) + 20*time.Millisecond)
-					}
-					if tc.extend {
-						f.grant.ExpiresAt = f.grant.ExpiresAt.Add(time.Minute)
-					}
-				}
 				sent += len(data)
+				chunk := sent / chunkSize
+				if tc.waitForGrantCheck && sent%chunkSize == 0 && (chunk == 1 || chunk == tc.extendAfterChunk) {
+					time.Sleep(time.Until(grantRecheckAt(f.grant.ExpiresAt)) + 20*time.Millisecond)
+				}
+				if sent == tc.extendAfterChunk*chunkSize {
+					f.grant.ExpiresAt = f.grant.ExpiresAt.Add(time.Minute)
+				}
 				return nil
 			})
 			if err != nil || sent != len(content) || f.checks != tc.wantChecks {
