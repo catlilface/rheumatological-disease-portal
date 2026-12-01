@@ -333,10 +333,11 @@ class Authority:
                                       evaluated_at=ts(at), expires_at=ts(expires))
 
     def check_content_command(self, request):
-        """Recheck a trusted queued command. The RPC restricts this to Content mTLS.
+        """Recheck a BFF-authenticated command. The RPC requires Content mTLS.
 
-        Actor/session IDs are never accepted as browser credentials. This method
-        serves only the internal command path, with an independently live role.
+        Content must verify the command signature before invoking this RPC:
+        actor/session IDs alone prove neither the producer nor command integrity.
+        IAM independently checks the current session, issue window and live role.
         """
         actor, resource = request.context.actor, request.resource
         subject, session = identifier(actor.subject_id, 7), identifier(actor.session_id, 7)

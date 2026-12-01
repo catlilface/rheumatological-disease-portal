@@ -15,7 +15,7 @@ from services.content.corpus import load_corpus
 from services.content.import_materials import HttpAPI, Importer, ImportFailure
 from services.content.transport import ContentTransport, DeliverySettings
 from .test_read_transport import TransportFixture
-from .go_container import go_container_args
+from .go_container import go_container_args, host_go_build_env
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -28,7 +28,7 @@ class CorpusIntegration(TransportFixture, unittest.TestCase):
 
     def test_corpus_recovery_repetition_attribution_and_public_http_grpc(self):
         binary = ROOT / '.superpowers/mis34-go' / ('content-import.test.exe' if sys.platform == 'win32' else 'content-import.test')
-        build_env = {**os.environ, 'GOOS': 'windows' if sys.platform == 'win32' else 'linux', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'}
+        build_env = {**os.environ, **host_go_build_env()}
         subprocess.run(['docker', 'run', '--rm', *go_container_args(ROOT),
                         '-e', 'GOOS', '-e', 'GOARCH', '-e', 'CGO_ENABLED', os.environ['CONTENT_TEST_GO_IMAGE'],
                         'go', 'test', '-c', '-o', '/src/.superpowers/mis34-go/' + binary.name, './app'], check=True, env=build_env)
@@ -39,7 +39,8 @@ class CorpusIntegration(TransportFixture, unittest.TestCase):
         admin = AdminClient({'bootstrap.servers': brokers, 'log_level': 0})
         topics = [prefix + '.corpus.' + tail for tail in ('commands', 'events', 'dead')]
         for future in admin.create_topics([NewTopic(topic, 2, 1) for topic in topics]).values(): future.result(timeout=15)
-        settings = DeliverySettings(True, brokers, *topics, prefix + '.corpus', .1)
+        settings = DeliverySettings(True, brokers, *topics, prefix + '.corpus', .1,
+                                    command_key_file=self.command_key_file)
         transport, stopped = ContentTransport(self.store, self.authorizer, settings), Event()
         workers = [Thread(target=target, args=(stopped,), daemon=True) for target in (transport.consume, transport.publish)]
         for worker in workers: worker.start()
@@ -47,6 +48,7 @@ class CorpusIntegration(TransportFixture, unittest.TestCase):
         output = (self.tls / 'bff.log').open('w', encoding='utf-8')
         process = subprocess.Popen([str(binary), '-test.v', '-test.run=^TestServeContentImporter$', '-test.timeout=200s'],
             cwd=ROOT / 'services/bff', stdout=output, stderr=subprocess.STDOUT, env={**os.environ,
+            'CONTENT_TEST_COMMAND_KEY_FILE': self.command_key_file,
             'CONTENT_HTTP_ADDRESS': f'localhost:{self.port}', 'CONTENT_HTTP_IAM': f'localhost:{self.iam_port}',
             'CONTENT_HTTP_TLS': str(self.tls / 'bff'), 'CONTENT_IMPORT_TEST_ENDPOINT': str(ready),
             'CONTENT_TEST_TOPIC_PREFIX': prefix + '.corpus'})

@@ -15,6 +15,7 @@ secret() {
 }
 secret "$root/postgres-password" 600
 secret "$root/iam-key" 444
+sh infra/db/prepare-command-auth.sh
 sh infra/db/prepare-content-tls.sh
 for owner in iam screening content reporting files ai ${MIS_BFF_DB:+bff}; do
     secret "$root/db/apps/$owner" 444

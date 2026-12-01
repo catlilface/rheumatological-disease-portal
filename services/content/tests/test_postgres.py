@@ -11,6 +11,8 @@ from contracts.common.v1 import metadata_pb2 as meta
 
 from services.content.postgres_store import PostgresContentStore
 from services.content.workflow import ContentWorkflow
+from services.content.command_auth import sign_record
+from .test_delivery import TEST_COMMAND_KEY
 from .test_workflow import WorkflowRules, ADMIN, authorize, command
 
 CONNECT = None  # Bound by the disposable runner, never by production configuration.
@@ -144,16 +146,19 @@ class DeliveryPostgres(unittest.TestCase):
         header = json.loads(record.headers[0][1])
         header['id'] = None
         handler = self.Consumer(self.store, self.workflow)
-        self.assertIsNone(handler.handle(replace(record, headers=[(HEADER, json.dumps(header).encode())])))
+        malformed = sign_record(replace(record, headers=[(HEADER, json.dumps(header).encode())]), TEST_COMMAND_KEY)
+        self.assertIsNone(handler.handle(malformed))
         next_command = command()
         self.assertEqual(handler.handle(self.record(next_command)).state, meta.OPERATION_STATE_SUCCEEDED)
         with self.store.transaction() as tx:
             tx.cursor.execute('SELECT code FROM content_dead_letters WHERE source_offset=%s', (record.offset,))
             self.assertEqual(tx.cursor.fetchone(), ['INVALID_MESSAGE'])
     def setUp(self):
+        from functools import partial
         from services.content.messaging import ContentConsumer
         from services.content.outbox import OutboxPublisher, PublishFailure
-        self.Consumer, self.Publisher, self.PublishFailure = ContentConsumer, OutboxPublisher, PublishFailure
+        self.Consumer = partial(ContentConsumer, command_key=TEST_COMMAND_KEY)
+        self.Publisher, self.PublishFailure = OutboxPublisher, PublishFailure
         self.store = PostgresContentStore(CONNECT)
         self.workflow = ContentWorkflow(self.store, authorize)
         with CONNECT() as db:
@@ -167,6 +172,60 @@ class DeliveryPostgres(unittest.TestCase):
         from uuid import UUID
         return record_for(cmd, offset=UUID(cmd.metadata.command_id).int % (1 << 31))
 
+    def test_unsigned_command_cannot_impersonate_a_live_administrator(self):
+        from dataclasses import replace
+        from services.content.messaging import HEADER
+
+        original = command()
+        self.workflow.execute(original)
+        mid = original.metadata.command_id
+        forged = command('delete', mid, 1, actor=ADMIN)
+        record = self.record(forged)
+        record = replace(record, headers=[pair for pair in record.headers if pair[0] == HEADER])
+        checks = []
+        def checked(request):
+            checks.append(request.action)
+            return authorize(request)
+        consumer = self.Consumer(self.store, ContentWorkflow(self.store, checked))
+        self.assertIsNone(consumer.handle(record))
+        self.assertEqual(checks, [])
+        with self.store.transaction() as tx:
+            self.assertFalse(tx.get_current(mid).deleted)
+            self.assertEqual(tx.get_current(mid).version, 1)
+            self.assertIsNone(tx.get_operation(forged.metadata.operation_id))
+            self.assertIsNone(tx.get_receipt(forged.metadata.command_id))
+            tx.cursor.execute('SELECT code,operation_id FROM content_dead_letters WHERE source_offset=%s',
+                              (record.offset,))
+            self.assertEqual(tx.cursor.fetchone(), ['UNAUTHENTICATED_COMMAND', None])
+
+    def test_captured_signature_cannot_reserve_ids_for_a_forged_delete(self):
+        from dataclasses import replace
+        from services.content.command_auth import COMMAND_SIGNATURE_HEADER
+
+        original = command()
+        self.workflow.execute(original)
+        mid = original.metadata.command_id
+        captured = self.record(command('delete', mid, 1, actor=ADMIN))
+        signature = dict(captured.headers)[COMMAND_SIGNATURE_HEADER]
+        forged = command('delete', mid, 1, actor=ADMIN)
+        authentic = self.record(forged)
+        attack = replace(authentic, headers=[(key, signature if key == COMMAND_SIGNATURE_HEADER else value)
+                                            for key, value in authentic.headers])
+        checks = []
+        def checked(request):
+            checks.append(request.action)
+            return authorize(request)
+        consumer = self.Consumer(self.store, ContentWorkflow(self.store, checked))
+        self.assertIsNone(consumer.handle(attack))
+        self.assertEqual(checks, [])
+        with self.store.transaction() as tx:
+            self.assertIsNone(tx.get_operation(forged.metadata.operation_id))
+            self.assertIsNone(tx.get_receipt(forged.metadata.command_id))
+            self.assertEqual(tx.get_current(mid).version, 1)
+        result = consumer.handle(replace(authentic, offset=authentic.offset + 1))
+        self.assertEqual(result.state, meta.OPERATION_STATE_SUCCEEDED)
+        self.assertEqual(checks, ['deleteArticle'])
+
     def test_protocol_rejection_saves_outcome_and_dlq_once(self):
         from dataclasses import replace
         from services.content.messaging import HEADER
@@ -175,7 +234,7 @@ class DeliveryPostgres(unittest.TestCase):
         record = self.record(cmd)
         header = json.loads(record.headers[0][1])
         header['version'] = 9
-        record = replace(record, headers=[(HEADER, json.dumps(header).encode())])
+        record = sign_record(replace(record, headers=[(HEADER, json.dumps(header).encode())]), TEST_COMMAND_KEY)
         consumer = self.Consumer(self.store, self.workflow)
         result = consumer.handle(record)
         self.assertEqual(result.error.code, 'ENVELOPE_MISMATCH')
@@ -213,7 +272,7 @@ class DeliveryPostgres(unittest.TestCase):
 
     def test_untrustworthy_identity_gets_dlq_without_invented_operation(self):
         from dataclasses import replace
-        record = replace(self.record(command()), value=b'invalid protobuf')
+        record = sign_record(replace(self.record(command()), value=b'invalid protobuf'), TEST_COMMAND_KEY)
         consumer = self.Consumer(self.store, self.workflow)
         self.assertIsNone(consumer.handle(record))
         self.assertIsNone(consumer.handle(record))

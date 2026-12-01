@@ -18,7 +18,10 @@ class GoContainerPermissions(unittest.TestCase):
         mount = ['--mount', f'type=volume,source={volume},target=/work']
         payload = json.dumps({'operation_id': 'permission-probe'})
         subprocess.run(['docker', 'run', '--rm', *mount, image, 'sh', '-eu', '-c',
-            'umask 077; printf "%s" "$1" > /work/root-receipt.json; chown 10001:10001 /work',
+            'umask 077; printf "%s" "$1" > /work/root-receipt.json; '
+            'mkdir -p /work/services/bff /work/.superpowers/mis34-go; '
+            'chmod 755 /work/.superpowers; '
+            'chown 10001:10001 /work/.superpowers/mis34-go',
             'probe', payload], check=True, capture_output=True)
         denied = subprocess.run(['docker', 'run', '--rm', '--user', '10001:10001', *mount,
             image, 'cat', '/work/root-receipt.json'], capture_output=True, text=True)
@@ -34,12 +37,14 @@ class GoContainerPermissions(unittest.TestCase):
                     patch.object(os, 'getuid', return_value=10001, create=True), \
                     patch.object(os, 'getgid', return_value=10001, create=True):
                 args = go_container_args(root)
-            created = subprocess.run(['docker', 'run', '--rm', *args, '--mount',
-                f'type=volume,source={volume},target=/src/.superpowers/mis34-go', image, 'sh', '-eu', '-c',
+            # Exercise Linux numeric ownership in a named volume. Nesting it
+            # inside a Desktop bind mount can change host mountpoint ownership.
+            args[args.index('--mount') + 1] = f'type=volume,source={volume},target=/src'
+            created = subprocess.run(['docker', 'run', '--rm', *args, image, 'sh', '-eu', '-c',
                 'umask 077; printf "%s" "$1" > /src/.superpowers/mis34-go/wire-receipt.json; '
                 'stat -c "%u:%g:%a" /src/.superpowers/mis34-go/wire-receipt.json',
                 'probe', payload], check=True, capture_output=True, text=True)
             self.assertEqual(created.stdout.strip(), '10001:10001:600')
         read = subprocess.run(['docker', 'run', '--rm', '--user', '10001:10001', *mount,
-            image, 'cat', '/work/wire-receipt.json'], check=True, capture_output=True, text=True)
+            image, 'cat', '/work/.superpowers/mis34-go/wire-receipt.json'], check=True, capture_output=True, text=True)
         self.assertEqual(json.loads(read.stdout), {'operation_id': 'permission-probe'})

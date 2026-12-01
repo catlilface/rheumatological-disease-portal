@@ -70,7 +70,7 @@ func TestCommandExpectedVersionIsValidatedByContentOwner(t *testing.T) {
 	}
 	defer journal.Close()
 	broker := &acknowledgedBroker{}
-	client.Commands, e = NewSender(journal, broker, "test.content.commands")
+	client.Commands, e = NewSender(journal, broker, "test.content.commands", []byte("0123456789abcdef0123456789abcdef"))
 	if e != nil {
 		t.Fatal(e)
 	}

@@ -32,9 +32,11 @@ spec:
         volumeMounts:
         - {name: database, mountPath: /run/secrets, readOnly: true}
         - {name: tls, mountPath: /run/iam-tls, readOnly: true}
+        - {name: command-auth, mountPath: /run/command-auth, readOnly: true}
         env:
         - {name: PGHOST, value: postgres}
         - {name: CONTENT_COMMANDS_ENABLED, value: "true"}
+        - {name: CONTENT_COMMAND_KEY_FILE, value: /run/command-auth/key}
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: kafka:19092
         readinessProbe:
@@ -49,6 +51,10 @@ spec:
           items: [{key: password, path: db-password}]
       - name: tls
         secret: {secretName: portal-tls-v3-content}
+      - name: command-auth
+        secret:
+          secretName: content-command-auth
+          items: [{key: key, path: key}]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

@@ -60,7 +60,13 @@ def main():
     go_image = 'rdp-content-go-tests:mis34'
     subprocess.run(['docker', 'build', '-f', str(ROOT / 'infra/tests/content-go.Dockerfile'),
                     '-t', go_image, str(ROOT)], check=True)
-    with TemporaryDirectory(prefix='mis34-delivery-proto-') as generated:
+    workspace = ROOT / '.superpowers/mis34-go'
+    workspace.mkdir(parents=True, exist_ok=True)
+    with (TemporaryDirectory(prefix='mis34-delivery-proto-') as generated,
+          TemporaryDirectory(prefix='command-auth-', dir=workspace) as command_auth):
+        command_key_file = Path(command_auth) / 'key'
+        command_key_file.write_text(secrets.token_hex(32) + '\n', encoding='ascii')
+        command_key_file.chmod(0o600)
         protos = [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / 'contracts').glob('*/v1/*.proto'))]
         subprocess.run([sys.executable, '-m', 'grpc_tools.protoc', '-I.', f'--python_out={generated}',
                         f'--grpc_python_out={generated}', *protos], cwd=ROOT, check=True)
@@ -119,6 +125,8 @@ def main():
                    'CONTENT_TEST_IAM_PASSWORD': iam_password, 'CONTENT_TEST_KAFKA_BROKERS': brokers,
                    'CONTENT_TEST_TOPIC_PREFIX': prefix, 'CONTENT_TEST_NETWORK': network,
                    'CONTENT_TEST_GO_IMAGE': go_image,
+                   'CONTENT_TEST_COMMAND_KEY_FILE': str(command_key_file),
+                   'MIS34_COMMAND_KEY_FILE': '/src/' + command_key_file.relative_to(ROOT).as_posix(),
                    'TEST_DELIVERY_DSN': f'postgres://mis_bff_app:{bff_password}@database:5432/mis_bff?sslmode=disable'}
             return subprocess.run([sys.executable, str(Path(__file__).resolve()), '--worker'], cwd=ROOT, env=env).returncode
         finally:

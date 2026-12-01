@@ -44,6 +44,9 @@ func (b *broker) ProduceSync(ctx context.Context, records ...*kgo.Record) kgo.Pr
 	}
 	return results
 }
+
+var testCommandKey = []byte("0123456789abcdef0123456789abcdef")
+
 func actor() content.Actor {
 	return content.Actor{SubjectID: uuid.Must(uuid.NewV7()).String(), SessionID: uuid.Must(uuid.NewV7()).String()}
 }
@@ -77,12 +80,23 @@ func storedIntent(t *testing.T, store *archive.Store, subject, key string) (mode
 	return intent, size
 }
 
+func TestSenderRequiresCommandAuthenticationKey(t *testing.T) {
+	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	require(t, err)
+	defer store.Close()
+	for _, key := range [][]byte{nil, {}, make([]byte, 31), make([]byte, 33)} {
+		if _, err := content.NewSender(store, &broker{}, "dev.content.commands.v1", key); err == nil {
+			t.Fatal("sender accepted missing or invalid command authentication key")
+		}
+	}
+}
+
 func TestAcknowledgedIntentCompactsPayloadAndReplaysReceipt(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "archive.db")
 	store, err := archive.Open(path)
 	require(t, err)
 	b := &broker{}
-	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1", testCommandKey)
 	require(t, err)
 	a, key := actor(), uuid.NewString()
 	cmd := create()
@@ -106,7 +120,7 @@ func TestAcknowledgedIntentCompactsPayloadAndReplaysReceipt(t *testing.T) {
 	require(t, err)
 	defer store.Close()
 	b.err = errors.New("broker unavailable after acknowledgement")
-	sender, err = content.NewSender(store, b, "dev.content.commands.v2")
+	sender, err = content.NewSender(store, b, "dev.content.commands.v2", testCommandKey)
 	require(t, err)
 	a.SessionID = uuid.Must(uuid.NewV7()).String()
 	replayed, err := sender.Submit(context.Background(), a, key, "knowledge_article", cmd)
@@ -133,7 +147,7 @@ func TestJournalAcknowledgementFailureRetainsOriginalCommandForRetry(t *testing.
 	require(t, err)
 	defer store.Close()
 	b := &broker{}
-	sender, err := content.NewSender(failingAcknowledgementJournal{store}, b, "dev.content.commands.v1")
+	sender, err := content.NewSender(failingAcknowledgementJournal{store}, b, "dev.content.commands.v1", testCommandKey)
 	require(t, err)
 	a, key := actor(), uuid.NewString()
 	receipt, err := sender.Submit(context.Background(), a, key, "knowledge_article", create())
@@ -144,7 +158,7 @@ func TestJournalAcknowledgementFailureRetainsOriginalCommandForRetry(t *testing.
 	if len(b.records) != 1 || !bytes.Equal(saved.Payload, b.records[0].Value) {
 		t.Fatal("failed journal acknowledgement discarded the retry payload")
 	}
-	sender, err = content.NewSender(store, b, "dev.content.commands.v1")
+	sender, err = content.NewSender(store, b, "dev.content.commands.v1", testCommandKey)
 	require(t, err)
 	receipt, err = sender.Submit(context.Background(), a, key, "knowledge_article", create())
 	require(t, err)
@@ -163,7 +177,7 @@ func TestUncertainAckAndRestartPreserveOriginalCommandAndSession(t *testing.T) {
 	store, err := archive.Open(path)
 	require(t, err)
 	b := &broker{err: errors.New("simulated uncertain broker ack")}
-	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1", testCommandKey)
 	require(t, err)
 	a, key := actor(), uuid.NewString()
 	r, err := sender.Submit(context.Background(), a, key, "knowledge_article", create())
@@ -189,7 +203,7 @@ func TestUncertainAckAndRestartPreserveOriginalCommandAndSession(t *testing.T) {
 	require(t, err)
 	defer store.Close()
 	b.err = nil
-	sender, err = content.NewSender(store, b, "dev.content.commands.v1")
+	sender, err = content.NewSender(store, b, "dev.content.commands.v1", testCommandKey)
 	require(t, err)
 	a.SessionID = uuid.Must(uuid.NewV7()).String()
 	r, err = sender.Submit(context.Background(), a, key, "knowledge_article", create())
@@ -209,7 +223,7 @@ func TestPersistedIntentUsesCurrentTopicAfterRestart(t *testing.T) {
 	store, err := archive.Open(path)
 	require(t, err)
 	b := &broker{err: errors.New("simulated uncertain broker ack")}
-	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1", testCommandKey)
 	require(t, err)
 	a, key := actor(), uuid.NewString()
 	_, err = sender.Submit(context.Background(), a, key, "knowledge_article", create())
@@ -221,7 +235,7 @@ func TestPersistedIntentUsesCurrentTopicAfterRestart(t *testing.T) {
 	require(t, err)
 	defer store.Close()
 	const currentTopic = "dev.content.commands.v2"
-	sender, err = content.NewSender(store, b, currentTopic)
+	sender, err = content.NewSender(store, b, currentTopic, testCommandKey)
 	require(t, err)
 	a.SessionID = uuid.Must(uuid.NewV7()).String()
 	receipt, err := sender.Submit(context.Background(), a, key, "knowledge_article", create())
@@ -239,7 +253,7 @@ func TestPersistedIntentUsesCurrentTopicAfterRestart(t *testing.T) {
 			t.Fatalf("retry sent to obsolete topic %q, want %q", record.Topic, currentTopic)
 		}
 		if !bytes.Equal(record.Key, b.records[0].Key) || !bytes.Equal(record.Value, b.records[0].Value) ||
-			len(record.Headers) != 1 || record.Headers[0].Key != delivery.Header ||
+			len(record.Headers) != 2 || record.Headers[0].Key != delivery.Header || record.Headers[1].Key != content.CommandSignatureHeader ||
 			!bytes.Equal(record.Headers[0].Value, b.records[0].Headers[0].Value) {
 			t.Fatal("topic change altered the original command or delivery identity")
 		}
@@ -264,7 +278,7 @@ func TestOversizedCommandDoesNotReserveIdempotencyKey(t *testing.T) {
 	require(t, err)
 	defer store.Close()
 	b := &broker{}
-	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1", testCommandKey)
 	require(t, err)
 
 	a, key := actor(), uuid.NewString()
@@ -300,7 +314,7 @@ func TestArticleBodyLimitReservesCapacityForPublishedEvents(t *testing.T) {
 					require(t, err)
 					defer store.Close()
 					b := &broker{}
-					sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+					sender, err := content.NewSender(store, b, "dev.content.commands.v1", testCommandKey)
 					require(t, err)
 					cmd := create()
 					body := cmd.GetCreate().Content
@@ -349,7 +363,7 @@ func TestBrokerSizeRejectionIsNonRetryable(t *testing.T) {
 	for _, brokerErr := range []*kerr.Error{kerr.MessageTooLarge, kerr.RecordListTooLarge} {
 		t.Run(brokerErr.Message, func(t *testing.T) {
 			b := &broker{err: brokerErr}
-			sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+			sender, err := content.NewSender(store, b, "dev.content.commands.v1", testCommandKey)
 			require(t, err)
 			receipt, err := sender.Submit(context.Background(), actor(), uuid.NewString(), "knowledge_article", create())
 			var problem *models.Problem
@@ -365,7 +379,7 @@ func TestSameKeyWithDifferentPayloadConflicts(t *testing.T) {
 	require(t, err)
 	defer store.Close()
 	b := &broker{}
-	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1", testCommandKey)
 	require(t, err)
 	a, key := actor(), uuid.NewString()
 	cmd := create()
@@ -385,7 +399,7 @@ func TestInputMetadataCannotClaimAnotherActor(t *testing.T) {
 	require(t, err)
 	defer store.Close()
 	b := &broker{}
-	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1", testCommandKey)
 	require(t, err)
 	cmd := create()
 	cmd.Metadata = &common.CommandMetadata{Actor: &common.ActorContext{SubjectId: "browser claim"}}
@@ -402,7 +416,7 @@ func TestConcurrentRetryUsesOneIntent(t *testing.T) {
 	require(t, err)
 	defer store.Close()
 	b := &broker{}
-	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1", testCommandKey)
 	require(t, err)
 	a, key := actor(), uuid.NewString()
 	var group sync.WaitGroup
@@ -441,7 +455,9 @@ func TestEmitInteroperabilityRecord(t *testing.T) {
 	client, err := kgo.NewClient(kgo.SeedBrokers(os.Getenv("TEST_KAFKA_BROKERS")), kgo.AllowAutoTopicCreation())
 	require(t, err)
 	defer client.Close()
-	sender, err := content.NewSender(store, client, os.Getenv("MIS34_COMMAND_TOPIC"))
+	commandKey, err := content.ReadCommandKey(os.Getenv("MIS34_COMMAND_KEY_FILE"))
+	require(t, err)
+	sender, err := content.NewSender(store, client, os.Getenv("MIS34_COMMAND_TOPIC"), commandKey)
 	require(t, err)
 	r, err := sender.Submit(ctx, a, uuid.NewString(), "knowledge_article", create())
 	require(t, err)

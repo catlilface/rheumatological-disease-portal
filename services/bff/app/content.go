@@ -15,12 +15,16 @@ func startContentCommands(cfg config.ContentCommands, journal *archive.Store) (*
 	if journal == nil {
 		return nil, nil, errors.New("Content sender requires persistent archive")
 	}
+	commandKey, err := content.ReadCommandKey(cfg.CommandKeyFile)
+	if err != nil {
+		return nil, nil, err
+	}
 	producer, err := kgo.NewClient(kgo.SeedBrokers(strings.Split(cfg.Brokers, ",")...), kgo.AllowAutoTopicCreation(),
 		kgo.ProducerBatchMaxBytes(content.CommandBatchMaxBytes))
 	if err != nil {
 		return nil, nil, errors.New("Content broker configuration is invalid")
 	}
-	sender, err := content.NewSender(journal, producer, cfg.Topic)
+	sender, err := content.NewSender(journal, producer, cfg.Topic, commandKey)
 	if err != nil {
 		producer.Close()
 		return nil, nil, err

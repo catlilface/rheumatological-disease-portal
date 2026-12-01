@@ -7,6 +7,7 @@ import grpc
 from loguru import logger
 from contracts.grpc.v1 import iam_pb2_grpc as iam_rpc
 
+from .command_auth import load_command_key
 from .messaging import ContentConsumer, consume_one, valid_topic
 from .outbox import KafkaPublisher, OutboxPublisher
 from .workflow import ContentWorkflow
@@ -21,6 +22,7 @@ class DeliverySettings:
     dead_topic: str = 'dev.content.dead.v1'
     group: str = 'content-v1'
     retry_delay: float = .5
+    command_key_file: str = '/run/command-auth/key'
 
     @classmethod
     def from_environ(cls, env):
@@ -31,10 +33,12 @@ class DeliverySettings:
                        env.get('CONTENT_COMMAND_TOPIC', 'dev.content.commands.v1'),
                        env.get('CONTENT_EVENT_TOPIC', 'dev.content.events.v1'),
                        env.get('CONTENT_DEAD_TOPIC', 'dev.content.dead.v1'),
-                       env.get('CONTENT_GROUP', 'content-v1'), float(env.get('CONTENT_RETRY_DELAY', '.5')))
+                       env.get('CONTENT_GROUP', 'content-v1'), float(env.get('CONTENT_RETRY_DELAY', '.5')),
+                       env.get('CONTENT_COMMAND_KEY_FILE', '/run/command-auth/key'))
         if (not isinstance(settings.brokers, str) or not settings.brokers.strip() or not settings.group
                 or not all(valid_topic(t) for t in (settings.command_topic, settings.event_topic, settings.dead_topic))
                 or len({settings.command_topic, settings.event_topic, settings.dead_topic}) != 3
+                or not settings.command_key_file.strip()
                 or not math.isfinite(settings.retry_delay) or settings.retry_delay <= 0):
             raise ValueError('Invalid Content delivery settings')
         return settings
@@ -59,7 +63,9 @@ class CommandAuthorizer:
 class ContentTransport:
     def __init__(self, store, authorize, settings):
         self.store, self.settings = store, settings
-        self.handler = ContentConsumer(store, ContentWorkflow(store, authorize), topic=settings.command_topic)
+        command_key = load_command_key(settings.command_key_file)
+        self.handler = ContentConsumer(store, ContentWorkflow(store, authorize), command_key=command_key,
+                                       topic=settings.command_topic)
 
     def consume(self, stopped):
         from confluent_kafka import Consumer

@@ -27,7 +27,7 @@ from services.iam.tests.fixtures import staff_fixture
 from services.iam.tests.test_service_access import certificates
 from . import test_postgres
 from .test_workflow import command
-from .go_container import go_container_args
+from .go_container import go_container_args, host_go_build_env
 
 
 class TransportFixture:
@@ -35,6 +35,7 @@ class TransportFixture:
         self.temp = TemporaryDirectory(prefix='mis34-reads-')
         self.addCleanup(self.temp.cleanup)
         self.tls = Path(self.temp.name)
+        self.command_key_file = os.environ['CONTENT_TEST_COMMAND_KEY_FILE']
         certificates(self.tls)
         for identity in ('content', 'bff'):
             folder = self.tls / identity
@@ -140,14 +141,15 @@ class ReadTransport(TransportFixture, unittest.TestCase):
     def test_http_bff_commands_and_published_reads(self):
         root = Path(__file__).resolve().parents[3]
         binary = root / '.superpowers/mis34-go' / ('content-http.test.exe' if sys.platform == 'win32' else 'content-http.test')
-        env = {**os.environ, 'GOOS': 'windows' if sys.platform == 'win32' else 'linux', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'}
+        env = {**os.environ, **host_go_build_env()}
         subprocess.run(['docker', 'run', '--rm', *go_container_args(root),
                         '-e', 'GOOS', '-e', 'GOARCH', '-e', 'CGO_ENABLED',
                         os.environ['CONTENT_TEST_GO_IMAGE'], 'go', 'test', '-c', '-o', '/src/.superpowers/mis34-go/' + binary.name, './app'],
                        check=True, env=env)
         prefix = os.environ['CONTENT_TEST_TOPIC_PREFIX']
         settings = DeliverySettings(True, os.environ['CONTENT_TEST_KAFKA_BROKERS'], prefix + '.commands',
-                                    prefix + '.events', prefix + '.dead', prefix + '.http', .1)
+                                    prefix + '.events', prefix + '.dead', prefix + '.http', .1,
+                                    command_key_file=self.command_key_file)
         transport = ContentTransport(self.store, self.authorizer, settings)
         stopped = Event()
         workers = [Thread(target=target, args=(stopped,), daemon=True) for target in (transport.consume, transport.publish)]
@@ -155,6 +157,7 @@ class ReadTransport(TransportFixture, unittest.TestCase):
         try:
             subprocess.run([str(binary), '-test.v', '-test.run=^TestContentHTTPFlow$', '-test.timeout=120s'],
                            cwd=root / 'services/bff', check=True, env={**os.environ,
+                           'CONTENT_TEST_COMMAND_KEY_FILE': self.command_key_file,
                            'CONTENT_HTTP_ADDRESS': f'localhost:{self.port}', 'CONTENT_HTTP_IAM': f'localhost:{self.iam_port}',
                            'CONTENT_HTTP_TLS': str(self.tls / 'bff'), 'CONTENT_HTTP_EDITOR_EMAIL': self.emails['editor'],
                            'CONTENT_HTTP_ADMIN_EMAIL': self.emails['admin']})

@@ -6,9 +6,11 @@ import unittest
 from unittest.mock import ANY, patch
 
 from contracts.common.v1 import metadata_pb2 as meta
+from services.content.command_auth import sign_record
 from services.content.messaging import Record, decode_command, envelope_for, HEADER, WireError
 from .test_workflow import command
 
+TEST_COMMAND_KEY = bytes(range(32))
 
 class ReadServerStartup(unittest.IsolatedAsyncioTestCase):
     async def test_grpc_requires_mtls_with_command_delivery_disabled(self):
@@ -23,9 +25,9 @@ class ReadServerStartup(unittest.IsolatedAsyncioTestCase):
 
 def record_for(cmd, *, offset=0):
     envelope = envelope_for(cmd, 'knowledge_article')
-    return Record('dev.content.commands.v1', envelope['stream'] + ':' + envelope['entity_id'],
+    return sign_record(Record('dev.content.commands.v1', envelope['stream'] + ':' + envelope['entity_id'],
                   cmd.SerializeToString(deterministic=True),
-                  [(HEADER, json.dumps(envelope, separators=(',', ':')).encode())], 0, offset)
+                  [(HEADER, json.dumps(envelope, separators=(',', ':')).encode())], 0, offset), TEST_COMMAND_KEY)
 
 
 class WireFormat(unittest.TestCase):

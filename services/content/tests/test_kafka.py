@@ -13,9 +13,11 @@ from time import sleep
 from threading import Event
 import unittest
 from uuid import uuid7
+from unittest.mock import Mock
 
 import grpc
 from confluent_kafka import Consumer, Producer
+from confluent_kafka.admin import AdminClient, NewTopic
 from pg8000.dbapi import connect
 from contracts.common.v1 import metadata_pb2 as meta
 from contracts.events.v1.content_pb2 import ContentEvent
@@ -25,6 +27,7 @@ from services.iam.main import IAM
 from services.iam.sessions import Authority
 from services.iam.tests.fixtures import staff_fixture
 from services.iam.tests.test_service_access import certificates
+from services.content.command_auth import load_command_key, sign_record
 from services.content.messaging import ContentConsumer, Record, consume_one, envelope_for, HEADER
 from services.content.outbox import OutboxPublisher, KafkaPublisher, PublishFailure
 from services.content.postgres_store import PostgresContentStore
@@ -67,9 +70,16 @@ class KafkaRecovery(unittest.TestCase):
             workflow = ContentWorkflow(store, authorizer)
             prefix = os.environ['CONTENT_TEST_TOPIC_PREFIX']
             topic, events, dead = [prefix + '.' + x for x in ('commands', 'events', 'dead')]
-            handler = ContentConsumer(store, workflow, topic=topic)
+            command_key_file = os.environ['CONTENT_TEST_COMMAND_KEY_FILE']
+            command_key = load_command_key(command_key_file)
+            handler = ContentConsumer(store, workflow, command_key=command_key, topic=topic)
             producer = Producer({'bootstrap.servers': os.environ['CONTENT_TEST_KAFKA_BROKERS'], 'log_level': 0})
             publish = KafkaPublisher(producer)
+            def publish_command(cmd, key):
+                envelope = envelope_for(cmd, 'knowledge_article')
+                record = sign_record(Record(topic, key, cmd.SerializeToString(),
+                                            [(HEADER, json.dumps(envelope).encode())], 0, 0), command_key)
+                publish(record.topic, record.key, record.value, record.headers)
             def reader(target, group):
                 client = Consumer({'bootstrap.servers': os.environ['CONTENT_TEST_KAFKA_BROKERS'], 'group.id': group,
                                    'auto.offset.reset': 'earliest', 'enable.auto.commit': False,
@@ -91,7 +101,7 @@ class KafkaRecovery(unittest.TestCase):
                        'MIS34_SESSION_ID': editor.principal.actor.session_id, 'MIS34_COMMAND_TOPIC': topic,
                        **(extra or {})}
                 flags = [part for name in ('TEST_KAFKA_BROKERS', 'TEST_DELIVERY_DSN', 'MIS34_WIRE_OUTPUT',
-                                           'MIS34_SUBJECT_ID', 'MIS34_SESSION_ID', 'MIS34_COMMAND_TOPIC',
+                                           'MIS34_SUBJECT_ID', 'MIS34_SESSION_ID', 'MIS34_COMMAND_TOPIC', 'MIS34_COMMAND_KEY_FILE',
                                            *(extra or {}).keys()) for part in ('--env', name)]
                 subprocess.run(['docker', 'run', '--rm', '--network', os.environ['CONTENT_TEST_NETWORK'],
                                 *go_container_args(ROOT),
@@ -118,9 +128,7 @@ class KafkaRecovery(unittest.TestCase):
                                                 ('publish', 3, admin), ('unpublish', 4, admin)]:
                     cmd = command(action, mid, version)
                     cmd.metadata.actor.CopyFrom(login.principal.actor)
-                    envelope = envelope_for(cmd, 'knowledge_article')
-                    publish(topic, 'knowledge_article:' + mid, cmd.SerializeToString(),
-                            [(HEADER, json.dumps(envelope).encode())])
+                    publish_command(cmd, 'knowledge_article:' + mid)
                     self.assertTrue(consume_one(client, handler, timeout=5))
                 with store.transaction() as tx:
                     self.assertEqual(tx.get_current(mid).version, 5)
@@ -151,8 +159,7 @@ class KafkaRecovery(unittest.TestCase):
                 stale = command('submit_for_review', mid, 5)
                 stale.metadata.actor.CopyFrom(editor.principal.actor)
                 authority.end(editor.access_token)
-                envelope = envelope_for(stale, 'knowledge_article')
-                publish(topic, 'knowledge_article:' + mid, stale.SerializeToString(), [(HEADER, json.dumps(envelope).encode())])
+                publish_command(stale, 'knowledge_article:' + mid)
                 self.assertTrue(consume_one(client, handler, timeout=5))
                 with store.transaction() as tx:
                     rejected = meta.Operation.FromString(tx.get_operation(stale.metadata.operation_id).response)
@@ -171,16 +178,14 @@ class KafkaRecovery(unittest.TestCase):
                 # Run the same production worker loops, including graceful stop.
                 fresh = authority.sign_in('editor@example.test', 'test-editor-password')
                 settings = DeliverySettings(True, os.environ['CONTENT_TEST_KAFKA_BROKERS'], topic, events, dead,
-                                            prefix + '.runtime', .1)
+                                            prefix + '.runtime', .1, command_key_file=command_key_file)
                 transport, stopped = ContentTransport(store, authorizer, settings), Event()
                 with ThreadPoolExecutor(max_workers=2) as workers:
                     futures = [workers.submit(transport.consume, stopped), workers.submit(transport.publish, stopped)]
                     try:
                         fresh_cmd = command()
                         fresh_cmd.metadata.actor.CopyFrom(fresh.principal.actor)
-                        header = envelope_for(fresh_cmd, 'knowledge_article')
-                        publish(topic, 'knowledge_article:' + fresh_cmd.metadata.command_id,
-                                fresh_cmd.SerializeToString(), [(HEADER, json.dumps(header).encode())])
+                        publish_command(fresh_cmd, 'knowledge_article:' + fresh_cmd.metadata.command_id)
                         deadline = monotonic() + 20
                         while True:
                             with store.transaction() as tx:
@@ -200,5 +205,41 @@ class KafkaRecovery(unittest.TestCase):
                 # so the HTTP command stays pending until its publisher restarts.
                 go_test('./pkg/delivery', '^TestDeliveryRecovery$')
                 go_test('./app', '^TestDeliveryHTTPRecovery$')
+                # Unsigned/forged records must not reserve IDs or call IAM. A
+                # later authentic command with the exact IDs must still work.
+                auth_topic = prefix + '.authenticated-commands'
+                admin_client = AdminClient({'bootstrap.servers': os.environ['CONTENT_TEST_KAFKA_BROKERS'], 'log_level': 0})
+                for future in admin_client.create_topics([NewTopic(auth_topic, 1, 1)]).values():
+                    future.result(timeout=20)
+                checked_authorizer = Mock(wraps=authorizer)
+                authenticated = ContentConsumer(store, ContentWorkflow(store, checked_authorizer),
+                                                command_key=command_key, topic=auth_topic)
+                candidate = command('delete', mid, 5)
+                candidate.metadata.actor.CopyFrom(admin.principal.actor)
+                envelope = envelope_for(candidate, 'knowledge_article')
+                unsigned = Record(auth_topic, 'knowledge_article:' + mid,
+                                  candidate.SerializeToString(),
+                                  [(HEADER, json.dumps(envelope).encode())], 0, 0)
+                observer = reader(auth_topic, prefix + '.authentication')
+                try:
+                    for attack in (unsigned, sign_record(unsigned, secrets.token_bytes(32))):
+                        publish(attack.topic, attack.key, attack.value, attack.headers)
+                        self.assertIsNone(authenticated.handle(Record.from_message(next_message(observer))))
+                        checked_authorizer.assert_not_called()
+                        with store.transaction() as tx:
+                            self.assertIsNone(tx.get_operation(candidate.metadata.operation_id))
+                            self.assertIsNone(tx.get_receipt(candidate.metadata.command_id))
+                            self.assertFalse(tx.get_current(mid).deleted)
+                            self.assertEqual(tx.get_current(mid).version, 5)
+                    authentic = sign_record(unsigned, command_key)
+                    publish(authentic.topic, authentic.key, authentic.value, authentic.headers)
+                    result = authenticated.handle(Record.from_message(next_message(observer)))
+                    self.assertEqual(result.state, meta.OPERATION_STATE_SUCCEEDED)
+                    with store.transaction() as tx:
+                        self.assertTrue(tx.get_current(mid).deleted)
+                        self.assertEqual(tx.get_current(mid).version, 6)
+                    checked_authorizer.assert_called_once()
+                finally:
+                    observer.close()
             finally:
                 client.close()

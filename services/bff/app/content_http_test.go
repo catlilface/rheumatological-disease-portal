@@ -45,7 +45,7 @@ func liveContentAPI(t *testing.T) (http.Handler, *contentrpc.Client) {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { journal.Close() })
-	sender, stop, e := startContentCommands(config.ContentCommands{Enabled: true, Brokers: os.Getenv("CONTENT_TEST_KAFKA_BROKERS"), Topic: os.Getenv("CONTENT_TEST_TOPIC_PREFIX") + ".commands"}, journal)
+	sender, stop, e := startContentCommands(config.ContentCommands{Enabled: true, Brokers: os.Getenv("CONTENT_TEST_KAFKA_BROKERS"), Topic: os.Getenv("CONTENT_TEST_TOPIC_PREFIX") + ".commands", CommandKeyFile: os.Getenv("CONTENT_TEST_COMMAND_KEY_FILE")}, journal)
 	if e != nil {
 		t.Fatal(e)
 	}

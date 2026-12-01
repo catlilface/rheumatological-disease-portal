@@ -32,9 +32,10 @@ type IntentJournal interface {
 	AcknowledgeContentIntent(string, string, [32]byte) error
 }
 type Sender struct {
-	journal IntentJournal
-	broker  delivery.Broker
-	topic   string
+	journal    IntentJournal
+	broker     delivery.Broker
+	topic      string
+	commandKey [32]byte
 }
 
 var ErrUnavailable = errors.New("content command delivery unavailable")
@@ -49,11 +50,13 @@ const articleBodyMaxBytes = CommandBatchMaxBytes - 4*1024
 // Reserve enough space for the Kafka batch and single-record framing.
 const commandFramingBytes = 128
 
-func NewSender(journal IntentJournal, broker delivery.Broker, topic string) (*Sender, error) {
-	if journal == nil || broker == nil || !delivery.ValidTopic(topic) {
+func NewSender(journal IntentJournal, broker delivery.Broker, topic string, commandKey []byte) (*Sender, error) {
+	if journal == nil || broker == nil || !delivery.ValidTopic(topic) || len(commandKey) != 32 {
 		return nil, errors.New("invalid Content sender configuration")
 	}
-	return &Sender{journal: journal, broker: broker, topic: topic}, nil
+	sender := &Sender{journal: journal, broker: broker, topic: topic}
+	copy(sender.commandKey[:], commandKey)
+	return sender, nil
 }
 func validID(value string) bool {
 	id, err := uuid.Parse(value)
@@ -145,7 +148,7 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 			return models.ContentIntent{}, err
 		}
 		recordKey := entityType + ":" + mid.String()
-		if len(recordKey)+len(payload)+len(delivery.Header)+len(header)+commandFramingBytes > CommandBatchMaxBytes {
+		if len(recordKey)+len(payload)+len(delivery.Header)+len(header)+len(CommandSignatureHeader)+32+commandFramingBytes > CommandBatchMaxBytes {
 			return models.ContentIntent{}, models.Fail(models.Invalid, "VALIDATION_ERROR")
 		}
 		return models.ContentIntent{CommandID: cid.String(), OperationID: opid.String(), Topic: s.topic, Key: recordKey, Payload: payload, Header: header}, nil
@@ -163,6 +166,8 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 	}
 	// Retain the journaled command identity, but route retries to the current topic.
 	record := &kgo.Record{Topic: s.topic, Key: []byte(intent.Key), Value: intent.Payload, Headers: []kgo.RecordHeader{{Key: delivery.Header, Value: intent.Header}}}
+	record.Headers = append(record.Headers, kgo.RecordHeader{Key: CommandSignatureHeader,
+		Value: commandSignature(s.commandKey[:], record.Topic, record.Key, record.Value, intent.Header)})
 	if err = s.broker.ProduceSync(ctx, record).FirstErr(); err != nil {
 		if errors.Is(err, kerr.MessageTooLarge) || errors.Is(err, kerr.RecordListTooLarge) {
 			return invalid()

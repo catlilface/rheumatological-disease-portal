@@ -52,6 +52,7 @@ services:
       broker:
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/bff:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
       - patient_archive:/var/lib/portal
     environment:
       - APP_NAME
@@ -67,6 +68,7 @@ services:
       - BFF_CONTENT_COMMANDS_ENABLED=${BFF_CONTENT_COMMANDS_ENABLED:-true}
       - BFF_CONTENT_BROKERS=${BFF_CONTENT_BROKERS:-kafka:19092}
       - BFF_CONTENT_COMMAND_TOPIC=${BFF_CONTENT_COMMAND_TOPIC:-dev.content.commands.v1}
+      - BFF_CONTENT_COMMAND_KEY_FILE=/run/command-auth/key
       - CONTENT_GRPC_ADDRESS=content:50051
     healthcheck:
       <<: *health
@@ -111,9 +113,11 @@ services:
       CONTENT_COMMANDS_ENABLED: "true"
       KAFKA_BOOTSTRAP_SERVERS: ${BFF_CONTENT_BROKERS:-kafka:19092}
       CONTENT_COMMAND_TOPIC: ${BFF_CONTENT_COMMAND_TOPIC:-dev.content.commands.v1}
+      CONTENT_COMMAND_KEY_FILE: /run/command-auth/key
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/content:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/content:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
     healthcheck:
       <<: *health
       test: [CMD, python, private_health.py, content]

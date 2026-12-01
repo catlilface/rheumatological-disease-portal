@@ -37,3 +37,29 @@ class GoContainerArguments(unittest.TestCase):
             self.assertIn('HOME=/src/.superpowers/mis34-go/home', args)
             self.assertIn('GOMODCACHE=/src/.superpowers/mis34-go/mod', args)
             self.assertIn('GOCACHE=/src/.superpowers/mis34-go/build', args)
+
+
+class HostGoBuildEnvironment(unittest.TestCase):
+    def test_build_target_matches_the_host_operating_system_and_cpu(self):
+        from . import go_container
+        for operating_system, machine, target_os, target_arch in (
+                ('darwin', 'arm64', 'darwin', 'arm64'),
+                ('darwin', 'x86_64', 'darwin', 'amd64'),
+                ('linux', 'aarch64', 'linux', 'arm64'),
+                ('linux', 'x86_64', 'linux', 'amd64'),
+                ('win32', 'AMD64', 'windows', 'amd64'),
+                ('win32', 'ARM64', 'windows', 'arm64')):
+            with self.subTest(os=operating_system, machine=machine), \
+                    patch('sys.platform', operating_system), \
+                    patch.object(go_container.platform, 'machine', return_value=machine):
+                self.assertEqual(go_container.host_go_build_env(),
+                                 {'GOOS': target_os, 'GOARCH': target_arch, 'CGO_ENABLED': '0'})
+
+    def test_unknown_hosts_fail_explicitly_instead_of_building_an_unrunnable_binary(self):
+        from . import go_container
+        for operating_system, machine in (('unsupported', 'arm64'), ('darwin', 'unknown')):
+            with self.subTest(os=operating_system, machine=machine), \
+                    patch('sys.platform', operating_system), \
+                    patch.object(go_container.platform, 'machine', return_value=machine), \
+                    self.assertRaisesRegex(ValueError, 'Unsupported Go integration host'):
+                go_container.host_go_build_env()

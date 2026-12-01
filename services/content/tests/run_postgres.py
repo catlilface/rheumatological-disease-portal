@@ -72,7 +72,8 @@ def worker(unit):
                'services.content.tests.test_delivery', 'services.content.tests.test_corpus',
                'services.content.tests.test_importer', 'services.content.tests.test_import_http',
                'services.content.tests.test_infrastructure', 'services.content.tests.test_setup',
-               'services.content.tests.test_transport_probe', 'services.content.tests.test_go_container']
+               'services.content.tests.test_transport_probe', 'services.content.tests.test_go_container',
+               'services.content.tests.test_command_auth', 'services.content.tests.test_command_auth_infra']
     if not unit:
         module = importlib.import_module('services.content.tests.test_postgres')
         module.CONNECT = lambda: connect(host='127.0.0.1', port=int(os.environ['CONTENT_TEST_PORT']),

@@ -6,9 +6,10 @@ import re
 from google.protobuf.message import DecodeError
 from contracts.commands.v1.content_pb2 import ContentCommand
 
+from .command_auth import DELIVERY_HEADER, validate_key, verify_record
 from .workflow import uuid7_string
 
-HEADER = 'mis-delivery'
+HEADER = DELIVERY_HEADER
 TYPES = frozenset({'knowledge_article', 'doctor_route'})
 TOPIC = re.compile(r'[A-Za-z0-9._-]{1,249}\Z')
 
@@ -94,10 +95,11 @@ def decode_command(record: Record):
 
 
 class ContentConsumer:
-    def __init__(self, store, workflow, *, topic='dev.content.commands.v1'):
+    def __init__(self, store, workflow, *, command_key, topic='dev.content.commands.v1'):
         if not valid_topic(topic):
             raise ValueError('Invalid Content command topic')
         self.store, self.workflow, self.topic = store, workflow, topic
+        self.command_key = validate_key(command_key)
 
     @staticmethod
     def _dead_letter(tx, record, code, operation_id=None):
@@ -115,6 +117,10 @@ class ContentConsumer:
         try:
             if record.topic != self.topic:
                 raise WireError('UNEXPECTED_TOPIC')
+            if not verify_record(record, self.command_key):
+                # Never recover operation/actor IDs from unauthenticated bytes:
+                # a forgery must not reserve IDs or poison a legitimate outcome.
+                raise WireError('UNAUTHENTICATED_COMMAND')
             command, envelope = decode_command(record)
         except WireError as error:
             command, code = error.command, error.code

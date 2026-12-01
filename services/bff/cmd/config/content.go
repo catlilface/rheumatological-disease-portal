@@ -8,12 +8,12 @@ import (
 )
 
 type ContentCommands struct {
-	Enabled        bool
-	Brokers, Topic string
+	Enabled                        bool
+	Brokers, Topic, CommandKeyFile string
 }
 
 func contentCommandSettings(source map[string]string) (ContentCommands, error) {
-	cfg := ContentCommands{Brokers: "kafka:19092", Topic: "dev.content.commands.v1"}
+	cfg := ContentCommands{Brokers: "kafka:19092", Topic: "dev.content.commands.v1", CommandKeyFile: "/run/command-auth/key"}
 	if value, ok := source["BFF_CONTENT_COMMANDS_ENABLED"]; ok {
 		var err error
 		cfg.Enabled, err = strconv.ParseBool(value)
@@ -27,7 +27,10 @@ func contentCommandSettings(source map[string]string) (ContentCommands, error) {
 	if value, ok := source["BFF_CONTENT_COMMAND_TOPIC"]; ok {
 		cfg.Topic = value
 	}
-	if strings.TrimSpace(cfg.Brokers) == "" || !delivery.ValidTopic(cfg.Topic) {
+	if value, ok := source["BFF_CONTENT_COMMAND_KEY_FILE"]; ok {
+		cfg.CommandKeyFile = value
+	}
+	if strings.TrimSpace(cfg.Brokers) == "" || !delivery.ValidTopic(cfg.Topic) || strings.TrimSpace(cfg.CommandKeyFile) == "" {
 		return cfg, errors.New("invalid Content command configuration")
 	}
 	return cfg, nil
