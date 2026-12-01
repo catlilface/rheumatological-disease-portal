@@ -92,6 +92,61 @@ func TestUncertainAckAndRestartPreserveOriginalCommandAndSession(t *testing.T) {
 	}
 }
 
+func TestPersistedIntentUsesCurrentTopicAfterRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "archive.db")
+	store, err := archive.Open(path)
+	require(t, err)
+	b := &broker{err: errors.New("simulated uncertain broker ack")}
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+	require(t, err)
+	a, key := actor(), uuid.NewString()
+	_, err = sender.Submit(context.Background(), a, key, "knowledge_article", create())
+	if !errors.Is(err, content.ErrUnavailable) {
+		t.Fatalf("expected uncertain ack, got %v", err)
+	}
+	require(t, store.Close())
+	store, err = archive.Open(path)
+	require(t, err)
+	defer store.Close()
+	const currentTopic = "dev.content.commands.v2"
+	sender, err = content.NewSender(store, b, currentTopic)
+	require(t, err)
+	a.SessionID = uuid.Must(uuid.NewV7()).String()
+	receipt, err := sender.Submit(context.Background(), a, key, "knowledge_article", create())
+	if !errors.Is(err, content.ErrUnavailable) || receipt != (content.Receipt{}) {
+		t.Fatalf("retry returned receipt %+v before broker ack: %v", receipt, err)
+	}
+	b.err = nil
+	receipt, err = sender.Submit(context.Background(), a, key, "knowledge_article", create())
+	require(t, err)
+	if len(b.records) != 3 || b.records[0].Topic != "dev.content.commands.v1" {
+		t.Fatal("expected original attempt and two retries")
+	}
+	for _, record := range b.records[1:] {
+		if record.Topic != currentTopic {
+			t.Fatalf("retry sent to obsolete topic %q, want %q", record.Topic, currentTopic)
+		}
+		if !bytes.Equal(record.Key, b.records[0].Key) || !bytes.Equal(record.Value, b.records[0].Value) ||
+			len(record.Headers) != 1 || record.Headers[0].Key != delivery.Header ||
+			!bytes.Equal(record.Headers[0].Value, b.records[0].Headers[0].Value) {
+			t.Fatal("topic change altered the original command or delivery identity")
+		}
+	}
+	var original pb.ContentCommand
+	require(t, proto.Unmarshal(b.records[0].Value, &original))
+	if receipt.CommandID != original.Metadata.CommandId || receipt.OperationID != original.Metadata.OperationId ||
+		receipt.MaterialID != original.Metadata.CommandId || original.Metadata.Actor.SessionId == a.SessionID {
+		t.Fatal("topic change altered receipt or session identity")
+	}
+	changed := create()
+	changed.GetCreate().Content.Title = "Changed after topic migration"
+	_, err = sender.Submit(context.Background(), a, key, "knowledge_article", changed)
+	var problem *models.Problem
+	if !errors.As(err, &problem) || problem.Kind != models.Conflict || problem.Code != "IDEMPOTENCY_KEY_REUSED" || len(b.records) != 3 {
+		t.Fatalf("topic change allowed idempotency key reuse: %v", err)
+	}
+}
+
 func TestOversizedCommandDoesNotReserveIdempotencyKey(t *testing.T) {
 	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
 	require(t, err)

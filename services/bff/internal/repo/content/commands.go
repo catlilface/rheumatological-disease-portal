@@ -152,7 +152,8 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 	if err != nil {
 		return Receipt{}, err
 	}
-	record := &kgo.Record{Topic: intent.Topic, Key: []byte(intent.Key), Value: intent.Payload, Headers: []kgo.RecordHeader{{Key: delivery.Header, Value: intent.Header}}}
+	// Retain the journaled command identity, but route retries to the current topic.
+	record := &kgo.Record{Topic: s.topic, Key: []byte(intent.Key), Value: intent.Payload, Headers: []kgo.RecordHeader{{Key: delivery.Header, Value: intent.Header}}}
 	if err = s.broker.ProduceSync(ctx, record).FirstErr(); err != nil {
 		if errors.Is(err, kerr.MessageTooLarge) || errors.Is(err, kerr.RecordListTooLarge) {
 			return invalid()
