@@ -118,6 +118,63 @@ func TestOversizedCommandDoesNotReserveIdempotencyKey(t *testing.T) {
 	require(t, err)
 }
 
+func TestArticleBodyLimitReservesCapacityForPublishedEvents(t *testing.T) {
+	for _, entityType := range []string{"knowledge_article", "doctor_route"} {
+		for _, action := range []string{"create", "update"} {
+			for _, extra := range []int{0, 1} {
+				name := entityType + "/" + action
+				if extra == 0 {
+					name += "/at_limit"
+				} else {
+					name += "/over_limit"
+				}
+				t.Run(name, func(t *testing.T) {
+					store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+					require(t, err)
+					defer store.Close()
+					b := &broker{}
+					sender, err := content.NewSender(store, b, "dev.content.commands.v1")
+					require(t, err)
+					cmd := create()
+					body := cmd.GetCreate().Content
+					if entityType == "doctor_route" {
+						body.Kind, body.Section = c.MaterialKind_MATERIAL_KIND_DOCTOR_ROUTE, ""
+					}
+					// 4 KiB below the Kafka batch limit, measured as Protobuf bytes.
+					body.BodyMarkdown = strings.Repeat("x", 995_916)
+					overhead := proto.Size(body) - len(body.BodyMarkdown)
+					body.BodyMarkdown = strings.Repeat("x", 995_916-overhead+extra)
+					if action == "update" {
+						cmd.Payload = &pb.ContentCommand_Update{Update: &pb.UpdateArticle{
+							ExpectedArticle: &c.ArticleReference{ArticleId: uuid.Must(uuid.NewV7()).String(), Version: (1 << 63) - 2},
+							Content:         body,
+						}}
+					}
+					a, key := actor(), uuid.NewString()
+					receipt, err := sender.Submit(context.Background(), a, key, entityType, cmd)
+					if extra == 0 {
+						require(t, err)
+						if receipt.OperationID == "" || len(b.records) != 1 {
+							t.Fatal("body at the safe limit was not delivered")
+						}
+						return
+					}
+					var problem *models.Problem
+					if !errors.As(err, &problem) || problem.Kind != models.Invalid || problem.Code != "VALIDATION_ERROR" || receipt != (content.Receipt{}) {
+						t.Fatalf("unsafe body returned receipt %+v and error %v", receipt, err)
+					}
+					if len(b.records) != 0 {
+						t.Fatal("unsafe body reached Kafka")
+					}
+					body.BodyMarkdown = "corrected"
+					_, err = sender.Submit(context.Background(), a, key, entityType, cmd)
+					require(t, err)
+				})
+			}
+		}
+	}
+}
+
 func TestBrokerSizeRejectionIsNonRetryable(t *testing.T) {
 	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
 	require(t, err)

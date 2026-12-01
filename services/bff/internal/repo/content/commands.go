@@ -41,6 +41,10 @@ var ErrUnavailable = errors.New("content command delivery unavailable")
 // CommandBatchMaxBytes is the batch limit enforced by the Content producer.
 const CommandBatchMaxBytes = 1_000_012
 
+// Match Content's normalized body limit. Leave 4 KiB for the full published
+// Article snapshot, event metadata, delivery header and Kafka record framing.
+const articleBodyMaxBytes = CommandBatchMaxBytes - 4*1024
+
 // Reserve enough space for the Kafka batch and single-record framing.
 const commandFramingBytes = 128
 
@@ -67,11 +71,13 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 	}
 	command := proto.Clone(input).(*pb.ContentCommand)
 	var reference *c.ArticleReference
+	var body *c.ArticleBody
 	switch payload := command.Payload.(type) {
 	case *pb.ContentCommand_Create:
 		if payload.Create == nil || payload.Create.Content == nil {
 			return invalid()
 		}
+		body = payload.Create.Content
 		kind := payload.Create.Content.Kind
 		if kind == c.MaterialKind_MATERIAL_KIND_UNSPECIFIED {
 			kind = c.MaterialKind_MATERIAL_KIND_ARTICLE
@@ -85,6 +91,7 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 		}
 	case *pb.ContentCommand_Update:
 		reference = payload.Update.GetExpectedArticle()
+		body = payload.Update.GetContent()
 	case *pb.ContentCommand_SubmitForReview:
 		reference = payload.SubmitForReview.GetExpectedArticle()
 	case *pb.ContentCommand_Approve:
@@ -96,6 +103,9 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 	case *pb.ContentCommand_Delete:
 		reference = payload.Delete.GetExpectedArticle()
 	default:
+		return invalid()
+	}
+	if proto.Size(body) > articleBodyMaxBytes {
 		return invalid()
 	}
 	if command.GetCreate() == nil && (reference == nil || !validID(reference.ArticleId) || reference.Version < 1 || reference.Version >= (1<<63)-1) {

@@ -20,6 +20,9 @@ TRANSITIONS = {'submit_for_review': ('draft', 'under_review'), 'approve': ('unde
                'publish': ('approved', 'published'), 'unpublish': ('published', 'draft')}
 SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*\Z')
 MAX_VERSION = (1 << 63) - 1
+# Match the BFF limit: reserve 4 KiB of the Kafka batch for event metadata,
+# the complete published Article wrapper, delivery header and record framing.
+MAX_ARTICLE_BODY_BYTES = 1_000_012 - 4 * 1024
 
 
 class InvalidCommand(ValueError):
@@ -133,6 +136,8 @@ class ContentWorkflow:
                 raise Rejected('INVALID_COMMAND')
             with tx.mutation():
                 revision = self._apply(tx, command, action, now, entity_type=entity_type)
+                if not revision.deleted and len(revision.body) > MAX_ARTICLE_BODY_BYTES:
+                    raise Rejected('MATERIAL_TOO_LARGE')
                 tx.save_revision(revision)
                 tx.append_event(event_for(revision, info, now))
         except Rejected as error:

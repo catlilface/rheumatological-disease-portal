@@ -1,7 +1,9 @@
 """Publication rules exercised against both memory and PostgreSQL stores."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
+import json
 import unittest
 from uuid import uuid7
 
@@ -11,7 +13,7 @@ from contracts.events.v1.content_pb2 import ContentEvent
 from contracts.grpc.v1 import iam_pb2 as iam
 
 from services.content.storage import InMemoryContentStore
-from services.content.workflow import ContentWorkflow, InvalidCommand
+from services.content.workflow import ContentWorkflow, InvalidCommand, event_for
 
 EDITOR, ADMIN = str(uuid7()), str(uuid7())
 EDITOR_SESSION, ADMIN_SESSION = str(uuid7()), str(uuid7())
@@ -45,6 +47,13 @@ def command(action='create', material_id='', version=0, *, actor=EDITOR):
         body.source_version, body.template_version = '1.0', 'mis25-v1'
         body.sources.add(title='Источник', url='https://example.org/source')
     return cmd
+
+
+def size_body(body, size):
+    body.body_markdown = 'x' * size
+    available = size - (body.ByteSize() - size)
+    # Non-ASCII text verifies a byte limit rather than a character limit.
+    body.body_markdown = 'я' * (available // 2) + 'x' * (available % 2)
 
 
 class WorkflowRules:
@@ -235,6 +244,89 @@ class WorkflowRules:
         self.assertEqual(event.metadata.causation_id, cmd.metadata.command_id)
         self.assertEqual(event.metadata.correlation_id, cmd.metadata.operation_id)
         self.assertEqual(event.article_changed.article, self.current(mid).to_article())
+
+    def test_oversized_body_is_rejected_without_revision_or_event(self):
+        for kind in (content.MATERIAL_KIND_ARTICLE, content.MATERIAL_KIND_DOCTOR_ROUTE):
+            for action in ('create', 'update'):
+                with self.subTest(kind=kind, action=action):
+                    mid, original = self.create(kind=kind)
+                    cmd = command(action, mid, 1)
+                    body = getattr(cmd, action).content
+                    body.CopyFrom(original.create.content)
+                    if action == 'create':
+                        body.slug += '-oversized'
+                        body.editorial_code += '_OVERSIZED'
+                    size_body(body, 995_917)
+                    count = len(self.store.outbox_events())
+                    result = self.execute(cmd, code='MATERIAL_TOO_LARGE')
+                    self.assertEqual(self.workflow.execute(cmd), result)
+                    self.assertEqual(len(self.store.outbox_events()), count)
+                    self.assertEqual(self.current(mid).version, 1)
+                    if action == 'create':
+                        self.assertIsNone(self.current(cmd.metadata.command_id))
+
+    def test_body_at_limit_fits_events_through_publication(self):
+        for kind in (content.MATERIAL_KIND_ARTICLE, content.MATERIAL_KIND_DOCTOR_ROUTE):
+            with self.subTest(kind=kind):
+                cmd = command()
+                cmd.create.content.kind = kind
+                if kind == content.MATERIAL_KIND_DOCTOR_ROUTE:
+                    cmd.create.content.section = ''
+                size_body(cmd.create.content, 995_916)
+                mid = self.execute(cmd).resources[0].resource_id
+                update = command('update', mid, 1)
+                update.update.content.CopyFrom(cmd.create.content)
+                self.execute(update)
+                self.publish(mid, 2)
+                # The reserve also covers maximum version/timestamp widths.
+                last_time = datetime.max.replace(tzinfo=UTC)
+                largest = replace(self.current(mid), version=(1 << 63) - 1,
+                                  updated_at=last_time, reviewed_at=last_time, published_at=last_time)
+                snapshots = (*self.store.outbox_events(), event_for(largest, cmd.metadata, last_time))
+                for raw in snapshots:
+                    event = ContentEvent.FromString(raw)
+                    info = event.metadata
+                    header = dict(id=info.event_id, operation_id=info.operation_id, stream=info.entity_type,
+                                  entity_id=info.entity_id, version=info.entity_version, kind='event')
+                    key = f'{info.entity_type}:{info.entity_id}'.encode()
+                    record_size = len(raw) + len(key) + len('mis-delivery') + 128
+                    record_size += len(json.dumps(header, separators=(',', ':')).encode())
+                    self.assertLessEqual(record_size, 1_000_012)
+
+    def test_body_limit_is_checked_after_normalizing_defaults_and_inherited_fields(self):
+        cmd = command()
+        cmd.create.content.template_version = ''
+        size_body(cmd.create.content, 995_916)
+        self.execute(cmd, code='MATERIAL_TOO_LARGE')
+        self.assertIsNone(self.current(cmd.metadata.command_id))
+
+        original = command()
+        original.create.content.template_version = 'v' * 1_000
+        mid = self.execute(original).resources[0].resource_id
+        update = command('update', mid, 1)
+        update.update.content.CopyFrom(original.create.content)
+        update.update.content.template_version = ''
+        size_body(update.update.content, 995_916)
+        count = len(self.store.outbox_events())
+        self.execute(update, code='MATERIAL_TOO_LARGE')
+        self.assertEqual(self.current(mid).version, 1)
+        self.assertEqual(len(self.store.outbox_events()), count)
+
+    def test_legacy_oversized_body_cannot_emit_snapshot_but_can_be_deleted(self):
+        mid, original = self.create()
+        size_body(original.create.content, 999_500)
+        # Simulate a material saved before the body limit existed.
+        with self.store.transaction() as tx:
+            tx.save_revision(replace(tx.get_current(mid), version=2,
+                                     body=original.create.content.SerializeToString(deterministic=True)))
+        count = len(self.store.outbox_events())
+        self.execute(command('submit_for_review', mid, 2), code='MATERIAL_TOO_LARGE')
+        self.assertEqual(self.current(mid).version, 2)
+        self.assertEqual(len(self.store.outbox_events()), count)
+        self.execute(command('delete', mid, 2, actor=ADMIN))
+        self.assertTrue(self.current(mid).deleted)
+        event = ContentEvent.FromString(self.store.outbox_events()[-1])
+        self.assertEqual(event.WhichOneof('payload'), 'article_deleted')
 
     def test_concurrent_redelivery_creates_one_material_operation_and_event(self):
         cmd = command()
