@@ -222,6 +222,59 @@ class WorkflowRules:
         update.metadata.command_id, update.metadata.operation_id = str(uuid7()), str(uuid7())
         self.execute(update, code='MATERIAL_IDENTITY_IMMUTABLE')
 
+    def test_source_version_is_required_on_create_and_update(self):
+        for kind in (content.MATERIAL_KIND_ARTICLE, content.MATERIAL_KIND_DOCTOR_ROUTE):
+            for action in ('create', 'update'):
+                for invalid in ('', ' \t\r\n', '\u2003', '\x00', '1.0\x00'):
+                    with self.subTest(kind=kind, action=action, source_version=invalid):
+                        if action == 'update':
+                            mid, original = self.create(kind=kind)
+                            self.publish(mid)
+                            saved = self.current(mid)
+                            cmd = command(action, mid, saved.version)
+                        else:
+                            cmd = command()
+                        body = getattr(cmd, action).content
+                        if action == 'update':
+                            body.CopyFrom(original.create.content)
+                        else:
+                            body.kind = kind
+                            if kind == content.MATERIAL_KIND_DOCTOR_ROUTE:
+                                body.section = ''
+                        body.source_version = invalid
+                        count = len(self.store.outbox_events())
+                        rejected = self.execute(cmd, code='INVALID_MATERIAL')
+                        self.assertEqual(self.workflow.execute(cmd), rejected)
+                        self.assertEqual(len(self.store.outbox_events()), count)
+                        if action == 'create':
+                            self.assertIsNone(self.current(cmd.metadata.command_id))
+                        else:
+                            self.assertEqual(self.current(mid), saved)
+                            self.assertIsNone(self.revision(mid, saved.version + 1))
+
+    def test_source_version_changes_preserve_history_and_event_snapshots(self):
+        for kind in (content.MATERIAL_KIND_ARTICLE, content.MATERIAL_KIND_DOCTOR_ROUTE):
+            with self.subTest(kind=kind):
+                cmd = command()
+                cmd.create.content.kind = kind
+                if kind == content.MATERIAL_KIND_DOCTOR_ROUTE:
+                    cmd.create.content.section = ''
+                cmd.create.content.source_version = 'source-edition-A'
+                mid = self.execute(cmd).resources[0].resource_id
+                update = command('update', mid, 1)
+                update.update.content.CopyFrom(cmd.create.content)
+                update.update.content.source_version = 'source-edition-B'
+                self.execute(update)
+                self.assertEqual(self.current(mid).content.source_version, 'source-edition-B')
+                self.assertEqual(self.revision(mid, 1).content.source_version, 'source-edition-A')
+                events = [ContentEvent.FromString(raw) for raw in self.store.outbox_events()]
+                events = [event for event in events if event.metadata.entity_id == mid]
+                self.assertEqual([event.metadata.entity_version for event in events], [1, 2])
+                snapshots = [event.article_changed.article if kind == content.MATERIAL_KIND_ARTICLE
+                             else event.doctor_route_changed.revision for event in events]
+                self.assertEqual([snapshot.content.source_version for snapshot in snapshots],
+                                 ['source-edition-A', 'source-edition-B'])
+
     def test_legacy_create_defaults_and_preallocated_id(self):
         cmd = command()
         cmd.create.content.ClearField('kind')

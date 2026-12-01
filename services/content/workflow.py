@@ -49,10 +49,11 @@ def normalize_body(value, previous: Revision | None = None):
     body.template_version = body.template_version or (old.template_version if old else 'content-v1')
     if old and (body.kind != old.kind or body.editorial_code != old.editorial_code):
         raise Rejected('MATERIAL_IDENTITY_IMMUTABLE')
-    texts = (body.slug, body.editorial_code, body.title, body.summary, body.body_markdown, body.template_version)
+    texts = (body.slug, body.editorial_code, body.source_version, body.title, body.summary,
+             body.body_markdown, body.template_version)
     if (body.kind not in KINDS or not all(x.strip() and '\x00' not in x for x in texts)
             or not SLUG.fullmatch(body.slug) or len(body.slug) > 120 or len(body.editorial_code) > 128
-            or '\x00' in body.disease_tag or '\x00' in body.source_version
+            or '\x00' in body.disease_tag
             or (body.kind == content.MATERIAL_KIND_ARTICLE and body.section not in {'diseases', 'medications', 'special_situations'})
             or (body.kind == content.MATERIAL_KIND_DOCTOR_ROUTE and (body.section or body.disease_tag))):
         raise Rejected('INVALID_MATERIAL')

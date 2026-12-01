@@ -186,6 +186,31 @@ class DeliveryPostgres(unittest.TestCase):
             tx.cursor.execute('SELECT count(*) FROM content_dead_letters WHERE source_offset=%s', (record.offset,))
             self.assertEqual(tx.cursor.fetchone()[0], 1)
 
+    def test_kafka_update_cannot_erase_source_version(self):
+        original = command()
+        consumer = self.Consumer(self.store, self.workflow)
+        self.assertEqual(consumer.handle(self.record(original)).state, meta.OPERATION_STATE_SUCCEEDED)
+        mid = original.metadata.command_id
+        cmd = command('update', mid, 1)
+        cmd.update.content.CopyFrom(original.create.content)
+        cmd.update.content.ClearField('source_version')
+        record = self.record(cmd)
+        result = consumer.handle(record)
+        self.assertEqual(result.state, meta.OPERATION_STATE_REJECTED)
+        self.assertEqual(result.error.code, 'INVALID_MATERIAL')
+        self.assertEqual(consumer.handle(record), result)
+        with self.store.transaction() as tx:
+            current = tx.get_current(mid)
+            self.assertEqual(current.version, 1)
+            self.assertEqual(current.content.source_version, '1.0')
+            self.assertIsNone(tx.get_revision(mid, 2))
+            tx.cursor.execute('SELECT count(*) FROM outbox_events WHERE operation_id=%s',
+                              (cmd.metadata.operation_id,))
+            self.assertEqual(tx.cursor.fetchone()[0], 0)
+            tx.cursor.execute('SELECT code,operation_id::text FROM content_dead_letters WHERE source_offset=%s',
+                              (record.offset,))
+            self.assertEqual(list(tx.cursor.fetchall()), [['INVALID_MATERIAL', cmd.metadata.operation_id]])
+
     def test_untrustworthy_identity_gets_dlq_without_invented_operation(self):
         from dataclasses import replace
         record = replace(self.record(command()), value=b'invalid protobuf')

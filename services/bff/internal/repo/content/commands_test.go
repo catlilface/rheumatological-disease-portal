@@ -48,7 +48,7 @@ func actor() content.Actor {
 }
 func create() *pb.ContentCommand {
 	return &pb.ContentCommand{Payload: &pb.ContentCommand_Create{Create: &pb.CreateArticle{Content: &c.ArticleBody{
-		Slug: "go-wire-material", EditorialCode: "GO_WIRE_MATERIAL", Kind: c.MaterialKind_MATERIAL_KIND_ARTICLE,
+		Slug: "go-wire-material", EditorialCode: "GO_WIRE_MATERIAL", SourceVersion: "1.0", Kind: c.MaterialKind_MATERIAL_KIND_ARTICLE,
 		Section: "diseases", Title: "Go → Python", Summary: "wire", BodyMarkdown: "Согласованный транспорт",
 		Sources: []*c.Source{{Title: "Source", Url: "https://example.org/source"}},
 	}}}}
