@@ -272,6 +272,97 @@ class DeliveryPostgres(unittest.TestCase):
             self.assertTrue(all(pool.map(lambda p: p.publish_one(), publishers)))
         self.assertEqual(versions, [1, 2])
 
+    def test_dead_letter_is_published_while_events_keep_arriving(self):
+        from datetime import UTC, datetime, timedelta
+        import json
+        from contracts.events.v1.content_pb2 import ContentEvent
+
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+        cmd = command()
+        ContentWorkflow(self.store, authorize, clock=lambda: start).execute(cmd)
+        offset = self.record(command()).offset
+        with self.store.transaction() as tx:
+            tx.cursor.execute('''INSERT INTO content_dead_letters
+                (source_topic,source_partition,source_offset,code,operation_id,occurred_at)
+                VALUES ('dev.content.commands.v1',0,%s,'INVALID_MESSAGE',%s,%s)''',
+                              (offset, cmd.metadata.operation_id, start + timedelta(seconds=1)))
+        ContentWorkflow(self.store, authorize, clock=lambda: start + timedelta(seconds=2)).execute(
+            command('submit_for_review', cmd.metadata.command_id, 1))
+
+        sent = []
+        for i in range(3):
+            # Keep events available on every attempt, including after a restart.
+            ContentWorkflow(self.store, authorize, clock=lambda: start + timedelta(seconds=3+i)).execute(command())
+            publisher = self.Publisher(self.store, lambda *args: sent.append(args))
+            self.assertTrue(publisher.publish_one())
+        self.assertEqual([row[0] for row in sent], [publisher.topic, publisher.dead_topic, publisher.topic])
+        self.assertEqual(json.loads(sent[1][2]), dict(topic='dev.content.commands.v1', partition=0,
+                         offset=offset, code='INVALID_MESSAGE', operation_id=cmd.metadata.operation_id))
+        self.assertEqual([ContentEvent.FromString(row[2]).metadata.entity_version
+                          for row in (sent[0], sent[2])], [1, 2])
+        with self.store.transaction() as tx:
+            tx.cursor.execute('SELECT published_at IS NOT NULL FROM content_dead_letters WHERE source_offset=%s',
+                              (offset,))
+            self.assertEqual(tx.cursor.fetchone(), [True])
+
+    def test_event_is_published_while_dead_letters_keep_arriving(self):
+        from datetime import UTC, datetime, timedelta
+
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+        offset = self.record(command()).offset
+        with self.store.transaction() as tx:
+            tx.cursor.execute('''INSERT INTO content_dead_letters
+                (source_topic,source_partition,source_offset,code,occurred_at)
+                VALUES ('dev.content.commands.v1',0,%s,'INVALID_MESSAGE',%s)''', (offset, start))
+        ContentWorkflow(self.store, authorize, clock=lambda: start + timedelta(seconds=1)).execute(command())
+
+        topics = []
+        for i in range(3):
+            with self.store.transaction() as tx:
+                tx.cursor.execute('''INSERT INTO content_dead_letters
+                    (source_topic,source_partition,source_offset,code,occurred_at)
+                    VALUES ('dev.content.commands.v1',0,%s,'INVALID_MESSAGE',%s)''',
+                                  (offset+i+1, start + timedelta(seconds=2+i)))
+            publisher = self.Publisher(self.store, lambda topic, *args: topics.append(topic))
+            self.assertTrue(publisher.publish_one())
+        self.assertEqual(topics, [publisher.dead_topic, publisher.topic, publisher.dead_topic])
+
+    def assert_other_queue_progresses_on_retryable_failure(self, *, dead_fails):
+        from datetime import UTC, datetime, timedelta
+
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+        cmd = command()
+        ContentWorkflow(self.store, authorize, clock=lambda: start + timedelta(seconds=int(dead_fails))).execute(cmd)
+        offset = self.record(command()).offset
+        with self.store.transaction() as tx:
+            tx.cursor.execute('''INSERT INTO content_dead_letters
+                (source_topic,source_partition,source_offset,code,occurred_at)
+                VALUES ('dev.content.commands.v1',0,%s,'INVALID_MESSAGE',%s)''',
+                              (offset, start + timedelta(seconds=int(not dead_fails))))
+
+        sent = []
+        def publish(topic, *args):
+            if topic == ('dev.content.dead.v1' if dead_fails else 'dev.content.events.v1'):
+                raise self.PublishFailure('29')
+            sent.append(topic)
+        with self.assertRaises(self.PublishFailure) as caught:
+            self.Publisher(self.store, publish).publish_one()
+        self.assertEqual(caught.exception.code, '29')
+        self.assertEqual(sent, ['dev.content.events.v1' if dead_fails else 'dev.content.dead.v1'])
+        with self.store.transaction() as tx:
+            tx.cursor.execute('SELECT published_at IS NOT NULL,quarantined_at,publish_error '
+                              'FROM outbox_events WHERE entity_id=%s', (cmd.metadata.command_id,))
+            self.assertEqual(tx.cursor.fetchone(), [dead_fails, None, None])
+            tx.cursor.execute('SELECT published_at IS NOT NULL,quarantined_at,publish_error '
+                              'FROM content_dead_letters WHERE source_offset=%s', (offset,))
+            self.assertEqual(tx.cursor.fetchone(), [not dead_fails, None, None])
+
+    def test_dead_letter_topic_failure_does_not_block_events(self):
+        self.assert_other_queue_progresses_on_retryable_failure(dead_fails=True)
+
+    def test_event_topic_failure_does_not_block_dead_letters(self):
+        self.assert_other_queue_progresses_on_retryable_failure(dead_fails=False)
+
     def test_permanent_publish_failure_quarantines_entity_without_skipping_its_version(self):
         cmd = command()
         self.workflow.execute(cmd)
