@@ -79,6 +79,7 @@ func TestDocumentsGRPC(t *testing.T) {
 	content := strings.Repeat("x", 65537)
 	var reads atomic.Int32
 	var corrupted atomic.Bool
+	var truncated atomic.Bool
 	var missing atomic.Bool
 	filer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reads.Add(1)
@@ -89,6 +90,9 @@ func TestDocumentsGRPC(t *testing.T) {
 		payload := content
 		if corrupted.Load() {
 			payload = "y" + content[1:]
+		}
+		if truncated.Load() {
+			payload = payload[:len(payload)/2]
 		}
 		_, _ = io.WriteString(w, payload)
 	}))
@@ -169,6 +173,21 @@ func TestDocumentsGRPC(t *testing.T) {
 		if _, err := stream.Recv(); err != nil {
 			if status.Code(err) != codes.DataLoss {
 				t.Fatalf("same-length corruption returned %v, want DATA_LOSS", err)
+			}
+			break
+		}
+	}
+
+	corrupted.Store(false)
+	truncated.Store(true)
+	stream, err = client.DownloadFile(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := stream.Recv(); err != nil {
+			if status.Code(err) != codes.DataLoss {
+				t.Fatalf("truncated object returned %v, want DATA_LOSS", err)
 			}
 			break
 		}
