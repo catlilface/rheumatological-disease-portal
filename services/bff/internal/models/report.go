@@ -20,6 +20,7 @@ func (x ReportRequest) Validate() error {
 }
 
 type Report struct {
+	PDF           []byte        `json:"-"`
 	ID            string        `json:"report_id"`
 	Status        string        `json:"status"`
 	Specification ReportRequest `json:"specification"`

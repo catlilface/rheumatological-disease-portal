@@ -91,11 +91,12 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 	api.Reports(service.Reports{
 		Runtime:  runtime,
 		Results:  screening,
+		Cabinets: cabinets,
 		ShareTTL: cfg.Demo.ReportShareTTL,
 		Records:  repo.New[service.OwnedID, models.Report](),
 		Shares:   repo.New[service.ShareKey, *models.Grant](),
 		Tokens:   repo.New[string, *models.Grant](),
-	}, catalog.PDF)
+	})
 	if delivery := deps.delivery; delivery != nil {
 		api.Delivery(delivery.DeliveryDemo, delivery.Transport, delivery.counters)
 	}
