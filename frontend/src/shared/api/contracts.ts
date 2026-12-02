@@ -1,4 +1,25 @@
 // Browser-facing subset of contracts/http/bff-v1.openapi.yaml and schemas.yaml.
+export type ReportSection = 'diary' | 'medications' | 'intakes'
+export type ReportSpec =
+  | { kind: 'screening'; result: ResultRef }
+  | {
+      kind: 'doctor'
+      from_date: string
+      to_date: string
+      sections: ReportSection[]
+    }
+export type ReportInfo = {
+  report_id: string
+  specification: ReportSpec
+  status: string
+}
+export type ShareInfo = {
+  share_id: string
+  report_id: string
+  issued_at: string
+  expires_at: string
+  url: string
+}
 export type AnswerValue = boolean | string
 export type Question = {
   code: string

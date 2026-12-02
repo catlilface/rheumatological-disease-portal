@@ -7,6 +7,7 @@ import { useBffCommand, useBffQuery } from '@shared/api/useBff'
 import { onSessionChange } from '@shared/api/sessionChange'
 import { RequestStatus } from '@shared/ui/RequestStatus'
 import { t } from '@shared/i18n'
+import { CreateReport } from '../../features/reports/Reports'
 import { PatientData } from './PatientData'
 import { EditorialDesk } from './EditorialDesk'
 
@@ -136,10 +137,13 @@ function SignedInCabinet({ principal }: { principal: Principal }) {
       }
     >
       {principal.roles.includes('patient') ? (
-        <PatientData
-          key={principal.session_id}
-          session={principal.session_id}
-        />
+        <>
+          <CreateReport session={principal.session_id} />
+          <PatientData
+            key={principal.session_id}
+            session={principal.session_id}
+          />
+        </>
       ) : principal.roles.includes('admin') ? (
         <>
           <RoleForm session={principal.session_id} />

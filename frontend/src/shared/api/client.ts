@@ -17,6 +17,9 @@ import type {
   MaterialRevision,
   Material,
   MedicalDataPolicy,
+  ReportSpec,
+  ReportInfo,
+  ShareInfo,
   Operation,
   Principal,
   Receipt,
@@ -99,7 +102,7 @@ export function createBffClient(
     try {
       response = await fetcher(url, {
         ...init,
-        credentials: 'include',
+        credentials: init?.credentials ?? 'include',
         redirect: 'error',
         cache: 'no-store',
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
@@ -218,24 +221,20 @@ export function createBffClient(
       const { receipt } = accepted
       let { delay } = accepted
       const statusUrl = bffPath(receipt.status_url)
-      const editorial =
-        path === materialsPath || path.startsWith(materialsPath + '/')
-      const owner = editorial
-        ? 'content'
-        : path.startsWith('/community/') || path.startsWith('/moderation/')
-          ? 'community'
-          : path === '/screenings' || path.startsWith('/screenings/')
-            ? 'screening'
-            : undefined
+      const owners: Record<string, string> = {
+        content: 'content',
+        community: 'community',
+        moderation: 'community',
+        screenings: 'screening',
+        me: 'cabinet',
+        results: 'ai',
+        reports: path === '/reports' ? 'reporting' : 'files',
+      }
+      const owner = owners[path.split('/')[1]]
       if (
-        !statusUrl.startsWith(prefix + '/operations/') ||
-        (owner &&
-          statusUrl !==
-            prefix +
-              '/operations/' +
-              owner +
-              '/' +
-              segment(receipt.operation_id))
+        !owner ||
+        statusUrl !==
+          `${prefix}/operations/${owner}/${segment(receipt.operation_id)}`
       ) {
         throw new BffError('INVALID_BFF_URL', 0, false)
       }
@@ -250,7 +249,7 @@ export function createBffClient(
         } catch (error) {
           // Broker acknowledgement can precede the owner's operation commit.
           if (
-            !owner ||
+            owner === 'ai' ||
             !(error instanceof BffError) ||
             error.status !== 404 ||
             error.code !== 'NOT_FOUND'
@@ -357,6 +356,29 @@ export function createBffClient(
         'PUT',
         session,
       ),
+    createReport: (spec: ReportSpec, session?: string) =>
+      command('/reports', spec, 'POST', session),
+    report: (id: string, signal: AbortSignal) =>
+      get<ReportInfo>('/reports/' + segment(id), signal),
+    issueShare: (id: string) => command('/reports/' + segment(id) + '/shares'),
+    share: (id: string, share: string, signal: AbortSignal) =>
+      get<ShareInfo>(
+        '/reports/' + segment(id) + '/shares/' + segment(share),
+        signal,
+      ),
+    revokeShare: (id: string, share: string) =>
+      command(
+        '/reports/' + segment(id) + '/shares/' + segment(share),
+        undefined,
+        'DELETE',
+      ),
+    async redeemShare(token: string, signal: AbortSignal) {
+      const { path, init } = post('/shared-reports/download', { token })
+      const resp = await send(path, signal, { ...init, credentials: 'omit' })
+      if (resp.headers.get('Content-Type') !== 'application/pdf')
+        throw new BffError('INVALID_RESPONSE')
+      return resp.blob()
+    },
     ensureSession: (): Command<Principal> => sessionResolver(true),
     principal: (signal: AbortSignal) => get<Principal>('/auth/session', signal),
     medicalDataPolicy: (signal: AbortSignal) =>

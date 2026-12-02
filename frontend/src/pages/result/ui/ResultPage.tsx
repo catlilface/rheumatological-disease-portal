@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { CreateReport } from '../../../features/reports/Reports'
 import { Link, useParams } from 'react-router'
 import { bff, BffError } from '@shared/api/client'
 import type { Explanation, Result, ResultRef } from '@shared/api/contracts'
@@ -69,6 +70,7 @@ function ResultContent({ id, version }: { id: string; version: string }) {
         ))}
       </ul>
       <Link to="/doctor">{t('nav.doctor')}</Link>
+      <CreateReport result={result} />
       <ResultExplanation result={result} />
     </>
   )
