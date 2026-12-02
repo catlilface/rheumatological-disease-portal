@@ -13,8 +13,7 @@ service ReportDocuments {
   rpc Redeem(RedeemRequest) returns (SharedPDF);
 }
 
-// Owner of the BFF archive projection, not a medical data API. Documents can
-// verify an exact source on owner reads without receiving the result itself.
+// Owner-scoped query, served by Documents after checking the current session.
 message ReadReport {
   rheuma.common.v1.RequestContext context = 1;
   string id = 2;

@@ -23,8 +23,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Owner of the BFF archive projection, not a medical data API. Documents can
-// verify an exact source on owner reads without receiving the result itself.
+// Owner-scoped query, served by Documents after checking the current session.
 type ReadReport struct {
 	state          protoimpl.MessageState   `protogen:"open.v1"`
 	Context        *commonv1.RequestContext `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
