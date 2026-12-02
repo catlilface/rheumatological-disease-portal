@@ -3,6 +3,7 @@ from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 import json
 import secrets
+from time import monotonic, sleep
 import unittest
 from uuid import uuid4
 
@@ -22,15 +23,29 @@ class BrowserIdentity(unittest.TestCase):
             conn.request(method, '/api/v1' + path, json.dumps(data) if data else None, fields)
             response = conn.getresponse()
             raw = response.read()
-            self.assertEqual(response.status, status)
+            self.assertIn(response.status, status if isinstance(status, tuple) else (status,))
             jar = SimpleCookie()
             for item in response.headers.get_all('Set-Cookie', []):
                 jar.load(item)
             if response.headers.get_content_type() == 'application/pdf':
                 return raw, jar
-            return json.loads(raw) if raw else None, jar
+            data = json.loads(raw) if raw else None
+            if status == 202:
+                self.wait_success(data['status_url'], cookie)
+            return data, jar
         finally:
             conn.close()
+
+    def wait_success(self, location, cookie):
+        deadline = monotonic() + 30
+        while monotonic() < deadline:
+            op, _ = self.request('GET', location.removeprefix('/api/v1'), (404, 200), cookie=cookie)
+            if op.get('state') == 'succeeded':
+                return
+            if 'state' in op:
+                self.assertIn(op['state'], ('pending', 'processing'), op.get('error', {}).get('code'))
+            sleep(.1)
+        self.fail('owner did not commit the acknowledged command')
 
     def test_guest_registration_reports_existing_account(self):
         registration = {'email': f'{uuid4()}@example.test', 'password': secrets.token_urlsafe(18),
@@ -94,7 +109,7 @@ class BrowserIdentity(unittest.TestCase):
         current = rotated['portal_session'].value
         self.assertEqual(self.request('GET', '/me/onboarding', 200, cookie=current)[0]['name'], 'Тест')
         self.assertEqual(self.request('GET', '/me/screening-results', 200, cookie=current)[0]['total'], 0)
-        survey, _ = self.request('GET', '/surveys/rheuma_screening_v1', 200)
+        survey, _ = self.request('GET', '/surveys/example', 200)
         start = {k: survey[k] for k in ('survey_id', 'weights_version', 'disclaimer_version')}
         receipt, _ = self.request('POST', '/screenings', 202, cookie=current, data={**start, 'disclaimer_accepted': True})
         operation, _ = self.request('GET', receipt['status_url'].removeprefix('/api/v1'), 200, cookie=current)
@@ -136,8 +151,9 @@ class BrowserIdentity(unittest.TestCase):
         _, guest = self.request('POST', '/auth/guest-sessions', 201)
         owner_cookie = guest['portal_session'].value
         owner = iam.authenticate(owner_cookie).actor
-        start = {'survey_id': 'rheuma_screening_v1', 'weights_version': 'draft-v1',
-                 'disclaimer_version': 'demo-v1', 'disclaimer_accepted': True}
+        survey, _ = self.request('GET', '/surveys/example', 200)
+        start = {k: survey[k] for k in ('survey_id', 'weights_version', 'disclaimer_version')}
+        start['disclaimer_accepted'] = True
         receipt, _ = self.request('POST', '/screenings', 202, data=start, cookie=owner_cookie)
         path = receipt['status_url'].removeprefix('/api/v1')
         self.request('GET', path, 200, cookie=owner_cookie)
