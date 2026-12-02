@@ -1,0 +1,127 @@
+"""Exercise the IAM RPC allowlist through actual mutually authenticated TLS."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from pathlib import Path
+import secrets
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from uuid import uuid4, uuid7
+
+import grpc
+from contracts.grpc.v1 import iam_pb2 as api, iam_pb2_grpc as rpc
+
+from ..main import IAM
+from ..sessions import Authority, connect_db
+from .fixtures import staff_fixture
+
+
+def certificates(root):
+    # Do not depend on an OS OpenSSL installation's hard-coded config path.
+    (root / 'req.cnf').write_text('[req]\ndistinguished_name=dn\n[dn]\n', encoding='ascii')
+    def openssl(*args):
+        subprocess.run(['openssl', *args], cwd=root, check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+    openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '1',
+            '-config', 'req.cnf', '-subj', '/CN=MIS-34 temporary test CA', '-keyout', 'ca.key', '-out', 'ca.crt',
+            '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign')
+    for name in ('iam', 'content', 'bff', 'screening', 'untrusted'):
+        openssl('req', '-new', '-newkey', 'rsa:2048', '-nodes', '-config', 'req.cnf', '-subj', '/CN=' + name,
+                '-keyout', name + '.key', '-out', name + '.csr')
+        usage = 'serverAuth' if name == 'iam' else ('serverAuth,clientAuth' if name == 'content' else 'clientAuth')
+        (root / 'leaf.cnf').write_text('basicConstraints=critical,CA:FALSE\n'
+                                     'keyUsage=critical,digitalSignature,keyEncipherment\n'
+                                     f'extendedKeyUsage={usage}\nsubjectAltName=DNS:localhost\n', encoding='ascii')
+        openssl('x509', '-req', '-in', name + '.csr', '-CA', 'ca.crt', '-CAkey', 'ca.key',
+                '-set_serial', '0x' + secrets.token_hex(16), '-days', '1', '-sha256',
+                '-extfile', 'leaf.cnf', '-out', name + '.crt')
+
+
+class ServiceAccess(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temporary = TemporaryDirectory(prefix='mis34-iam-tls-')
+        cls.addClassCleanup(cls.temporary.cleanup)
+        cls.root = Path(cls.temporary.name)
+        certificates(cls.root)
+        cls.iam = Authority(connect_db, secrets.token_bytes(32))
+        email = f'{uuid4()}@example.test'
+        staff_fixture(cls.iam, email, 'service-access-test-password', 'editor')
+        cls.login = cls.iam.sign_in(email, 'service-access-test-password')
+        cls.server = grpc.server(ThreadPoolExecutor(max_workers=4))
+        cls.service = IAM(cls.iam)
+        rpc.add_IamServiceServicer_to_server(cls.service, cls.server)
+        creds = grpc.ssl_server_credentials(
+            [((cls.root / 'iam.key').read_bytes(), (cls.root / 'iam.crt').read_bytes())],
+            root_certificates=(cls.root / 'ca.crt').read_bytes(), require_client_auth=True)
+        port = cls.server.add_secure_port('127.0.0.1:0', creds)
+        cls.target = f'localhost:{port}'
+        cls.server.start()
+        cls.addClassCleanup(lambda: cls.server.stop(0).wait())
+
+    def client(self, identity):
+        creds = grpc.ssl_channel_credentials(
+            root_certificates=(self.root / 'ca.crt').read_bytes(),
+            private_key=(self.root / (identity + '.key')).read_bytes(),
+            certificate_chain=(self.root / (identity + '.crt')).read_bytes())
+        channel = grpc.secure_channel(self.target, creds)
+        self.addCleanup(channel.close)
+        return rpc.IamServiceStub(channel)
+
+    def command(self):
+        req = api.CheckContentCommandAccessRequest(
+            action='createArticle', command_id=str(uuid7()), operation_id=str(uuid7()))
+        req.context.actor.CopyFrom(self.login.principal.actor)
+        req.resource.resource_type = 'knowledge_article'
+        req.resource.resource_id = str(uuid7())
+        req.issued_at.FromDatetime(datetime.now(UTC))
+        return req
+
+    def denied(self, method, request, code=grpc.StatusCode.PERMISSION_DENIED):
+        with self.assertRaises(grpc.RpcError) as caught:
+            method(request, timeout=5)
+        self.assertEqual(caught.exception.code(), code)
+
+    def test_only_content_certificate_can_check_tokenless_commands(self):
+        self.assertTrue(self.client('content').CheckContentCommandAccess(self.command(), timeout=5).allowed)
+        for caller in ('bff', 'screening', 'untrusted'):
+            with self.subTest(caller=caller):
+                self.denied(self.client(caller).CheckContentCommandAccess, self.command())
+
+    def test_content_can_authenticate_and_check_editorial_reads_only(self):
+        content = self.client('content')
+        principal = content.Authenticate(api.AuthenticateRequest(access_token=self.login.access_token), timeout=5)
+        self.assertEqual(principal.actor, self.login.principal.actor)
+        req = api.CheckAccessRequest(action='getCurrentArticle', access_token=self.login.access_token)
+        req.context.actor.CopyFrom(principal.actor)
+        req.resource.resource_type, req.resource.resource_id = 'knowledge_article', str(uuid7())
+        result = content.CheckAccess(req, timeout=5)
+        self.assertTrue(result.allowed)
+        with self.iam.transaction() as cur:
+            cur.execute('SELECT audience FROM access_audit WHERE id=%s', (result.decision_id,))
+            self.assertEqual(cur.fetchone(), ['content'])
+        req.resource.resource_type = 'result'
+        self.denied(content.CheckAccess, req)
+        self.denied(content.SetRole, api.SetRoleRequest())
+        self.denied(content.CreateGuestSession, api.CreateGuestSessionRequest())
+
+    def test_existing_service_callers_keep_their_limits(self):
+        request = api.AuthenticateRequest(access_token=self.login.access_token)
+        for caller in ('bff', 'screening'):
+            self.assertEqual(self.client(caller).Authenticate(request, timeout=5).actor,
+                             self.login.principal.actor)
+        self.denied(self.client('screening').CheckAccess, api.CheckAccessRequest())
+        self.denied(self.client('untrusted').Authenticate, request)
+
+    def test_database_outage_returns_unavailable_without_allowing_command(self):
+        def disconnected():
+            raise OSError('unreachable database')
+
+        authority = self.service.sessions
+        self.service.sessions = Authority(disconnected, secrets.token_bytes(32))
+        try:
+            self.denied(self.client('content').CheckContentCommandAccess, self.command(),
+                        grpc.StatusCode.UNAVAILABLE)
+        finally:
+            self.service.sessions = authority

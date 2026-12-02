@@ -9,7 +9,10 @@
 - [Запуск стенда и проверки](infra/README.md) — Docker Compose, тестовый Kubernetes, логи и проверка сохранности данных. Полная проверка backend в отдельном `kind`: `make test-kind` (по умолчанию удаляет только созданный им кластер).
 - [Архитектура](ARCHITECTURE.md) — границы MVP, ответственность сервисов и движение данных.
 - [IAM: гостевые сессии, вход editor/admin, ротация и отзыв](services/iam/README.md).
+- [Content: сохраняемая библиотека, публикация и первоначальный импорт](services/content/README.md). После `make up`: `python3 infra/content_setup.py --create-accounts --base-url http://localhost:8080`; если администратор IAM уже создан, добавьте `--admin-email <его email>` и введите действующий пароль. Четыре статьи и маршрут проходят полный редакционный цикл через Kafka; пароли локальных операторов сохраняются только в `.secrets/content-operators.json`.
 - [BFF на Go: слои, запуск и тесты](services/bff/README.md#5-структура-backend).
 - [Проект REST API BFF](docs/bff-rest-api.md) — эндпоинты для фронтенда, форматы запросов и ответов. [OpenAPI v1 (черновик)](contracts/http/bff-v1.openapi.yaml). [Запуск и ограничения моков BFF](services/bff/README.md#7-mock-api-v1-для-фронтенда).
 - После запуска BFF откройте [Scalar API Reference](http://localhost:8080/scalar), чтобы посмотреть документацию `/api/v1`.
 - [Внутренние контракты](contracts/) — форматы команд, событий и gRPC-вызовов между сервисами.
+
+Порт фронтенда задаётся `PORTAL_HTTP_PORT` в локальном `.env` (по умолчанию 8080). Например, для 18080 адрес портала — [localhost:18080](http://localhost:18080); тот же адрес передавайте загрузчику в `--base-url`. На Windows вместо `python3` используйте `packages/service-runtime/.venv/Scripts/python.exe`.

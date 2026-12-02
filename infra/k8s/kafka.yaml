@@ -76,6 +76,7 @@ spec:
         - key: app
           operator: In
           values:
+          - bff
           - content
           - reporting
           - screening

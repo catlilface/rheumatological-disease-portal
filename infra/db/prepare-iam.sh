@@ -2,6 +2,7 @@
 # Disposable stand only. Never mount the CA signing key or share service keys.
 set -eu
 umask 077
+export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:-};/CN="
 root=${MIS_SECRET_DIR:-.secrets}
 dest=$root/portal-tls-v2
 names="iam bff screening ${MIS_DOCUMENTS_TLS:+documents}"
@@ -21,7 +22,7 @@ for name in $names; do
     usage=serverAuth; [ "$name" = iam ] || usage=clientAuth
     if [ "$name" = screening ] || [ "$name" = documents ]; then usage=serverAuth,clientAuth; fi
     printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=%s\nsubjectAltName=DNS:%s\n' "$usage" "$name" > "$tmp/ext"
-    openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$name" -keyout "$dir/tls.key" -out "$tmp/leaf.csr" 2>/dev/null
+    openssl req -new -newkey rsa:2048 -nodes -config "$tmp/ca.cnf" -subj "/CN=$name" -keyout "$dir/tls.key" -out "$tmp/leaf.csr" 2>/dev/null
     openssl x509 -req -in "$tmp/leaf.csr" -CA "$tmp/ca.crt" -CAkey "$tmp/ca.key" -set_serial "0x$(openssl rand -hex 16)" \
         -days 365 -sha256 -extfile "$tmp/ext" -out "$dir/tls.crt" 2>/dev/null
     cp "$tmp/ca.crt" "$dir/ca.crt"

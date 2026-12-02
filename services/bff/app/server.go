@@ -13,6 +13,7 @@ import (
 
 	"portal/bff/cmd/config"
 	"portal/bff/internal/repo/archive"
+	contentrpc "portal/bff/internal/repo/content"
 	"portal/bff/internal/repo/iam"
 )
 
@@ -30,7 +31,19 @@ func production(config.Settings) (dependencies, error) {
 		path = "/var/lib/portal/patients.db"
 	}
 	db, err := archive.Open(path)
-	return dependencies{auth: auth, archive: db}, err
+	if err != nil {
+		return dependencies{}, err
+	}
+	address := os.Getenv("CONTENT_GRPC_ADDRESS")
+	if address == "" {
+		address = "content:50051"
+	}
+	reads, err := contentrpc.Dial(address, "/run/iam-tls")
+	if err != nil {
+		db.Close()
+		return dependencies{}, err
+	}
+	return dependencies{auth: auth, archive: db, contentReads: reads}, nil
 }
 
 func run(args []string, open func(config.Settings) (dependencies, error)) error {
@@ -64,9 +77,20 @@ func run(args []string, open func(config.Settings) (dependencies, error)) error 
 	if deps.archive != nil {
 		defer deps.archive.Close()
 	}
+	if deps.contentReads != nil {
+		defer deps.contentReads.Close()
+	}
 	if cfg.Delivery.Enabled {
 		var stop func()
 		deps.delivery, stop, err = startDelivery(ctx, cfg.Delivery)
+		if err != nil {
+			return err
+		}
+		defer stop()
+	}
+	if cfg.ContentCommands.Enabled {
+		var stop func()
+		deps.contentCommands, stop, err = startContentCommands(cfg.ContentCommands, deps.archive)
 		if err != nil {
 			return err
 		}

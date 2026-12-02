@@ -49,3 +49,15 @@ type Publications interface {
 	List(tag, section *string, w models.Window) models.Page[service.Summary]
 	DoctorRoute() service.DoctorRoute
 }
+
+type ContentReader interface {
+	ReadArticle(context.Context, string) (models.Article, error)
+	ReadList(context.Context, *string, *string, models.Window) (models.Page[models.Summary], error)
+	ReadDoctorRoute(context.Context) (models.DoctorRoute, error)
+}
+type ContentEditor interface {
+	Current(context.Context, *service.Login, string) (models.MaterialRevision, error)
+	Revision(context.Context, *service.Login, string, int) (models.MaterialRevision, error)
+	Operation(context.Context, *service.Login, string) (models.Operation, error)
+	Send(context.Context, *service.Login, string, string, string, int, models.ContentBody) (service.OperationKey, error)
+}

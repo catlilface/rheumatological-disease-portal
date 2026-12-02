@@ -36,11 +36,18 @@ spec:
       containers:
       - name: bff
         image: rdp-bff:mvp
+        env:
+        - {name: BFF_CONTENT_COMMANDS_ENABLED, value: "true"}
+        - {name: BFF_CONTENT_BROKERS, value: "kafka:19092"}
+        - {name: BFF_CONTENT_COMMAND_TOPIC, value: "dev.content.commands.v1"}
+        - {name: BFF_CONTENT_COMMAND_KEY_FILE, value: /run/command-auth/key}
+        - {name: CONTENT_GRPC_ADDRESS, value: "content:50051"}
         ports:
         - containerPort: 8000
         volumeMounts:
         - {name: archive, mountPath: /var/lib/portal}
         - {name: tls, mountPath: /run/iam-tls, readOnly: true}
+        - {name: command-auth, mountPath: /run/command-auth, readOnly: true}
         readinessProbe:
           httpGet:
             port: 8000
@@ -54,7 +61,11 @@ spec:
       - name: archive
         persistentVolumeClaim: {claimName: patient-archive}
       - name: tls
-        secret: {secretName: portal-tls-v2-bff}
+        secret: {secretName: portal-tls-v3-bff}
+      - name: command-auth
+        secret:
+          secretName: content-command-auth
+          items: [{key: key, path: key}]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

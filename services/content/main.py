@@ -1,18 +1,39 @@
 import asyncio
+import os
+from threading import Event
 
-from grpc import StatusCode
-from contracts.commands.v1.content_pb2 import ContentCommand
-from contracts.common.v1.content_pb2 import DoctorRoute
-from contracts.grpc.v1 import content_pb2 as api, content_pb2_grpc as rpc
-from runtime import reply, serve
+from contracts.grpc.v1 import content_pb2_grpc as rpc
+from runtime import serve
+from .query_service import Content
+from .queries import ContentQueries
 
 
-class Content(rpc.ContentQueryServiceServicer):
-    ListPublishedArticles = reply(api.ListPublishedArticlesResponse(total=0), summary='empty_page')
-    GetPublishedArticle = GetOperation = reply(error=StatusCode.NOT_FOUND)
-    GetArticle = GetCurrentArticle = reply(error=StatusCode.PERMISSION_DENIED)
-    GetDoctorRoute = reply(DoctorRoute(route_id='demo', version=1, title='Демонстрационный маршрут'), summary='demo_route')
+async def main():
+    from .transport import CommandAuthorizer, ContentTransport, DeliverySettings
+    from .postgres_store import PostgresContentStore, connect_content
+    settings = DeliverySettings.from_environ(os.environ)
+    store = PostgresContentStore(connect_content)
+    if not settings.enabled:
+        await serve('content', rpc.add_ContentQueryServiceServicer_to_server,
+                    Content(ContentQueries(store), None), private_tls=True)
+        return
+    authorizer = CommandAuthorizer(os.getenv('CONTENT_IAM_ADDRESS', 'iam:50051'))
+    transport = ContentTransport(store, authorizer, settings)
+    stopped = Event()
+    async def server():
+        try:
+            await serve('content', rpc.add_ContentQueryServiceServicer_to_server, Content(ContentQueries(store), authorizer), private_tls=True)
+        finally:
+            stopped.set()
+    try:
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(server())
+            tasks.create_task(asyncio.to_thread(transport.consume, stopped))
+            tasks.create_task(asyncio.to_thread(transport.publish, stopped))
+    finally:
+        stopped.set()
+        authorizer.close()
 
 
 if __name__ == '__main__':
-    asyncio.run(serve('content', rpc.add_ContentQueryServiceServicer_to_server, Content(), ContentCommand))
+    asyncio.run(main())

@@ -39,7 +39,7 @@ services:
     build: ./frontend
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "${PORTAL_HTTP_PORT:-8080}:80"
     networks:
       - edge
     environment:
@@ -57,8 +57,10 @@ services:
       edge:
         aliases: [server] # Совместимость с NGINX_BACKEND_URL=http://server:8000
       rpc:
+      broker:
     volumes:
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v2/bff:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/bff:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
       - patient_archive:/var/lib/portal
     environment:
       - APP_NAME
@@ -71,6 +73,11 @@ services:
       - CORS__ALLOW_CREDENTIALS
       - CORS__EXPOSE_HEADERS
       - CORS__MAX_AGE
+      - BFF_CONTENT_COMMANDS_ENABLED=${BFF_CONTENT_COMMANDS_ENABLED:-true}
+      - BFF_CONTENT_BROKERS=${BFF_CONTENT_BROKERS:-kafka:19092}
+      - BFF_CONTENT_COMMAND_TOPIC=${BFF_CONTENT_COMMAND_TOPIC:-dev.content.commands.v1}
+      - BFF_CONTENT_COMMAND_KEY_FILE=/run/command-auth/key
+      - CONTENT_GRPC_ADDRESS=content:50051
     healthcheck:
       <<: *health
       test: [CMD, wget, -q, -T, "4", -O, /dev/null, http://127.0.0.1:8000/health]
@@ -86,7 +93,7 @@ services:
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/iam:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/iam-key:/run/secrets/iam-key:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v2/iam:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/iam:/run/iam-tls:ro
     healthcheck:
       <<: *health
       test: [CMD, python, -c, "import socket; socket.create_connection(('localhost',50051),3).close()"]
@@ -107,13 +114,25 @@ services:
     build: {<<: *build, args: {SERVICE: screening}}
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/screening:/run/secrets/db-password:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v2/screening:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/screening:/run/iam-tls:ro
 
   content:
     <<: *worker
     image: rdp-content:mvp
     build: {<<: *build, args: {SERVICE: content}}
-    volumes: ["${MIS_SECRET_DIR:-./.secrets}/db/apps/content:/run/secrets/db-password:ro"]
+    environment:
+      PGHOST: postgres
+      CONTENT_COMMANDS_ENABLED: "true"
+      KAFKA_BOOTSTRAP_SERVERS: ${BFF_CONTENT_BROKERS:-kafka:19092}
+      CONTENT_COMMAND_TOPIC: ${BFF_CONTENT_COMMAND_TOPIC:-dev.content.commands.v1}
+      CONTENT_COMMAND_KEY_FILE: /run/command-auth/key
+    volumes:
+      - ${MIS_SECRET_DIR:-./.secrets}/db/apps/content:/run/secrets/db-password:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/content:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
+    healthcheck:
+      <<: *health
+      test: [CMD, python, private_health.py, content]
 
   reporting:
     <<: *worker

@@ -13,16 +13,19 @@ import (
 	"portal/bff/internal/models"
 	"portal/bff/internal/repo"
 	"portal/bff/internal/repo/archive"
+	contentrpc "portal/bff/internal/repo/content"
 	"portal/bff/internal/repo/fixtures"
 	"portal/bff/internal/service"
 	"portal/bff/pkg/credentials"
 )
 
 type dependencies struct {
-	auth     handler.Identity
-	archive  *archive.Store
-	delivery *deliveryRuntime
-	demo     bool
+	auth            handler.Identity
+	archive         *archive.Store
+	delivery        *deliveryRuntime
+	contentCommands *contentrpc.Sender
+	contentReads    *contentrpc.Client
+	demo            bool
 }
 
 func newRuntime() service.Runtime {
@@ -70,7 +73,17 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 		cabinets.Archive = deps.archive
 	}
 	api.Screening(screening)
-	api.Content(content)
+	if deps.demo {
+		api.Content(content)
+		api.Editorial(nil)
+	} else if deps.contentReads != nil {
+		deps.contentReads.Commands = deps.contentCommands
+		api.RemoteContent(deps.contentReads)
+		api.Editorial(deps.contentReads)
+	} else {
+		api.RemoteContent(nil)
+		api.Editorial(nil)
+	}
 	api.Cabinet(cabinets)
 	api.Community(service.NewCommunity(runtime))
 	api.Reports(service.Reports{

@@ -20,6 +20,7 @@ test-db:
 test-infra:
 	bash infra/tests/smoke-guards.sh
 	bash infra/tests/secret-guards.sh
+	bash infra/tests/compose-ports.sh
 
 test-kind:
 	bash infra/kind/check.sh
@@ -37,3 +38,11 @@ up-bff-delivery:
 
 test-bff-delivery:
 	bash infra/db/test-bff-delivery.sh
+
+CONTENT_TEST_PYTHON ?= packages/service-runtime/.venv/bin/python
+.PHONY: test-content test-content-delivery
+test-content:
+	$(CONTENT_TEST_PYTHON) services/content/tests/run_postgres.py
+
+test-content-delivery:
+	$(CONTENT_TEST_PYTHON) services/content/tests/run_delivery.py

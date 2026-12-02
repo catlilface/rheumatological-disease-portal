@@ -12,6 +12,10 @@ on:
       - "contracts/**"
       - "infra/db/**"
       - "infra/bff-delivery.compose.yaml"
+      - "infra/content-delivery.compose.yaml"
+      - "infra/content_setup.py"
+      - "infra/content_smoke.py"
+      - "infra/tests/content-go.Dockerfile"
       - "infra/tests/compose-ports.sh"
       - "infra/check-transport.sh"
       - "infra/k8s/check-http.py"
@@ -47,13 +51,20 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15'
       - name: Verify only the frontend port is published in each stack
         run: bash infra/tests/compose-ports.sh
       - run: make up
+      - name: Publish the reviewed Content corpus through HTTP and Kafka
+        run: python infra/content_setup.py --create-accounts
+      - name: Content lifecycle, event snapshots and durable restart
+        run: python infra/content_smoke.py
       - name: Verify IAM sessions against PostgreSQL and through the BFF
         run: |
           docker compose exec -T iam python -m unittest -v service.tests.test_policy service.tests.test_sessions service.tests.test_bff
-          docker compose run --rm --no-deps -v "$PWD/.secrets/portal-tls-v2/bff:/run/test-bff-tls:ro" screening python -m unittest -v service.tests.transport_e2e
+          docker compose run --rm --no-deps -v "$PWD/.secrets/portal-tls-v3/bff:/run/test-bff-tls:ro" screening python -m unittest -v service.tests.transport_e2e
           python3 infra/k8s/check-http.py http://127.0.0.1:8080 --via-frontend
       - uses: actions/setup-node@v4
         with:
@@ -69,8 +80,25 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  content:
+    name: Content persistence, permissions and Kafka recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --project packages/service-runtime --locked
+      - name: Verify IAM and local Content setup with existing administrators
+        run: packages/service-runtime/.venv/bin/python services/iam/tests/run_local.py
+      - run: make test-content
+        env: {PYTHONWARNINGS: 'error::DeprecationWarning'}
+      - run: make test-content-delivery
+        env: {PYTHONWARNINGS: 'error::DeprecationWarning'}
+
   build:
-    needs: [migrations, compose-smoke]
+    needs: [migrations, compose-smoke, content]
     name: ${{ matrix.service }} CI
     runs-on: ubuntu-latest
     strategy:

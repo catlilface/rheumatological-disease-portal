@@ -1,0 +1,23 @@
+"""Editorial permissions shared by browser prechecks and Content execution."""
+from contracts.grpc.v1 import iam_pb2 as api
+
+MATERIAL_TYPES = frozenset({'knowledge_article', 'doctor_route'})
+CONTENT_TYPES = MATERIAL_TYPES | {'content_operation'}
+EDITOR_COMMANDS = frozenset({'createArticle', 'updateArticle', 'submitArticleForReview'})
+ADMIN_COMMANDS = frozenset({'approveArticle', 'publishArticle', 'unpublishArticle', 'deleteArticle'})
+COMMANDS = EDITOR_COMMANDS | ADMIN_COMMANDS
+READS = frozenset({'getArticle', 'getCurrentArticle'})
+
+
+def can_access_content(principal, action, resource_type, owner):
+    roles = list(principal.roles)
+    if principal.is_guest or len(roles) != 1 or roles[0] not in (api.USER_ROLE_EDITOR, api.USER_ROLE_ADMIN):
+        return False
+    if resource_type == 'content_operation':
+        return action == 'getOperation' and owner == principal.actor.subject_id
+    if resource_type not in MATERIAL_TYPES:
+        return False
+    if action in READS:
+        return True
+    commands = EDITOR_COMMANDS if roles[0] == api.USER_ROLE_EDITOR else ADMIN_COMMANDS
+    return action in commands

@@ -1,0 +1,200 @@
+{
+  "schema_version": 1,
+  "source": {
+    "file": "mis-25--a4.pdf",
+    "pdf_sha256": "2f01c1fb9ed8a00d1b31812b295c94260f06269cac5c0f29d62485b098e190f9",
+    "transcript_sha256": "15b8ed293b8434822cd30b69e98946687447e7c53300524318e1a56f33235420",
+    "pages": 7,
+    "normalization": "UTF-8; only technical line/page wraps and wrap hyphens removed; paragraph boundaries restored; original words, numbers and source labels retained.",
+    "source_resolution_approved": "2026-11-30: пользователь подтвердил сохранение подписей и каталожные ссылки для неоднозначных записей."
+  },
+  "materials": [
+    {
+      "editorial_code": "RA_OVERVIEW",
+      "kind": "article",
+      "slug": "rheumatoid-arthritis",
+      "disease_tag": "RA",
+      "section": "diseases",
+      "source_version": "1.0",
+      "template_version": "content-v1",
+      "title": "Ревматоидный артрит: что важно знать",
+      "summary": "Ревматоидный артрит — хроническое аутоиммунное заболевание: иммунная система воспаляет оболочку суставов, из-за чего они отекают, болят и со временем деформируются. Начинается обычно в 30–50 лет, чаще у женщин. Без лечения разрушает суставы и в долгосрочной перспективе влияет на сосуды и сердце. Хорошая новость: при раннем начале базисной терапии у большинства пациентов болезнь удаётся контролировать вплоть до ремиссии. Ключевой фактор успеха — не «перетерпеть первые месяцы», а попасть к ревматологу в первые недели симптомов.",
+      "body_file": "ra_overview.md",
+      "body_sha256": "e67638d0e3a288017f83b7ea7586d2b48267b8c06d9f4a5b6fd14349779adc10",
+      "sources": [
+        {
+          "title": "клинические рекомендации МЗ РФ «Ревматоидный артрит»",
+          "url": "https://cr.minzdrav.gov.ru/clin_recomend",
+          "resolution": "catalogue",
+          "note": "Официальный рубрикатор МЗ РФ. В PDF нет ID/редакции рекомендации; точная карточка не установлена. Прямой доступ к рубрикатору при проверке завершился тайм-аутом; адрес подтверждён публикацией МЗ РФ.",
+          "checked_on": "2026-11-30"
+        },
+        {
+          "title": "Smolen JS, et al. Ann Rheum Dis. 2021 (EULAR)",
+          "url": "https://www.eular.org/recommendations-management",
+          "resolution": "catalogue",
+          "note": "Smolen JS / Ann Rheum Dis / 2021 / EULAR не определяет однозначную публикацию. Исходная подпись сохранена; ссылка на официальный каталог, без подстановки обновления другого года.",
+          "checked_on": "2026-11-30"
+        },
+        {
+          "title": "Aletaha D, et al. Arthritis Rheum. 2010 (критерии EULAR/ACR 2010).",
+          "url": "https://doi.org/10.1002/art.27584",
+          "resolution": "publication",
+          "note": "Критерии 2010, Arthritis Rheum; PMID20872595.",
+          "checked_on": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "editorial_code": "GOUT_OVERVIEW",
+      "kind": "article",
+      "slug": "gout",
+      "disease_tag": "GOUT",
+      "section": "diseases",
+      "source_version": "1.0",
+      "template_version": "content-v1",
+      "title": "Подагра: приступ и что дальше",
+      "summary": "Подагра — заболевание, при котором в суставах откладываются кристаллы мочевой кислоты. Проявляется внезапными, очень болезненными приступами артрита, чаще всего у основания большого пальца стопы. Затрагивает в основном мужчин после 40 и женщин в постменопаузе. Приступ проходит даже без лечения за несколько дней, но если не снижать уровень мочевой кислоты, приступы учащаются и формируются тофусы — отложения кристаллов под кожей и в суставах. Подагра тесно связана с гипертонией, ожирением, болезнями сердца и почек, поэтому её лечат не «от боли», а системно.",
+      "body_file": "gout_overview.md",
+      "body_sha256": "42157df9e822dfc88b439d34ead0a566b7dd35be72ed35973d6907d5ac6f10ba",
+      "sources": [
+        {
+          "title": "клинические рекомендации МЗ РФ «Подагра» (2025)",
+          "url": "https://cr.minzdrav.gov.ru/clin_recomend",
+          "resolution": "catalogue",
+          "note": "Официальный рубрикатор МЗ РФ. В PDF нет ID/редакции рекомендации; точная карточка не установлена. Прямой доступ к рубрикатору при проверке завершился тайм-аутом; адрес подтверждён публикацией МЗ РФ. Указанный в PDF год2025 не заменяется новой редакцией.",
+          "checked_on": "2026-11-30"
+        },
+        {
+          "title": "Richette P, et al. Ann Rheum Dis. 2018 (EULAR)",
+          "url": "https://doi.org/10.1136/annrheumdis-2019-215315",
+          "resolution": "publication",
+          "note": "2018 — год обновления; online2019, печать2020. Подпись PDF сохранена.",
+          "checked_on": "2026-11-30"
+        },
+        {
+          "title": "Janssens HJEM, et al. Ann Rheum Dis. 2010 (диагностическое правило)",
+          "url": "https://doi.org/10.1001/archinternmed.2010.196",
+          "resolution": "publication",
+          "note": "Диагностическое правило Janssens2010: Arch Intern Med, а в PDF указан Ann Rheum Dis. Согласовано сохранить подпись и отметить расхождение.",
+          "checked_on": "2026-11-30"
+        },
+        {
+          "title": "Neogi T, et al. Arthritis Rheumatol. 2015 (критерии ACR/EULAR).",
+          "url": "https://doi.org/10.1002/art.39254",
+          "resolution": "publication",
+          "note": "Arthritis Rheumatol2015, PMID26352873; не параллельная публикация Ann Rheum Dis.",
+          "checked_on": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "editorial_code": "SLE_OVERVIEW",
+      "kind": "article",
+      "slug": "lupus",
+      "disease_tag": "SLE",
+      "section": "diseases",
+      "source_version": "1.0",
+      "template_version": "content-v1",
+      "title": "Системная красная волчанка (СКВ): что важно знать",
+      "summary": "СКВ — системное аутоиммунное заболевание: иммунная система повреждает собственные ткани, и затрагиваться могут кожа, суставы, почки, кровь, нервная система. Болеют в основном женщины 15–45 лет. Течение очень вариативно — от лёгкого кожного варианта до тяжёлого поражения почек и нервной системы, поэтому тактика полностью зависит от того, какие органы затронуты. Современная терапия у большинства пациентов позволяет контролировать болезнь; ключевое — не пропустить её первые проявления и не запускать поражение почек.",
+      "body_file": "sle_overview.md",
+      "body_sha256": "62d37ed6ee3b62c59f75585aaaa60710ac9e375fe362222299e58dfb61f11ce1",
+      "sources": [
+        {
+          "title": "клинические рекомендации МЗ РФ «Системная красная волчанка»",
+          "url": "https://cr.minzdrav.gov.ru/clin_recomend",
+          "resolution": "catalogue",
+          "note": "Официальный рубрикатор МЗ РФ. В PDF нет ID/редакции рекомендации; точная карточка не установлена. Прямой доступ к рубрикатору при проверке завершился тайм-аутом; адрес подтверждён публикацией МЗ РФ.",
+          "checked_on": "2026-11-30"
+        },
+        {
+          "title": "Aringer M, et al. Ann Rheum Dis / Arthritis Rheumatol. 2019 (критерии EULAR/ACR 2019)",
+          "url": "https://doi.org/10.1136/annrheumdis-2018-214819",
+          "resolution": "publication",
+          "note": "Aringer et al2019; PMID31383717.",
+          "checked_on": "2026-11-30"
+        },
+        {
+          "title": "Bertsias G, et al. Ann Rheum Dis. 2024 (EULAR рекомендации по лечению СКВ).",
+          "url": "https://doi.org/10.1136/ard-2023-224762",
+          "resolution": "publication",
+          "note": "EULAR2023 update, печать2024; Bertsias — соавтор, первый автор Fanouriakis. Исходная подпись PDF сохранена.",
+          "checked_on": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "editorial_code": "AXSPA_OVERVIEW",
+      "kind": "article",
+      "slug": "spondyloarthritis",
+      "disease_tag": "SPA",
+      "section": "diseases",
+      "source_version": "1.0",
+      "template_version": "content-v1",
+      "title": "Аксиальный спондилоартрит: боль в спине, которая не «просто спина»",
+      "summary": "Аксиальный спондилоартрит — воспалительное заболевание позвоночника и крестцово-подвздошных суставов. Начинается, как правило, до 45 лет и на первых этапах почти не видно на рентгене, поэтому его средняя диагностика растягивается на годы. Рентген-положительный вариант — болезнь Бехтерева (анкилозирующий спондилит); рентген-негативный — та же болезнь на более ранней стадии, и его важно ловить именно сейчас, до видимых костных изменений. Лечение современными препаратами эффективно, но стартует тем успешнее, чем раньше поставлен диагноз.",
+      "body_file": "axspa_overview.md",
+      "body_sha256": "19844aaabbcd022737f973f37423d3e0dfdb15d0bf9171b138fa26a507135d6b",
+      "sources": [
+        {
+          "title": "клинические рекомендации МЗ РФ",
+          "url": "https://cr.minzdrav.gov.ru/clin_recomend",
+          "resolution": "catalogue",
+          "note": "Официальный рубрикатор МЗ РФ. В PDF нет ID/редакции рекомендации; точная карточка не установлена. Прямой доступ к рубрикатору при проверке завершился тайм-аутом; адрес подтверждён публикацией МЗ РФ. В PDF не указано название рекомендации.",
+          "checked_on": "2026-11-30"
+        },
+        {
+          "title": "Ramiro S, et al. Ann Rheum Dis. 2022 (ASAS-EULAR рекомендации)",
+          "url": "https://doi.org/10.1136/ard-2022-223296",
+          "resolution": "publication",
+          "note": "Ramiro et al: ASAS-EULAR2022 update, online2022, печать2023; PMID36270658.",
+          "checked_on": "2026-11-30"
+        },
+        {
+          "title": "Rudwaleit M, et al. Ann Rheum Dis. 2009 (валидированный ASAS-реферальный опросник)",
+          "url": "https://www.asas-group.org/instruments/",
+          "resolution": "catalogue",
+          "note": "Rudwaleit2009 и описание реферального опросника не определяют однозначно конкретную работу. Ссылка на официальный каталог инструментов ASAS, без подмены классификационных критериев реферальным опросником.",
+          "checked_on": "2026-11-30"
+        },
+        {
+          "title": "Rimondini M, et al. J Rheumatol. 2021 (DETAIL).",
+          "url": "https://www.jrheum.org/content/48/2",
+          "resolution": "catalogue",
+          "note": "Запись Rimondini M / DETAIL2021 не удалось однозначно сопоставить с авторами первичной работы. Ссылка на выпуск журнала, содержащий DETAIL; это не утверждение точности авторства PDF. Прямое чтение выпуска ограничено HTTP403.",
+          "checked_on": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "editorial_code": "REFERRAL_GUIDE",
+      "kind": "doctor_route",
+      "slug": "doctor-route",
+      "disease_tag": "",
+      "section": "",
+      "source_version": "1.0",
+      "template_version": "content-v1",
+      "title": "К какому врачу и с чем идти",
+      "summary": "Страница-навигатор: по симптомам и результатам скрининга подсказывает, к какому специалисту идти и с какой срочностью.",
+      "body_file": "referral_guide.md",
+      "body_sha256": "81a373c6db63b7b2f94b42890fa21ce80091c35217efd0f8a2e368dd0a90acb8",
+      "sources": [
+        {
+          "title": "критерии и опросники, использованные в скрининговых модулях (см. материалы 1–4)",
+          "url": "https://www.eular.org/recommendations-classification-response-criteria-diagnostic",
+          "resolution": "catalogue",
+          "note": "PDF отсылает к материалам1–4 без самостоятельного списка; ссылка на официальный каталог критериев, не на отдельную работу.",
+          "checked_on": "2026-11-30"
+        },
+        {
+          "title": "правила направления ASAS.",
+          "url": "https://www.asas-group.org/asas-endorsed-recommendation-for-the-early-referral-of-patients-with-a-suspicion-of-axial-spondyloarthritis/",
+          "resolution": "publication",
+          "note": "Официальная рекомендация ASAS по раннему направлению.",
+          "checked_on": "2026-11-30"
+        }
+      ]
+    }
+  ]
+}

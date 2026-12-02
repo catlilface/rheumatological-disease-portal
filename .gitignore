@@ -9,5 +9,7 @@ __pycache__/
 build/
 dist/
 .superpowers/
+superpowers/
 .pi
 .secrets/
+file/

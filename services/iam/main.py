@@ -12,7 +12,17 @@ from loguru import logger
 from pg8000.exceptions import Error as DatabaseError
 
 from contracts.grpc.v1 import iam_pb2_grpc as rpc
+from .content_policy import CONTENT_TYPES, READS
 from .sessions import Authority, Denied, connect_db
+
+
+SERVICE_METHODS = {
+    b'bff': frozenset({'CreateGuestSession', 'RegisterPatient', 'SetRole', 'WithdrawMedicalConsent',
+                       'SignInStaff', 'RefreshTokens', 'Authenticate', 'CheckAccess', 'EndSession'}),
+    b'screening': frozenset({'Authenticate'}),
+    b'content': frozenset({'Authenticate', 'CheckAccess', 'CheckContentCommandAccess'}),
+    b'documents': frozenset({'CheckAccess'}),
+}
 
 
 def authority():
@@ -23,15 +33,23 @@ def service_authorized(method):
     @wraps(method)
     def call(self, request, context):
         caller = context.auth_context().get('x509_common_name')
-        if caller == [b'documents']:
-            if (method.__name__ != 'CheckAccess' or request.resource.resource_type != 'result'
-                    or request.action not in ('getFile', 'downloadFile') or request.resource.version < 1):
-                context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
-        elif caller != [b'bff'] and not (caller == [b'screening'] and method.__name__ == 'Authenticate'):
+        identity = caller[0] if caller and len(caller) == 1 else None
+        if method.__name__ not in SERVICE_METHODS.get(identity, ()):
             context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
+        if identity == b'documents':
+            if (request.resource.resource_type != 'result'
+                    or request.action not in ('getFile', 'downloadFile')
+                    or request.resource.version < 1):
+                context.abort(
+                    grpc.StatusCode.PERMISSION_DENIED,
+                    'Service not authorized',
+                )
+        if identity == b'content' and method.__name__ == 'CheckAccess':
+            if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation'}:
+                context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         try:
-            if caller == [b'documents']:
-                return self.sessions.check(request, audience='documents')
+            if method.__name__ == 'CheckAccess':
+                return method(self, request, audience=identity.decode('ascii'))
             return method(self, request)
         except Denied as error:
             context.abort(error.status, error.status.name)
@@ -82,8 +100,12 @@ class IAM(rpc.IamServiceServicer):
         return Empty()
 
     @service_authorized
-    def CheckAccess(self, req):
-        return self.sessions.check(req)
+    def CheckAccess(self, req, *, audience='bff'):
+        return self.sessions.check(req, audience=audience)
+
+    @service_authorized
+    def CheckContentCommandAccess(self, req):
+        return self.sessions.check_content_command(req)
 
 
 def main():

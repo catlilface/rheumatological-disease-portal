@@ -1,0 +1,43 @@
+"""Content privileges must not imply patient access or combine staff roles."""
+import unittest
+
+from contracts.grpc.v1 import iam_pb2 as api
+from ..sessions import can_access
+
+
+class ContentPolicy(unittest.TestCase):
+    def principal(self, role):
+        p = api.Principal(is_guest=role is None, roles=[] if role is None else [role])
+        p.actor.subject_id = 'actor'
+        return p
+
+    def test_roles_separate_authoring_from_publication_for_both_material_kinds(self):
+        expected = {
+            'createArticle': {3}, 'updateArticle': {3}, 'submitArticleForReview': {3},
+            'approveArticle': {2}, 'publishArticle': {2}, 'unpublishArticle': {2}, 'deleteArticle': {2},
+            'getArticle': {2, 3}, 'getCurrentArticle': {2, 3},
+        }
+        for kind in ('knowledge_article', 'doctor_route'):
+            for action, allowed_roles in expected.items():
+                for role in (None, 1, 2, 3):
+                    with self.subTest(kind=kind, action=action, role=role):
+                        self.assertEqual(can_access(self.principal(role), action, kind, 'material', 'author'),
+                                         role in allowed_roles)
+
+    def test_operation_requires_initiator_and_current_editorial_role(self):
+        for role in (None, 1, 2, 3):
+            p = self.principal(role)
+            self.assertEqual(can_access(p, 'getOperation', 'content_operation', 'op', 'actor'), role in (2, 3))
+            self.assertFalse(can_access(p, 'getOperation', 'content_operation', 'op', 'other'))
+            self.assertFalse(can_access(p, 'publishArticle', 'content_operation', 'op', 'actor'))
+
+    def test_unknown_roles_actions_and_malformed_principals_fail_closed(self):
+        for roles, guest in (([], False), ([99], False), ([2, 3], False), ([2], True)):
+            p = api.Principal(roles=roles, is_guest=guest)
+            p.actor.subject_id = 'actor'
+            self.assertFalse(can_access(p, 'publishArticle', 'knowledge_article', 'id', 'actor'))
+        for role in (2, 3):
+            p = self.principal(role)
+            for kind, action in (('knowledge_article', 'unknown'), ('unknown', 'publishArticle'),
+                                 ('doctor_route', 'getOperation'), ('result', 'getExactResult')):
+                self.assertFalse(can_access(p, action, kind, 'id', 'actor'))

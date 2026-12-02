@@ -5,6 +5,7 @@
 .agents
 .codex
 .aws
+file
 
 **/.env
 **/.env.*
