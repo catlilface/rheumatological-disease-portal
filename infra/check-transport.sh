@@ -58,9 +58,13 @@ PY
 run screening python - <<'PY'
 import grpc
 from contracts.grpc.v1 import screening_pb2 as p,screening_pb2_grpc as g
-with grpc.insecure_channel('localhost:50051') as channel:
-    survey=g.ScreeningQueryServiceStub(channel).GetSurvey(p.GetSurveyRequest(),timeout=5)
-    assert survey.definition['id']==survey.reference.survey_id and survey.disclaimer
+from service.identity import tls_credentials
+from private_health import check
+check('screening')
+with grpc.secure_channel('localhost:50051',tls_credentials(),options=[('grpc.ssl_target_name_override','screening')]) as channel:
+    try: g.ScreeningQueryServiceStub(channel).GetSurvey(p.GetSurveyRequest(),timeout=5)
+    except grpc.RpcError as error: assert error.code() == grpc.StatusCode.PERMISSION_DENIED
+    else: raise AssertionError('Survey query accepted a non-BFF certificate')
 PY
 run reporting python - <<'PY'
 import grpc

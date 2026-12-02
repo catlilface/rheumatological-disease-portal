@@ -218,7 +218,9 @@ export function createBffClient(
         ? 'content'
         : path.startsWith('/community/') || path.startsWith('/moderation/')
           ? 'community'
-          : undefined
+          : path === '/screenings' || path.startsWith('/screenings/')
+            ? 'screening'
+            : undefined
       if (
         !statusUrl.startsWith(prefix + '/operations/') ||
         (owner &&
@@ -240,7 +242,7 @@ export function createBffClient(
             headers: sessionHeaders(session),
           })
         } catch (error) {
-          // Kafka ack can precede the first committed Content operation (404).
+          // Broker acknowledgement can precede the owner's operation commit.
           if (
             !owner ||
             !(error instanceof BffError) ||
@@ -469,11 +471,7 @@ export function createBffClient(
         signal,
         session,
       ),
-    survey: (
-      signal: AbortSignal,
-      id = 'rheuma_screening_v1',
-      weights?: string,
-    ) =>
+    survey: (signal: AbortSignal, id = 'current', weights?: string) =>
       get<Survey>(
         '/surveys/' +
           segment(id) +

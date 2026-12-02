@@ -23,7 +23,7 @@ type Start = models.Start
 
 func (s Screening) Survey(id string, version *string) (models.Survey, error) {
 	v := s.Definition
-	if id != v.SurveyID || version != nil && *version != v.WeightsVersion {
+	if (id != "current" && id != v.SurveyID) || version != nil && *version != v.WeightsVersion {
 		return models.Survey{}, models.NotFound()
 	}
 	return v, nil

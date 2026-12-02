@@ -55,6 +55,7 @@ services:
       - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/bff:/run/iam-tls:ro
       - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/bff:/run/secrets/db-password:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/screening-command-key:/run/screening-command-auth/key:ro
     environment:
       - APP_NAME
       - DEBUG
@@ -105,6 +106,10 @@ services:
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/screening:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/screening:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/screening-command-key:/run/screening-command-auth/key:ro
+    healthcheck:
+      <<: *health
+      test: [CMD, python, private_health.py, screening]
 
   content-cache:
     image: valkey/valkey:9.2.1-alpine

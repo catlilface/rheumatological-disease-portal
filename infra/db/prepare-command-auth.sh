@@ -5,9 +5,11 @@ umask 077
 root=${MIS_SECRET_DIR:-.secrets}
 mkdir -p "$root"
 chmod 700 "$root"
-key=$root/content-command-key
-state=$root/.content-command-auth
-lock=$root/.content-command-auth.lock
+owner=${1:-content}
+case "$owner" in content|screening) ;; *) exit 2 ;; esac
+key=$root/$owner-command-key
+state=$root/.$owner-command-auth
+lock=$root/.$owner-command-auth.lock
 if ! mkdir "$lock" 2>/dev/null; then
     echo 'Command authentication preparation is already running; refusing replacement' >&2
     exit 1

@@ -63,7 +63,7 @@ spec:
   ingress:
   - from:
     - podSelector:
-        matchExpressions: [{key: app, operator: In, values: [bff, screening, content]}]
+        matchExpressions: [{key: app, operator: In, values: [bff, screening, content, documents]}]
     ports:
     - protocol: TCP
       port: 50051

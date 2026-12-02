@@ -317,7 +317,7 @@ class Authority:
         raise Denied()
 
     def check(self, request, *, audience='bff'):
-        if audience not in ('bff', 'content', 'documents'):
+        if audience not in ('bff', 'content', 'documents', 'screening'):
             raise Denied(StatusCode.PERMISSION_DENIED)
         actor, resource = request.context.actor, request.resource
         subject, session = identifier(actor.subject_id, 7), identifier(actor.session_id, 7)
@@ -335,6 +335,8 @@ class Authority:
                         allowed = can_access_document(p, request)
                     else:
                         allowed = can_access(p, request.action, resource.resource_type, str(target), request.resource_owner_subject_id)
+                        if audience == 'screening' and not p.is_guest:
+                            allowed = allowed and p.has_medical_consent
                 except Denied:
                     pass
             reason = 'ALLOW' if allowed else ('ACCESS_DENIED' if live else 'ACCESS_REVOKED')
@@ -352,6 +354,9 @@ class Authority:
         actor/session IDs alone prove neither the producer nor command integrity.
         IAM independently checks the current session, issue window and live role.
         """
+        return self.check_command(request, audience='content')
+
+    def check_command(self, request, *, audience):
         actor, resource = request.context.actor, request.resource
         subject, session = identifier(actor.subject_id, 7), identifier(actor.session_id, 7)
         target = identifier(resource.resource_id, 7)
@@ -366,30 +371,38 @@ class Authority:
         except (ValueError, OverflowError):
             raise Denied(StatusCode.INVALID_ARGUMENT) from None
         with self.transaction() as cur:
-            cur.execute('SELECT principal_id,issued_at,expires_at,revoked_at FROM auth_sessions '
+            cur.execute('SELECT principal_id,issued_at,expires_at,revoked_at,access_expires_at FROM auth_sessions '
                         'WHERE id=%s FOR SHARE', (session,))
             row = cur.fetchone()
             at = self.clock()
             live = bool(row and str(row[0]) == str(subject) and not row[3] and at < row[2])
+            if live and audience == 'screening':
+                live = at < row[4]
             allowed = False
             if live:
                 try:
                     principal = self.principal(cur, subject, session, row[2], at)
                     within_issue_window = (row[1] - issued_at <= CONTENT_COMMAND_CLOCK_SKEW
                                            and issued_at - at <= CONTENT_COMMAND_CLOCK_SKEW)
-                    command_scope = ((request.action in COMMANDS and resource.resource_type in MATERIAL_TYPES)
-                                     or (request.action in COMMUNITY_COMMANDS and resource.resource_type == 'community'))
-                    allowed = (within_issue_window and command_scope
-                               and can_access_content(principal, request.action, resource.resource_type, ''))
+                    if audience == 'screening':
+                        allowed = (within_issue_window and request.action in {
+                            'startScreening', 'saveAnswer', 'continueAfterRedFlag', 'completeScreening', 'abandonScreening'
+                        } and (principal.is_guest or principal.has_medical_consent)
+                            and can_access(principal, request.action, resource.resource_type, str(target),
+                                           request.resource_owner_subject_id))
+                    elif audience == 'content':
+                        scope = ((request.action in COMMANDS and resource.resource_type in MATERIAL_TYPES)
+                                 or (request.action in COMMUNITY_COMMANDS and resource.resource_type == 'community'))
+                        allowed = within_issue_window and scope and can_access_content(principal, request.action, resource.resource_type, '')
                 except Denied:
                     live = False
             reason = 'ALLOW' if allowed else ('ACCESS_DENIED' if live else 'ACCESS_REVOKED')
             cur.execute('''INSERT INTO access_audit
                 (subject_id,session_id,resource_type,resource_id,action,allowed,reason_code,
                  evaluated_at,audience,command_id,operation_id)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'content',%s,%s) RETURNING id''',
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
                         (subject, session, resource.resource_type, target, request.action, allowed,
-                         reason, at, command_id, operation_id))
+                         reason, at, audience, command_id, operation_id))
             return api.AccessDecision(decision_id=str(cur.fetchone()[0]), allowed=allowed, reason_code=reason,
                                       evaluated_at=ts(at),
-                                      expires_at=ts(min(at + timedelta(seconds=5), row[2]) if allowed else at))
+                                      expires_at=ts(min(at + timedelta(seconds=5), row[2], row[4] if audience == 'screening' else row[2]) if allowed else at))

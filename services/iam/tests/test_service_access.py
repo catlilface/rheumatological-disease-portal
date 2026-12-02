@@ -83,6 +83,23 @@ class ServiceAccess(unittest.TestCase):
             method(request, timeout=5)
         self.assertEqual(caught.exception.code(), code)
 
+    def test_screening_certificate_scopes_command_to_live_owner_session(self):
+        login = self.iam.guest(str(uuid4()), '')
+        req = api.CheckScreeningCommandAccessRequest(action='saveAnswer', command_id=str(uuid7()),
+            operation_id=str(uuid7()), resource_owner_subject_id=login.principal.actor.subject_id)
+        req.context.actor.CopyFrom(login.principal.actor)
+        req.resource.resource_type, req.resource.resource_id = 'screening', str(uuid7())
+        req.issued_at.FromDatetime(datetime.now(UTC))
+        check = self.client('screening').CheckScreeningCommandAccess
+        self.assertTrue(check(req, timeout=5).allowed)
+        for caller in ('bff', 'content', 'untrusted'):
+            self.denied(self.client(caller).CheckScreeningCommandAccess, req)
+        req.resource_owner_subject_id = str(uuid7())
+        self.assertFalse(check(req, timeout=5).allowed)
+        req.resource_owner_subject_id = req.context.actor.subject_id
+        self.iam.end(login.access_token)
+        self.assertFalse(check(req, timeout=5).allowed)
+
     def test_only_content_certificate_can_check_tokenless_commands(self):
         self.assertTrue(self.client('content').CheckContentCommandAccess(self.command(), timeout=5).allowed)
         for caller in ('bff', 'screening', 'untrusted'):
@@ -105,6 +122,24 @@ class ServiceAccess(unittest.TestCase):
         self.denied(content.CheckAccess, req)
         self.denied(content.SetRole, api.SetRoleRequest())
         self.denied(content.CreateGuestSession, api.CreateGuestSessionRequest())
+
+    def test_screening_read_is_bound_to_exact_owner_and_current_cookie(self):
+        login = self.iam.guest(str(uuid4()), '')
+        req = api.CheckAccessRequest(action='getExactResult', resource_owner_subject_id=login.principal.actor.subject_id,
+                                     access_token=login.access_token)
+        req.context.actor.CopyFrom(login.principal.actor)
+        req.resource.resource_type, req.resource.resource_id = 'result', str(uuid7())
+        check = self.client('screening').CheckAccess
+        self.denied(check, req)  # No version is not an exact result lookup.
+        req.resource.version = 2
+        self.assertTrue(check(req, timeout=5).allowed)
+        req.action = 'requestPdf'
+        self.denied(check, req)
+        req.action, req.resource_owner_subject_id = 'getExactResult', str(uuid7())
+        self.assertFalse(check(req, timeout=5).allowed)
+        req.resource_owner_subject_id = req.context.actor.subject_id
+        self.iam.end(login.access_token)
+        self.assertFalse(check(req, timeout=5).allowed)
 
     def test_existing_service_callers_keep_their_limits(self):
         request = api.AuthenticateRequest(access_token=self.login.access_token)

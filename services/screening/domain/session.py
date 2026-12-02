@@ -47,3 +47,4 @@ class StoredResult:
     disclaimer: str
     created_at: datetime
     calculation: ScreeningCalculation
+    disclaimer_version: str = ''

@@ -30,6 +30,7 @@ spec:
         ports:
         - containerPort: 50051
         volumeMounts:
+        - {name: screening-command-auth, mountPath: /run/screening-command-auth, readOnly: true}
         - {name: tls, mountPath: /run/iam-tls, readOnly: true}
         - {name: database, mountPath: /run/secrets, readOnly: true}
         env:
@@ -37,11 +38,13 @@ spec:
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: kafka:19092
         readinessProbe:
-          grpc:
-            port: 50051
+          exec:
+            command: [python, private_health.py, screening]
           periodSeconds: 10
           timeoutSeconds: 8
       volumes:
+      - name: screening-command-auth
+        secret: {secretName: screening-command-auth}
       - name: tls
         secret: {secretName: portal-tls-v3-screening}
       - name: database
@@ -67,7 +70,7 @@ spec:
           operator: In
           values:
           - bff
-          - reporting
+          - documents
     ports:
     - protocol: TCP
       port: 50051

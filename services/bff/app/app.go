@@ -15,6 +15,7 @@ import (
 	"portal/bff/internal/repo/archive"
 	contentrpc "portal/bff/internal/repo/content"
 	"portal/bff/internal/repo/fixtures"
+	screeningrpc "portal/bff/internal/repo/screening"
 	"portal/bff/internal/service"
 	"portal/bff/pkg/credentials"
 )
@@ -25,6 +26,7 @@ type dependencies struct {
 	delivery        *deliveryRuntime
 	contentCommands *contentrpc.Sender
 	contentReads    *contentrpc.Client
+	screeningOwner  *screeningrpc.Client
 	demo            bool
 }
 
@@ -69,10 +71,17 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 	}
 	cabinets := service.Cabinets{Runtime: runtime, Records: repo.New[string, *models.Cabinet]()}
 	if deps.archive != nil {
-		screening.Archive = deps.archive
+		if deps.demo {
+			screening.Archive = deps.archive
+		}
 		cabinets.Archive = deps.archive
 	}
-	api.Screening(screening)
+	if deps.demo {
+		api.Screening(screening)
+	} else {
+		api.RemoteScreening(deps.screeningOwner)
+	}
+	api.Explanations(screening)
 	if deps.demo {
 		api.Community(service.NewCommunity(runtime))
 		api.Content(content)

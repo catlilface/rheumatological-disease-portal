@@ -110,6 +110,10 @@ func (a *API) identity() {
 		return nil, a.auth.WithdrawConsent(c.ctx, c.accessCookie)
 	})
 	a.on(opGetOperation, current, func(c *call) (any, error) {
+		if c.id("owner") == "screening" && !a.demo {
+			c.header.Set("Cache-Control", "no-store")
+			return a.remoteScreening.Operation(c.ctx, c.login, c.id("operation_id"))
+		}
 		if c.id("owner") == "community" && !a.demo {
 			c.header.Set("Cache-Control", "no-store")
 			if a.community == nil {

@@ -61,6 +61,25 @@ it('abandons an interrupted screening only after confirmation, keeping the urgen
   ).toHaveAttribute('href', '/results/' + id + '/versions/1')
 })
 
+it('shows an empty catalog without offering a fixture or a start button', async () => {
+  const fetcher = vi.fn(async () =>
+    Response.json({ code: 'NOT_FOUND' }, { status: 404 }),
+  )
+  vi.stubGlobal('fetch', fetcher)
+  render(
+    <MemoryRouter initialEntries={['/screening']}>
+      <App />
+    </MemoryRouter>,
+  )
+  expect(
+    await screen.findByText('Опубликованной анкеты пока нет.'),
+  ).toBeInTheDocument()
+  expect(fetcher.mock.calls.flat()).toContain('/api/v1/surveys/current')
+  expect(
+    screen.queryByRole('button', { name: t('screening.start') }),
+  ).not.toBeInTheDocument()
+})
+
 function CurrentPath() {
   const { pathname } = useLocation()
   return <output aria-label="Текущий маршрут">{pathname}</output>

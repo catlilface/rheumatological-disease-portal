@@ -270,7 +270,7 @@ paths:
         '500': *internal500
         '503': *iam503
   /surveys/{survey_id}:
-    parameters: [{in: path, name: survey_id, required: true, schema: {type: string}}]
+    parameters: [{in: path, name: survey_id, required: true, description: 'current выбирает настроенную текущую анкету; ответ содержит фактический survey_id.', schema: {type: string}}]
     get:
       tags: [Анкета и скрининг]
       operationId: getSurvey

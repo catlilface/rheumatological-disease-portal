@@ -65,6 +65,7 @@ def session_message(session: StoredSession) -> screening.ScreeningSession:
         session_id=session.session_id,
         subject_id=session.subject_id,
         version=session.version,
+        disclaimer=session.disclaimer, disclaimer_version=session.disclaimer_version,
         status=SESSION_STATUSES[session.status],
         interrupted_by_red_flag=session.interrupted_by_red_flag,
     )
@@ -89,7 +90,7 @@ def result_message(result: StoredResult) -> screening.ScreeningResult:
         scoring_complete=calculation.scoring_complete,
         red_flag_codes=[flag.code for flag in calculation.red_flags],
         level=LEVELS[calculation.level],
-        disclaimer=result.disclaimer,
+        disclaimer=result.disclaimer, disclaimer_version=result.disclaimer_version,
     )
     message.reference.result_id = result.result_id
     message.reference.version = result.version
@@ -102,6 +103,8 @@ def result_message(result: StoredResult) -> screening.ScreeningResult:
         _scored_answer(answer.question_code, answer.value, answer.weighted_score)
         for answer in calculation.contributing_answers
     )
+    for item, answer in zip(message.contributing_answers, calculation.contributing_answers, strict=True):
+        item.block_code, item.label = answer.block_code, answer.label
     for recommendation in calculation.recommendations:
         message.recommendations.add(code=recommendation.code, text=recommendation.text)
     return message
@@ -151,7 +154,7 @@ class ScreeningWorkflow:
     def __init__(self, storage: ScreeningStore):
         self.storage = storage
 
-    def execute(self, command: ScreeningCommand) -> metadata.Operation:
+    def execute(self, command: ScreeningCommand, *, authorize=None) -> metadata.Operation:
         action = command.WhichOneof("payload")
         info = command.metadata
         subject = info.actor.subject_id
@@ -190,6 +193,13 @@ class ScreeningWorkflow:
             try:
                 if transaction.has_command(info.command_id):
                     raise _Rejected("COMMAND_ID_CONFLICT", "Command ID is already in use.")
+                if authorize is not None:
+                    owner = subject
+                    if action != 'start':
+                        target = transaction.get_session(getattr(command, action).session_id, for_update=True)
+                        owner = target.subject_id if target else ''
+                    if not authorize(command, owner):
+                        raise _Rejected('ACCESS_DENIED', 'Screening access denied.')
                 session, result = self._apply(transaction, action, command, now)
             except _Rejected as exc:
                 _reject(operation, exc.code, str(exc))
@@ -343,7 +353,7 @@ class ScreeningWorkflow:
             subject_id=session.subject_id,
             disclaimer=session.disclaimer,
             created_at=previous.created_at if previous else now,
-            calculation=calculation,
+            calculation=calculation, disclaimer_version=session.disclaimer_version,
         )
         transaction.put_result(result)
         return result

@@ -351,6 +351,8 @@ type ScoredAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Answer        *ScreeningAnswer       `protobuf:"bytes,1,opt,name=answer,proto3" json:"answer,omitempty"`
 	WeightedScore int32                  `protobuf:"varint,2,opt,name=weighted_score,json=weightedScore,proto3" json:"weighted_score,omitempty"`
+	BlockCode     string                 `protobuf:"bytes,3,opt,name=block_code,json=blockCode,proto3" json:"block_code,omitempty"`
+	Label         string                 `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"` // Question text in the pinned definition.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -399,6 +401,20 @@ func (x *ScoredAnswer) GetWeightedScore() int32 {
 	return 0
 }
 
+func (x *ScoredAnswer) GetBlockCode() string {
+	if x != nil {
+		return x.BlockCode
+	}
+	return ""
+}
+
+func (x *ScoredAnswer) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
 type ScreeningSession struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	SessionId   string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -414,9 +430,12 @@ type ScreeningSession struct {
 	SubjectId string `protobuf:"bytes,8,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
 	// Starts at 1. Same revision as SessionChanged metadata.entity_version,
 	// not the independently versioned screening result.
-	Version       uint64 `protobuf:"varint,9,opt,name=version,proto3" json:"version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Version           uint64           `protobuf:"varint,9,opt,name=version,proto3" json:"version,omitempty"`
+	Disclaimer        string           `protobuf:"bytes,10,opt,name=disclaimer,proto3" json:"disclaimer,omitempty"`
+	DisclaimerVersion string           `protobuf:"bytes,11,opt,name=disclaimer_version,json=disclaimerVersion,proto3" json:"disclaimer_version,omitempty"`
+	Result            *ResultReference `protobuf:"bytes,12,opt,name=result,proto3" json:"result,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ScreeningSession) Reset() {
@@ -510,6 +529,27 @@ func (x *ScreeningSession) GetVersion() uint64 {
 		return x.Version
 	}
 	return 0
+}
+
+func (x *ScreeningSession) GetDisclaimer() string {
+	if x != nil {
+		return x.Disclaimer
+	}
+	return ""
+}
+
+func (x *ScreeningSession) GetDisclaimerVersion() string {
+	if x != nil {
+		return x.DisclaimerVersion
+	}
+	return ""
+}
+
+func (x *ScreeningSession) GetResult() *ResultReference {
+	if x != nil {
+		return x.Result
+	}
+	return nil
 }
 
 type ResultReference struct {
@@ -636,6 +676,7 @@ type ScreeningResult struct {
 	Recommendations     []*Recommendation      `protobuf:"bytes,11,rep,name=recommendations,proto3" json:"recommendations,omitempty"`
 	Disclaimer          string                 `protobuf:"bytes,12,opt,name=disclaimer,proto3" json:"disclaimer,omitempty"`
 	CreatedAt           *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	DisclaimerVersion   string                 `protobuf:"bytes,14,opt,name=disclaimer_version,json=disclaimerVersion,proto3" json:"disclaimer_version,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -761,6 +802,13 @@ func (x *ScreeningResult) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *ScreeningResult) GetDisclaimerVersion() string {
+	if x != nil {
+		return x.DisclaimerVersion
+	}
+	return ""
+}
+
 var File_contracts_common_v1_screening_proto protoreflect.FileDescriptor
 
 const file_contracts_common_v1_screening_proto_rawDesc = "" +
@@ -782,10 +830,13 @@ const file_contracts_common_v1_screening_proto_rawDesc = "" +
 	"\rquestion_code\x18\x01 \x01(\tR\fquestionCode\x12%\n" +
 	"\rboolean_value\x18\x02 \x01(\bH\x00R\fbooleanValue\x12#\n" +
 	"\fchoice_value\x18\x03 \x01(\tH\x00R\vchoiceValueB\a\n" +
-	"\x05value\"s\n" +
+	"\x05value\"\xa8\x01\n" +
 	"\fScoredAnswer\x12<\n" +
 	"\x06answer\x18\x01 \x01(\v2$.rheuma.screening.v1.ScreeningAnswerR\x06answer\x12%\n" +
-	"\x0eweighted_score\x18\x02 \x01(\x05R\rweightedScore\"\xd2\x03\n" +
+	"\x0eweighted_score\x18\x02 \x01(\x05R\rweightedScore\x12\x1d\n" +
+	"\n" +
+	"block_code\x18\x03 \x01(\tR\tblockCode\x12\x14\n" +
+	"\x05label\x18\x04 \x01(\tR\x05label\"\xdf\x04\n" +
 	"\x10ScreeningSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12<\n" +
@@ -798,13 +849,19 @@ const file_contracts_common_v1_screening_proto_rawDesc = "" +
 	"\x17interrupted_by_red_flag\x18\a \x01(\bR\x14interruptedByRedFlag\x12\x1d\n" +
 	"\n" +
 	"subject_id\x18\b \x01(\tR\tsubjectId\x12\x18\n" +
-	"\aversion\x18\t \x01(\x04R\aversion\"H\n" +
+	"\aversion\x18\t \x01(\x04R\aversion\x12\x1e\n" +
+	"\n" +
+	"disclaimer\x18\n" +
+	" \x01(\tR\n" +
+	"disclaimer\x12-\n" +
+	"\x12disclaimer_version\x18\v \x01(\tR\x11disclaimerVersion\x12<\n" +
+	"\x06result\x18\f \x01(\v2$.rheuma.screening.v1.ResultReferenceR\x06result\"H\n" +
 	"\x0fResultReference\x12\x1b\n" +
 	"\tresult_id\x18\x01 \x01(\tR\bresultId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\"8\n" +
 	"\x0eRecommendation\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\"\xad\x06\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\"\xdc\x06\n" +
 	"\x0fScreeningResult\x12B\n" +
 	"\treference\x18\x01 \x01(\v2$.rheuma.screening.v1.ResultReferenceR\treference\x12\x1d\n" +
 	"\n" +
@@ -825,7 +882,8 @@ const file_contracts_common_v1_screening_proto_rawDesc = "" +
 	"disclaimer\x18\f \x01(\tR\n" +
 	"disclaimer\x129\n" +
 	"\n" +
-	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x1a>\n" +
+	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12-\n" +
+	"\x12disclaimer_version\x18\x0e \x01(\tR\x11disclaimerVersion\x1a>\n" +
 	"\x10BlockScoresEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01B\x0e\n" +
@@ -880,18 +938,19 @@ var file_contracts_common_v1_screening_proto_depIdxs = []int32{
 	12, // 5: rheuma.screening.v1.ScreeningSession.started_at:type_name -> google.protobuf.Timestamp
 	12, // 6: rheuma.screening.v1.ScreeningSession.completed_at:type_name -> google.protobuf.Timestamp
 	5,  // 7: rheuma.screening.v1.ScreeningSession.answers:type_name -> rheuma.screening.v1.ScoredAnswer
-	7,  // 8: rheuma.screening.v1.ScreeningResult.reference:type_name -> rheuma.screening.v1.ResultReference
-	2,  // 9: rheuma.screening.v1.ScreeningResult.survey:type_name -> rheuma.screening.v1.SurveyReference
-	10, // 10: rheuma.screening.v1.ScreeningResult.block_scores:type_name -> rheuma.screening.v1.ScreeningResult.BlockScoresEntry
-	1,  // 11: rheuma.screening.v1.ScreeningResult.level:type_name -> rheuma.screening.v1.ScreeningLevel
-	5,  // 12: rheuma.screening.v1.ScreeningResult.contributing_answers:type_name -> rheuma.screening.v1.ScoredAnswer
-	8,  // 13: rheuma.screening.v1.ScreeningResult.recommendations:type_name -> rheuma.screening.v1.Recommendation
-	12, // 14: rheuma.screening.v1.ScreeningResult.created_at:type_name -> google.protobuf.Timestamp
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	7,  // 8: rheuma.screening.v1.ScreeningSession.result:type_name -> rheuma.screening.v1.ResultReference
+	7,  // 9: rheuma.screening.v1.ScreeningResult.reference:type_name -> rheuma.screening.v1.ResultReference
+	2,  // 10: rheuma.screening.v1.ScreeningResult.survey:type_name -> rheuma.screening.v1.SurveyReference
+	10, // 11: rheuma.screening.v1.ScreeningResult.block_scores:type_name -> rheuma.screening.v1.ScreeningResult.BlockScoresEntry
+	1,  // 12: rheuma.screening.v1.ScreeningResult.level:type_name -> rheuma.screening.v1.ScreeningLevel
+	5,  // 13: rheuma.screening.v1.ScreeningResult.contributing_answers:type_name -> rheuma.screening.v1.ScoredAnswer
+	8,  // 14: rheuma.screening.v1.ScreeningResult.recommendations:type_name -> rheuma.screening.v1.Recommendation
+	12, // 15: rheuma.screening.v1.ScreeningResult.created_at:type_name -> google.protobuf.Timestamp
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_contracts_common_v1_screening_proto_init() }

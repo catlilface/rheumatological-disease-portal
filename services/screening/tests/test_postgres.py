@@ -145,6 +145,31 @@ class PostgresWorkflowTests(unittest.TestCase):
             return [(str(event_id), str(entity_id), version, ScreeningEvent.FromString(payload))
                     for event_id, entity_id, version, payload in cursor.fetchall()]
 
+    def test_history_is_paged_by_subject_and_includes_exact_revisions(self):
+        session = self.start()
+        self.save(session, 1, 'В1', True)
+        op = self.execute_success(self.complete(session, 2))
+        for offset, expected in ((0, [2]), (1, [1]), (2, [])):
+            with self.storage.transaction() as tx:
+                total, results = tx.list_results(self.owner, 1, offset)
+            self.assertEqual(total, 2)
+            self.assertEqual([r.version for r in results], expected)
+            for r in results:
+                self.assertEqual((r.result_id, r.disclaimer_version), (op.resources[1].resource_id, 'd1'))
+        with self.storage.transaction() as tx:
+            self.assertEqual(tx.list_results(str(uuid7()), 10, 0), (0, []))
+
+    def test_authorization_failure_does_not_apply_command(self):
+        session = self.start()
+        message = self.complete(session, 1)
+        with self.assertRaises(TimeoutError):
+            self.workflow.execute(message, authorize=Mock(side_effect=TimeoutError))
+        check = Mock(return_value=False)
+        rejected = self.workflow.execute(message, authorize=check)
+        check.assert_called_once_with(message, self.owner)
+        self.assertEqual(rejected.error.code, 'ACCESS_DENIED')
+        self.assertEqual(self.events(message.metadata.operation_id), [])
+
     def test_pinned_rules_completion_snapshot_and_replay_after_new_adapter_instance(self):
         session_id = self.start()
         self.publish("d2", "Test disclaimer two.")
@@ -372,7 +397,7 @@ class PostgresWorkflowTests(unittest.TestCase):
         self.assertEqual(self.events(message.metadata.operation_id), [])
 
     def test_local_transport_can_persist_a_command_with_the_postgres_backend(self):
-        from services.screening import main
+        from services.screening.tests.support import build_mock_screening
         from contracts.grpc.v1.screening_pb2 import GetSurveyRequest
 
         connection_threads = []
@@ -381,11 +406,7 @@ class PostgresWorkflowTests(unittest.TestCase):
             connection_threads.append(get_ident())
             return self.connect()
 
-        with (
-            patch.dict(os.environ, {"SCREENING_STORAGE": "postgres"}),
-            patch.object(main, "connect_screening", record_thread),
-        ):
-            handler = main.build_mock_screening()
+        handler = build_mock_screening(record_thread)
         message = self.identify(start_command())
         connection_threads.clear()
 

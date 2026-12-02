@@ -25,9 +25,6 @@ services:
   screening:
     build:
       network: "${DOCUMENTS_BUILD_NETWORK:-default}"
-    environment:
-      SCREENING_MOCK: "1"
-      SCREENING_STORAGE: postgres
     healthcheck:
       test:
         - CMD

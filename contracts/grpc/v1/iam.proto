@@ -24,6 +24,8 @@ service IamService {
   // BFF authenticated the actor before placing the command on internal Kafka;
   // IAM rechecks live session/role and audits the command at execution time.
   rpc CheckContentCommandAccess(CheckContentCommandAccessRequest) returns (AccessDecision);
+  // Only the mTLS Screening owner, after checking the BFF command signature.
+  rpc CheckScreeningCommandAccess(CheckScreeningCommandAccessRequest) returns (AccessDecision);
   // Revokes this session family before returning success.
   rpc EndSession(AuthenticateRequest) returns (google.protobuf.Empty);
 }
@@ -113,6 +115,16 @@ message AccessDecision {
 // An internal command-execution check, never a browser authentication method.
 // Not accepted on CheckAccess, and never exposed to BFF or other services.
 // Only Content mutations on knowledge_article/doctor_route are valid here.
+message CheckScreeningCommandAccessRequest {
+  rheuma.common.v1.RequestContext context = 1;
+  string action = 2;
+  rheuma.common.v1.ResourceReference resource = 3;
+  string command_id = 4;
+  string operation_id = 5;
+  google.protobuf.Timestamp issued_at = 6;
+  string resource_owner_subject_id = 7; // Read by Screening, never a browser assertion.
+}
+
 message CheckContentCommandAccessRequest {
   rheuma.common.v1.RequestContext context = 1;
   string action = 2;

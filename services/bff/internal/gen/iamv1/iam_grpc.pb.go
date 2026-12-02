@@ -20,15 +20,17 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IamService_CreateGuestSession_FullMethodName     = "/rheuma.iam.grpc.v1.IamService/CreateGuestSession"
-	IamService_RegisterPatient_FullMethodName        = "/rheuma.iam.grpc.v1.IamService/RegisterPatient"
-	IamService_SetRole_FullMethodName                = "/rheuma.iam.grpc.v1.IamService/SetRole"
-	IamService_WithdrawMedicalConsent_FullMethodName = "/rheuma.iam.grpc.v1.IamService/WithdrawMedicalConsent"
-	IamService_SignInStaff_FullMethodName            = "/rheuma.iam.grpc.v1.IamService/SignInStaff"
-	IamService_RefreshTokens_FullMethodName          = "/rheuma.iam.grpc.v1.IamService/RefreshTokens"
-	IamService_Authenticate_FullMethodName           = "/rheuma.iam.grpc.v1.IamService/Authenticate"
-	IamService_CheckAccess_FullMethodName            = "/rheuma.iam.grpc.v1.IamService/CheckAccess"
-	IamService_EndSession_FullMethodName             = "/rheuma.iam.grpc.v1.IamService/EndSession"
+	IamService_CreateGuestSession_FullMethodName          = "/rheuma.iam.grpc.v1.IamService/CreateGuestSession"
+	IamService_RegisterPatient_FullMethodName             = "/rheuma.iam.grpc.v1.IamService/RegisterPatient"
+	IamService_SetRole_FullMethodName                     = "/rheuma.iam.grpc.v1.IamService/SetRole"
+	IamService_WithdrawMedicalConsent_FullMethodName      = "/rheuma.iam.grpc.v1.IamService/WithdrawMedicalConsent"
+	IamService_SignInStaff_FullMethodName                 = "/rheuma.iam.grpc.v1.IamService/SignInStaff"
+	IamService_RefreshTokens_FullMethodName               = "/rheuma.iam.grpc.v1.IamService/RefreshTokens"
+	IamService_Authenticate_FullMethodName                = "/rheuma.iam.grpc.v1.IamService/Authenticate"
+	IamService_CheckAccess_FullMethodName                 = "/rheuma.iam.grpc.v1.IamService/CheckAccess"
+	IamService_CheckContentCommandAccess_FullMethodName   = "/rheuma.iam.grpc.v1.IamService/CheckContentCommandAccess"
+	IamService_CheckScreeningCommandAccess_FullMethodName = "/rheuma.iam.grpc.v1.IamService/CheckScreeningCommandAccess"
+	IamService_EndSession_FullMethodName                  = "/rheuma.iam.grpc.v1.IamService/EndSession"
 )
 
 // IamServiceClient is the client API for IamService service.
@@ -47,6 +49,12 @@ type IamServiceClient interface {
 	RefreshTokens(ctx context.Context, in *RefreshTokensRequest, opts ...grpc.CallOption) (*TokenPair, error)
 	Authenticate(ctx context.Context, in *AuthenticateRequest, opts ...grpc.CallOption) (*Principal, error)
 	CheckAccess(ctx context.Context, in *CheckAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error)
+	// Only the mTLS Content service may call this tokenless execution check.
+	// BFF authenticated the actor before placing the command on internal Kafka;
+	// IAM rechecks live session/role and audits the command at execution time.
+	CheckContentCommandAccess(ctx context.Context, in *CheckContentCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error)
+	// Only the mTLS Screening owner, after checking the BFF command signature.
+	CheckScreeningCommandAccess(ctx context.Context, in *CheckScreeningCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error)
 	// Revokes this session family before returning success.
 	EndSession(ctx context.Context, in *AuthenticateRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
@@ -139,6 +147,26 @@ func (c *iamServiceClient) CheckAccess(ctx context.Context, in *CheckAccessReque
 	return out, nil
 }
 
+func (c *iamServiceClient) CheckContentCommandAccess(ctx context.Context, in *CheckContentCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AccessDecision)
+	err := c.cc.Invoke(ctx, IamService_CheckContentCommandAccess_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iamServiceClient) CheckScreeningCommandAccess(ctx context.Context, in *CheckScreeningCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AccessDecision)
+	err := c.cc.Invoke(ctx, IamService_CheckScreeningCommandAccess_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iamServiceClient) EndSession(ctx context.Context, in *AuthenticateRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
@@ -165,6 +193,12 @@ type IamServiceServer interface {
 	RefreshTokens(context.Context, *RefreshTokensRequest) (*TokenPair, error)
 	Authenticate(context.Context, *AuthenticateRequest) (*Principal, error)
 	CheckAccess(context.Context, *CheckAccessRequest) (*AccessDecision, error)
+	// Only the mTLS Content service may call this tokenless execution check.
+	// BFF authenticated the actor before placing the command on internal Kafka;
+	// IAM rechecks live session/role and audits the command at execution time.
+	CheckContentCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error)
+	// Only the mTLS Screening owner, after checking the BFF command signature.
+	CheckScreeningCommandAccess(context.Context, *CheckScreeningCommandAccessRequest) (*AccessDecision, error)
 	// Revokes this session family before returning success.
 	EndSession(context.Context, *AuthenticateRequest) (*emptypb.Empty, error)
 	mustEmbedUnimplementedIamServiceServer()
@@ -200,6 +234,12 @@ func (UnimplementedIamServiceServer) Authenticate(context.Context, *Authenticate
 }
 func (UnimplementedIamServiceServer) CheckAccess(context.Context, *CheckAccessRequest) (*AccessDecision, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckAccess not implemented")
+}
+func (UnimplementedIamServiceServer) CheckContentCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckContentCommandAccess not implemented")
+}
+func (UnimplementedIamServiceServer) CheckScreeningCommandAccess(context.Context, *CheckScreeningCommandAccessRequest) (*AccessDecision, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckScreeningCommandAccess not implemented")
 }
 func (UnimplementedIamServiceServer) EndSession(context.Context, *AuthenticateRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method EndSession not implemented")
@@ -369,6 +409,42 @@ func _IamService_CheckAccess_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IamService_CheckContentCommandAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckContentCommandAccessRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IamServiceServer).CheckContentCommandAccess(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IamService_CheckContentCommandAccess_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IamServiceServer).CheckContentCommandAccess(ctx, req.(*CheckContentCommandAccessRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IamService_CheckScreeningCommandAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckScreeningCommandAccessRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IamServiceServer).CheckScreeningCommandAccess(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IamService_CheckScreeningCommandAccess_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IamServiceServer).CheckScreeningCommandAccess(ctx, req.(*CheckScreeningCommandAccessRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IamService_EndSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AuthenticateRequest)
 	if err := dec(in); err != nil {
@@ -425,6 +501,14 @@ var IamService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckAccess",
 			Handler:    _IamService_CheckAccess_Handler,
+		},
+		{
+			MethodName: "CheckContentCommandAccess",
+			Handler:    _IamService_CheckContentCommandAccess_Handler,
+		},
+		{
+			MethodName: "CheckScreeningCommandAccess",
+			Handler:    _IamService_CheckScreeningCommandAccess_Handler,
 		},
 		{
 			MethodName: "EndSession",

@@ -19,23 +19,25 @@ import (
 	"portal/bff/cmd/config"
 	"portal/bff/internal/handler/middleware"
 	"portal/bff/internal/models"
+	"portal/bff/internal/repo/screening"
 	"portal/bff/internal/service"
 	"portal/bff/pkg/idempotency"
 )
 
 type API struct {
-	cfg        config.Settings
-	mux        *http.ServeMux
-	handler    http.Handler
-	pending    contract
-	tx         service.UnitOfWork
-	auth       Identity
-	commands   Operations
-	community  CommunityPort
-	editorial  ContentEditor
-	screenings Screenings
-	reports    service.Reports
-	demo       bool // Only the contract-test binary enables in-memory identity and demo routes.
+	cfg             config.Settings
+	mux             *http.ServeMux
+	handler         http.Handler
+	pending         contract
+	tx              service.UnitOfWork
+	auth            Identity
+	commands        Operations
+	community       CommunityPort
+	editorial       ContentEditor
+	remoteScreening *screening.Client
+	screenings      Screenings
+	reports         service.Reports
+	demo            bool // Only the contract-test binary enables in-memory identity and demo routes.
 }
 
 func New(cfg config.Settings, files fs.FS, tx service.UnitOfWork, auth Identity, commands Operations, demo bool) (*API, error) {
@@ -360,14 +362,19 @@ func (a *API) on(id string, level access, h handler) {
 			if resource == "" || c.remoteOperation(id) {
 				dispatch()
 			} else {
-				a.tx.Within(func() {
+				checkedDispatch := func() {
 					// Ownership is immutable; handlers re-read the same owner-scoped key.
 					if c.ctx.Err() != nil || !time.Now().Before(c.validUntil) {
 						err = models.Fail(models.Unavailable, "AUTHORIZATION_UNAVAILABLE")
 						return
 					}
 					dispatch()
-				})
+				}
+				if screeningEndpoint(id) {
+					checkedDispatch()
+				} else {
+					a.tx.Within(checkedDispatch)
+				}
 			}
 		}
 		if err != nil {
@@ -424,7 +431,7 @@ func (c *call) receipt(key service.OperationKey, err error) (any, error) {
 }
 
 func (c *call) remoteOperation(id string) bool {
-	return id == opGetOperation && (c.id("owner") == "content" || c.id("owner") == "community")
+	return id == opGetOperation && (c.id("owner") == "content" || c.id("owner") == "community" || c.id("owner") == "screening")
 }
 
 func (c *call) id(name string) string { return c.values[name] }

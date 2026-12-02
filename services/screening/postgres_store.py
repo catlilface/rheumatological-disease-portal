@@ -43,6 +43,7 @@ def _read_result(row) -> StoredResult | None:
     try:
         values = dict(snapshot)
         disclaimer = values.pop("disclaimer")
+        disclaimer_version = values.pop("disclaimer_version", "")
         created_at = datetime.fromisoformat(values.pop("created_at"))
         values["level"] = values["level"].lower()
         if values["matched_range"] is not None:
@@ -56,7 +57,7 @@ def _read_result(row) -> StoredResult | None:
         raise ResultSnapshotUnavailable(str(subject_id)) from exc
     return StoredResult(
         str(result_id), version, str(session_id), str(subject_id),
-        disclaimer, created_at, calculation,
+        disclaimer, created_at, calculation, disclaimer_version,
     )
 
 
@@ -76,6 +77,12 @@ class PostgresScreeningStore(ScreeningStore):
             except BaseException:
                 connection.rollback()
                 raise
+
+    @contextmanager
+    def read_transaction(self):
+        with self.transaction() as tx:
+            tx.cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+            yield tx
 
     def publish(self, path: str | Path, *, disclaimer_version: str, disclaimer: str) -> None:
         definition = load_rules(path)
@@ -272,10 +279,21 @@ class _PostgresTransaction:
             (version, version, identifier, version),
         ))
 
+    def list_results(self, subject, limit, offset):
+        # Same snapshot for count and page, including offsets past the last item.
+        total, = self._one('''SELECT coalesce(sum(r.version),0) FROM screening_results r
+            JOIN screening_sessions s ON s.id=r.session_id WHERE s.owner_id=%s''', (UUID(subject),))
+        self.cursor.execute('''SELECT r.id, rev.n, r.session_id, s.owner_id, r.revisions->(rev.n-1)
+            FROM screening_results r JOIN screening_sessions s ON s.id=r.session_id
+            CROSS JOIN LATERAL generate_series(1,r.version) rev(n)
+            WHERE s.owner_id=%s ORDER BY r.id DESC, rev.n DESC LIMIT %s OFFSET %s''', (UUID(subject), limit, offset))
+        return int(total), [_read_result(row) for row in self.cursor.fetchall()]
+
     def put_result(self, result: StoredResult) -> None:
         snapshot = asdict(result.calculation)
         snapshot["level"] = result.calculation.level.upper()
         snapshot["disclaimer"] = result.disclaimer
+        snapshot["disclaimer_version"] = result.disclaimer_version
         snapshot["created_at"] = result.created_at.isoformat()
         revision = json.dumps([snapshot])
         if result.version == 1:

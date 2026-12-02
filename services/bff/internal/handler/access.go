@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 
 	"portal/bff/internal/models"
 )
@@ -40,7 +41,7 @@ func (a *API) resolveResource(c *call, id string) (models.Resource, error) {
 	case "screening":
 		key := c.owned("screening_id")
 		r = models.Ref("screening", key.ID)
-		_, lookup = a.screenings.Get(key)
+		_, lookup = a.remoteScreening.Session(c.ctx, c.login, key.ID)
 	case "report-source":
 		var spec models.ReportRequest
 		if err := json.Unmarshal(c.body, &spec); err != nil {
@@ -52,9 +53,9 @@ func (a *API) resolveResource(c *call, id string) (models.Resource, error) {
 		if spec.Result == nil {
 			return r, invalid("body.result")
 		}
-		return a.resultResource(c.actor.ID, *spec.Result)
+		return a.resultResource(c, *spec.Result)
 	case "result":
-		return a.resultResource(c.actor.ID, c.result())
+		return a.resultResource(c, c.result())
 	case "report":
 		r = models.Ref("report", c.id("report_id"))
 		var report models.Report
@@ -74,16 +75,23 @@ func (a *API) resolveResource(c *call, id string) (models.Resource, error) {
 	return r, lookup
 }
 
-func (a *API) resultResource(owner string, ref models.ResultRef) (models.Resource, error) {
-	_, err := a.screenings.Exact(owner, ref)
+func (a *API) resultResource(c *call, ref models.ResultRef) (models.Resource, error) {
+	_, err := a.remoteScreening.Exact(c.ctx, c.login, ref)
 	return models.Ref("result", ref.ID, ref.Version), err
 }
 
 func (a *API) checkResource(c *call, id string) error {
 	var r models.Resource
 	var lookup error
-	a.tx.Within(func() { r, lookup = a.resolveResource(c, id) })
-	if r.ID == "" {
+	switch mvpResources[id] {
+	case "screening", "result", "report-source":
+		r, lookup = a.resolveResource(c, id)
+	default:
+		a.tx.Within(func() { r, lookup = a.resolveResource(c, id) })
+	}
+	var problem *models.Problem
+	if r.ID == "" || (errors.As(lookup, &problem) && problem.Kind == models.Unavailable) {
+		// An owner outage is not evidence that the resource doesn't exist.
 		return lookup
 	}
 	owner := ""

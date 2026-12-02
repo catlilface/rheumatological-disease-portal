@@ -67,6 +67,9 @@ class ScreeningStore(ABC):
         """Whether the storage can represent an incoming set of command identifiers."""
         return True
 
+    def read_transaction(self) -> AbstractContextManager[ScreeningTransaction]:
+        return self.transaction()
+
     @abstractmethod
     def transaction(self) -> AbstractContextManager[ScreeningTransaction]:
         """Commit all writes together on success and roll them back on exception."""

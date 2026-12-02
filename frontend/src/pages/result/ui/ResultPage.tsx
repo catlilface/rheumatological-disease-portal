@@ -40,11 +40,28 @@ function ResultContent({ id, version }: { id: string; version: string }) {
   return (
     <>
       {result.thresholds_status === 'draft' && <p>{t('screening.draft')}</p>}
-      <p>{t(riskLabels[result.risk_level])}</p>
+      <p role={result.red_flag ? 'alert' : undefined}>
+        {t(riskLabels[result.risk_level])}
+      </p>
       <p>{result.disclaimer}</p>
       <p>{t('result.version', { version: String(result.version) })}</p>
       {result.scoring_complete && result.score !== null && (
         <p>{t('result.score', { score: String(result.score) })}</p>
+      )}
+      {!result.scoring_complete && (
+        <p>Анкета заполнена не полностью. Итоговый балл не рассчитан.</p>
+      )}
+      {result.contributing_answers.length > 0 && (
+        <details>
+          <summary>Ответы, учтённые в расчёте</summary>
+          <ul>
+            {result.contributing_answers.map((answer) => (
+              <li key={answer.question_code}>
+                {answer.label}: {answer.weighted_score}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       <ul>
         {result.recommendations.map(({ code, text }) => (

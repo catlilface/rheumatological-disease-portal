@@ -23,6 +23,118 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ListResultsRequest struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Context       *commonv1.RequestContext `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	Limit         uint32                   `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        uint64                   `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListResultsRequest) Reset() {
+	*x = ListResultsRequest{}
+	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListResultsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListResultsRequest) ProtoMessage() {}
+
+func (x *ListResultsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListResultsRequest.ProtoReflect.Descriptor instead.
+func (*ListResultsRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_grpc_v1_screening_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ListResultsRequest) GetContext() *commonv1.RequestContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *ListResultsRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListResultsRequest) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+type ResultPage struct {
+	state         protoimpl.MessageState            `protogen:"open.v1"`
+	Items         []*screeningmodel.ScreeningResult `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	Total         uint64                            `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResultPage) Reset() {
+	*x = ResultPage{}
+	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResultPage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResultPage) ProtoMessage() {}
+
+func (x *ResultPage) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResultPage.ProtoReflect.Descriptor instead.
+func (*ResultPage) Descriptor() ([]byte, []int) {
+	return file_contracts_grpc_v1_screening_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ResultPage) GetItems() []*screeningmodel.ScreeningResult {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *ResultPage) GetTotal() uint64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
 type GetSurveyRequest struct {
 	state    protoimpl.MessageState   `protogen:"open.v1"`
 	Context  *commonv1.RequestContext `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
@@ -35,7 +147,7 @@ type GetSurveyRequest struct {
 
 func (x *GetSurveyRequest) Reset() {
 	*x = GetSurveyRequest{}
-	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[0]
+	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47,7 +159,7 @@ func (x *GetSurveyRequest) String() string {
 func (*GetSurveyRequest) ProtoMessage() {}
 
 func (x *GetSurveyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[0]
+	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60,7 +172,7 @@ func (x *GetSurveyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSurveyRequest.ProtoReflect.Descriptor instead.
 func (*GetSurveyRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_screening_proto_rawDescGZIP(), []int{0}
+	return file_contracts_grpc_v1_screening_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *GetSurveyRequest) GetContext() *commonv1.RequestContext {
@@ -94,7 +206,7 @@ type GetSessionRequest struct {
 
 func (x *GetSessionRequest) Reset() {
 	*x = GetSessionRequest{}
-	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[1]
+	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -106,7 +218,7 @@ func (x *GetSessionRequest) String() string {
 func (*GetSessionRequest) ProtoMessage() {}
 
 func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[1]
+	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -119,7 +231,7 @@ func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionRequest.ProtoReflect.Descriptor instead.
 func (*GetSessionRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_screening_proto_rawDescGZIP(), []int{1}
+	return file_contracts_grpc_v1_screening_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GetSessionRequest) GetContext() *commonv1.RequestContext {
@@ -147,7 +259,7 @@ type GetSessionResultRequest struct {
 
 func (x *GetSessionResultRequest) Reset() {
 	*x = GetSessionResultRequest{}
-	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[2]
+	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -159,7 +271,7 @@ func (x *GetSessionResultRequest) String() string {
 func (*GetSessionResultRequest) ProtoMessage() {}
 
 func (x *GetSessionResultRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[2]
+	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -172,7 +284,7 @@ func (x *GetSessionResultRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionResultRequest.ProtoReflect.Descriptor instead.
 func (*GetSessionResultRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_screening_proto_rawDescGZIP(), []int{2}
+	return file_contracts_grpc_v1_screening_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetSessionResultRequest) GetContext() *commonv1.RequestContext {
@@ -201,7 +313,7 @@ type GetResultRequest struct {
 
 func (x *GetResultRequest) Reset() {
 	*x = GetResultRequest{}
-	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[3]
+	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -213,7 +325,7 @@ func (x *GetResultRequest) String() string {
 func (*GetResultRequest) ProtoMessage() {}
 
 func (x *GetResultRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[3]
+	mi := &file_contracts_grpc_v1_screening_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -226,7 +338,7 @@ func (x *GetResultRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetResultRequest.ProtoReflect.Descriptor instead.
 func (*GetResultRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_screening_proto_rawDescGZIP(), []int{3}
+	return file_contracts_grpc_v1_screening_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetResultRequest) GetContext() *commonv1.RequestContext {
@@ -247,7 +359,15 @@ var File_contracts_grpc_v1_screening_proto protoreflect.FileDescriptor
 
 const file_contracts_grpc_v1_screening_proto_rawDesc = "" +
 	"\n" +
-	"!contracts/grpc/v1/screening.proto\x12\x18rheuma.screening.grpc.v1\x1a\"contracts/common/v1/metadata.proto\x1a#contracts/common/v1/screening.proto\"\xad\x01\n" +
+	"!contracts/grpc/v1/screening.proto\x12\x18rheuma.screening.grpc.v1\x1a\"contracts/common/v1/metadata.proto\x1a#contracts/common/v1/screening.proto\"~\n" +
+	"\x12ListResultsRequest\x12:\n" +
+	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\rR\x05limit\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x04R\x06offset\"^\n" +
+	"\n" +
+	"ResultPage\x12:\n" +
+	"\x05items\x18\x01 \x03(\v2$.rheuma.screening.v1.ScreeningResultR\x05items\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x04R\x05total\"\xad\x01\n" +
 	"\x10GetSurveyRequest\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x12\x1b\n" +
 	"\tsurvey_id\x18\x02 \x01(\tR\bsurveyId\x12,\n" +
@@ -263,13 +383,14 @@ const file_contracts_grpc_v1_screening_proto_rawDesc = "" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\"\x8c\x01\n" +
 	"\x10GetResultRequest\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x12<\n" +
-	"\x06result\x18\x02 \x01(\v2$.rheuma.screening.v1.ResultReferenceR\x06result2\xef\x03\n" +
+	"\x06result\x18\x02 \x01(\v2$.rheuma.screening.v1.ResultReferenceR\x06result2\xd2\x04\n" +
 	"\x15ScreeningQueryService\x12T\n" +
 	"\tGetSurvey\x12*.rheuma.screening.grpc.v1.GetSurveyRequest\x1a\x1b.rheuma.screening.v1.Survey\x12`\n" +
 	"\n" +
 	"GetSession\x12+.rheuma.screening.grpc.v1.GetSessionRequest\x1a%.rheuma.screening.v1.ScreeningSession\x12k\n" +
 	"\x10GetSessionResult\x121.rheuma.screening.grpc.v1.GetSessionResultRequest\x1a$.rheuma.screening.v1.ScreeningResult\x12]\n" +
-	"\tGetResult\x12*.rheuma.screening.grpc.v1.GetResultRequest\x1a$.rheuma.screening.v1.ScreeningResult\x12R\n" +
+	"\tGetResult\x12*.rheuma.screening.grpc.v1.GetResultRequest\x1a$.rheuma.screening.v1.ScreeningResult\x12a\n" +
+	"\vListResults\x12,.rheuma.screening.grpc.v1.ListResultsRequest\x1a$.rheuma.screening.grpc.v1.ResultPage\x12R\n" +
 	"\fGetOperation\x12%.rheuma.common.v1.GetOperationRequest\x1a\x1b.rheuma.common.v1.Operationb\x06proto3"
 
 var (
@@ -284,41 +405,47 @@ func file_contracts_grpc_v1_screening_proto_rawDescGZIP() []byte {
 	return file_contracts_grpc_v1_screening_proto_rawDescData
 }
 
-var file_contracts_grpc_v1_screening_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_contracts_grpc_v1_screening_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_contracts_grpc_v1_screening_proto_goTypes = []any{
-	(*GetSurveyRequest)(nil),                // 0: rheuma.screening.grpc.v1.GetSurveyRequest
-	(*GetSessionRequest)(nil),               // 1: rheuma.screening.grpc.v1.GetSessionRequest
-	(*GetSessionResultRequest)(nil),         // 2: rheuma.screening.grpc.v1.GetSessionResultRequest
-	(*GetResultRequest)(nil),                // 3: rheuma.screening.grpc.v1.GetResultRequest
-	(*commonv1.RequestContext)(nil),         // 4: rheuma.common.v1.RequestContext
-	(*screeningmodel.ResultReference)(nil),  // 5: rheuma.screening.v1.ResultReference
-	(*commonv1.GetOperationRequest)(nil),    // 6: rheuma.common.v1.GetOperationRequest
-	(*screeningmodel.Survey)(nil),           // 7: rheuma.screening.v1.Survey
-	(*screeningmodel.ScreeningSession)(nil), // 8: rheuma.screening.v1.ScreeningSession
-	(*screeningmodel.ScreeningResult)(nil),  // 9: rheuma.screening.v1.ScreeningResult
-	(*commonv1.Operation)(nil),              // 10: rheuma.common.v1.Operation
+	(*ListResultsRequest)(nil),              // 0: rheuma.screening.grpc.v1.ListResultsRequest
+	(*ResultPage)(nil),                      // 1: rheuma.screening.grpc.v1.ResultPage
+	(*GetSurveyRequest)(nil),                // 2: rheuma.screening.grpc.v1.GetSurveyRequest
+	(*GetSessionRequest)(nil),               // 3: rheuma.screening.grpc.v1.GetSessionRequest
+	(*GetSessionResultRequest)(nil),         // 4: rheuma.screening.grpc.v1.GetSessionResultRequest
+	(*GetResultRequest)(nil),                // 5: rheuma.screening.grpc.v1.GetResultRequest
+	(*commonv1.RequestContext)(nil),         // 6: rheuma.common.v1.RequestContext
+	(*screeningmodel.ScreeningResult)(nil),  // 7: rheuma.screening.v1.ScreeningResult
+	(*screeningmodel.ResultReference)(nil),  // 8: rheuma.screening.v1.ResultReference
+	(*commonv1.GetOperationRequest)(nil),    // 9: rheuma.common.v1.GetOperationRequest
+	(*screeningmodel.Survey)(nil),           // 10: rheuma.screening.v1.Survey
+	(*screeningmodel.ScreeningSession)(nil), // 11: rheuma.screening.v1.ScreeningSession
+	(*commonv1.Operation)(nil),              // 12: rheuma.common.v1.Operation
 }
 var file_contracts_grpc_v1_screening_proto_depIdxs = []int32{
-	4,  // 0: rheuma.screening.grpc.v1.GetSurveyRequest.context:type_name -> rheuma.common.v1.RequestContext
-	4,  // 1: rheuma.screening.grpc.v1.GetSessionRequest.context:type_name -> rheuma.common.v1.RequestContext
-	4,  // 2: rheuma.screening.grpc.v1.GetSessionResultRequest.context:type_name -> rheuma.common.v1.RequestContext
-	4,  // 3: rheuma.screening.grpc.v1.GetResultRequest.context:type_name -> rheuma.common.v1.RequestContext
-	5,  // 4: rheuma.screening.grpc.v1.GetResultRequest.result:type_name -> rheuma.screening.v1.ResultReference
-	0,  // 5: rheuma.screening.grpc.v1.ScreeningQueryService.GetSurvey:input_type -> rheuma.screening.grpc.v1.GetSurveyRequest
-	1,  // 6: rheuma.screening.grpc.v1.ScreeningQueryService.GetSession:input_type -> rheuma.screening.grpc.v1.GetSessionRequest
-	2,  // 7: rheuma.screening.grpc.v1.ScreeningQueryService.GetSessionResult:input_type -> rheuma.screening.grpc.v1.GetSessionResultRequest
-	3,  // 8: rheuma.screening.grpc.v1.ScreeningQueryService.GetResult:input_type -> rheuma.screening.grpc.v1.GetResultRequest
-	6,  // 9: rheuma.screening.grpc.v1.ScreeningQueryService.GetOperation:input_type -> rheuma.common.v1.GetOperationRequest
-	7,  // 10: rheuma.screening.grpc.v1.ScreeningQueryService.GetSurvey:output_type -> rheuma.screening.v1.Survey
-	8,  // 11: rheuma.screening.grpc.v1.ScreeningQueryService.GetSession:output_type -> rheuma.screening.v1.ScreeningSession
-	9,  // 12: rheuma.screening.grpc.v1.ScreeningQueryService.GetSessionResult:output_type -> rheuma.screening.v1.ScreeningResult
-	9,  // 13: rheuma.screening.grpc.v1.ScreeningQueryService.GetResult:output_type -> rheuma.screening.v1.ScreeningResult
-	10, // 14: rheuma.screening.grpc.v1.ScreeningQueryService.GetOperation:output_type -> rheuma.common.v1.Operation
-	10, // [10:15] is the sub-list for method output_type
-	5,  // [5:10] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	6,  // 0: rheuma.screening.grpc.v1.ListResultsRequest.context:type_name -> rheuma.common.v1.RequestContext
+	7,  // 1: rheuma.screening.grpc.v1.ResultPage.items:type_name -> rheuma.screening.v1.ScreeningResult
+	6,  // 2: rheuma.screening.grpc.v1.GetSurveyRequest.context:type_name -> rheuma.common.v1.RequestContext
+	6,  // 3: rheuma.screening.grpc.v1.GetSessionRequest.context:type_name -> rheuma.common.v1.RequestContext
+	6,  // 4: rheuma.screening.grpc.v1.GetSessionResultRequest.context:type_name -> rheuma.common.v1.RequestContext
+	6,  // 5: rheuma.screening.grpc.v1.GetResultRequest.context:type_name -> rheuma.common.v1.RequestContext
+	8,  // 6: rheuma.screening.grpc.v1.GetResultRequest.result:type_name -> rheuma.screening.v1.ResultReference
+	2,  // 7: rheuma.screening.grpc.v1.ScreeningQueryService.GetSurvey:input_type -> rheuma.screening.grpc.v1.GetSurveyRequest
+	3,  // 8: rheuma.screening.grpc.v1.ScreeningQueryService.GetSession:input_type -> rheuma.screening.grpc.v1.GetSessionRequest
+	4,  // 9: rheuma.screening.grpc.v1.ScreeningQueryService.GetSessionResult:input_type -> rheuma.screening.grpc.v1.GetSessionResultRequest
+	5,  // 10: rheuma.screening.grpc.v1.ScreeningQueryService.GetResult:input_type -> rheuma.screening.grpc.v1.GetResultRequest
+	0,  // 11: rheuma.screening.grpc.v1.ScreeningQueryService.ListResults:input_type -> rheuma.screening.grpc.v1.ListResultsRequest
+	9,  // 12: rheuma.screening.grpc.v1.ScreeningQueryService.GetOperation:input_type -> rheuma.common.v1.GetOperationRequest
+	10, // 13: rheuma.screening.grpc.v1.ScreeningQueryService.GetSurvey:output_type -> rheuma.screening.v1.Survey
+	11, // 14: rheuma.screening.grpc.v1.ScreeningQueryService.GetSession:output_type -> rheuma.screening.v1.ScreeningSession
+	7,  // 15: rheuma.screening.grpc.v1.ScreeningQueryService.GetSessionResult:output_type -> rheuma.screening.v1.ScreeningResult
+	7,  // 16: rheuma.screening.grpc.v1.ScreeningQueryService.GetResult:output_type -> rheuma.screening.v1.ScreeningResult
+	1,  // 17: rheuma.screening.grpc.v1.ScreeningQueryService.ListResults:output_type -> rheuma.screening.grpc.v1.ResultPage
+	12, // 18: rheuma.screening.grpc.v1.ScreeningQueryService.GetOperation:output_type -> rheuma.common.v1.Operation
+	13, // [13:19] is the sub-list for method output_type
+	7,  // [7:13] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_contracts_grpc_v1_screening_proto_init() }
@@ -326,14 +453,14 @@ func file_contracts_grpc_v1_screening_proto_init() {
 	if File_contracts_grpc_v1_screening_proto != nil {
 		return
 	}
-	file_contracts_grpc_v1_screening_proto_msgTypes[0].OneofWrappers = []any{}
+	file_contracts_grpc_v1_screening_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_grpc_v1_screening_proto_rawDesc), len(file_contracts_grpc_v1_screening_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

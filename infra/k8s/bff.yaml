@@ -39,6 +39,7 @@ spec:
         volumeMounts:
         - {name: database, mountPath: /run/secrets, readOnly: true}
         - {name: tls, mountPath: /run/iam-tls, readOnly: true}
+        - {name: screening-command-auth, mountPath: /run/screening-command-auth, readOnly: true}
         - {name: command-auth, mountPath: /run/command-auth, readOnly: true}
         readinessProbe:
           httpGet:
@@ -56,6 +57,8 @@ spec:
           items: [{key: password, path: db-password}]
       - name: tls
         secret: {secretName: portal-tls-v3-bff}
+      - name: screening-command-auth
+        secret: {secretName: screening-command-auth}
       - name: command-auth
         secret:
           secretName: content-command-auth

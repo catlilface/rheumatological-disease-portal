@@ -20,10 +20,18 @@ export function ScreeningPage() {
       <h1>{t('nav.screening')}</h1>
       {state.status === 'success' ? (
         <StartScreening
-          key={state.data.disclaimer_version + ':' + state.data.weights_version}
+          key={JSON.stringify([
+            state.data.survey_id,
+            state.data.weights_version,
+            state.data.disclaimer_version,
+          ])}
           survey={state.data}
           reload={reload}
         />
+      ) : state.status === 'error' &&
+        state.error instanceof BffError &&
+        state.error.status === 404 ? (
+        <p>Опубликованной анкеты пока нет.</p>
       ) : (
         <RequestStatus {...state} onRetry={reload} />
       )}
@@ -163,6 +171,7 @@ function Questionnaire({
 
   return (
     <>
+      <p>{session.disclaimer}</p>
       {session.interrupted_by_red_flag && (
         <p role="alert">{survey.urgent_notice}</p>
       )}
@@ -208,22 +217,6 @@ function Questionnaire({
                 ))}
               </div>
             ))}
-            <div>
-              <button
-                type="button"
-                disabled={
-                  locked ||
-                  survey.blocks.some(({ questions }) =>
-                    questions.some((q) => q.required && !answers.has(q.code)),
-                  )
-                }
-                onClick={() =>
-                  change(bff.complete(session.screening_id, revision))
-                }
-              >
-                {t('screening.complete')}
-              </button>
-            </div>
           </>
         )
       ) : (
@@ -237,6 +230,19 @@ function Questionnaire({
       )}
       {session.status === 'in_progress' && (
         <div>
+          <button
+            type="button"
+            disabled={
+              locked ||
+              (!session.result &&
+                survey.blocks.some(({ questions }) =>
+                  questions.some((q) => q.required && !answers.has(q.code)),
+                ))
+            }
+            onClick={() => change(bff.complete(session.screening_id, revision))}
+          >
+            {t('screening.complete')}
+          </button>
           {confirmAbandon ? (
             <>
               <p>После прекращения изменить ответы будет нельзя.</p>

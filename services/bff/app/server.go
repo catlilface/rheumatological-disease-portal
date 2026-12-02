@@ -15,13 +15,14 @@ import (
 	"portal/bff/internal/repo/archive"
 	contentrpc "portal/bff/internal/repo/content"
 	"portal/bff/internal/repo/iam"
+	screeningrpc "portal/bff/internal/repo/screening"
 )
 
 func Run(args []string) error {
 	return run(args, production)
 }
 
-func production(config.Settings) (dependencies, error) {
+func production(cfg config.Settings) (dependencies, error) {
 	auth, err := iam.Dial("iam:50051", "/run/iam-tls")
 	if err != nil {
 		return dependencies{}, err
@@ -46,7 +47,13 @@ func production(config.Settings) (dependencies, error) {
 		db.Close()
 		return dependencies{}, err
 	}
-	return dependencies{auth: auth, archive: db, contentReads: reads}, nil
+	screeningOwner, err := screeningrpc.Open(db, cfg.ContentCommands.Brokers)
+	if err != nil {
+		reads.Close()
+		db.Close()
+		return dependencies{}, err
+	}
+	return dependencies{auth: auth, archive: db, contentReads: reads, screeningOwner: screeningOwner}, nil
 }
 
 func run(args []string, open func(config.Settings) (dependencies, error)) error {
@@ -79,6 +86,9 @@ func run(args []string, open func(config.Settings) (dependencies, error)) error 
 	}
 	if deps.archive != nil {
 		defer deps.archive.Close()
+	}
+	if deps.screeningOwner != nil {
+		defer deps.screeningOwner.Close()
 	}
 	if deps.contentReads != nil {
 		defer deps.contentReads.Close()
