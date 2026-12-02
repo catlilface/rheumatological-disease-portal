@@ -26,7 +26,7 @@ def certificates(root):
     openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '1',
             '-config', 'req.cnf', '-subj', '/CN=MIS-34 temporary test CA', '-keyout', 'ca.key', '-out', 'ca.crt',
             '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign')
-    for name in ('iam', 'content', 'bff', 'screening', 'untrusted'):
+    for name in ('iam', 'content', 'bff', 'screening', 'documents', 'untrusted'):
         openssl('req', '-new', '-newkey', 'rsa:2048', '-nodes', '-config', 'req.cnf', '-subj', '/CN=' + name,
                 '-keyout', name + '.key', '-out', name + '.csr')
         usage = 'serverAuth' if name == 'iam' else ('serverAuth,clientAuth' if name == 'content' else 'clientAuth')
@@ -140,6 +140,26 @@ class ServiceAccess(unittest.TestCase):
         req.resource_owner_subject_id = req.context.actor.subject_id
         self.iam.end(login.access_token)
         self.assertFalse(check(req, timeout=5).allowed)
+    def test_report_command_and_capability_have_separate_live_policy(self):
+        patient = self.iam.register(api.RegisterPatientRequest(request_id=str(uuid4()),
+            email=f'{uuid4()}@example.test', password=secrets.token_urlsafe(24), consent_version='demo-medical-v1'))
+        docs = self.client('documents')
+        req = self.command()
+        req.context.actor.CopyFrom(patient.principal.actor)
+        req.action, req.resource.resource_type = 'issueDoctorLink', 'doctor_report'
+        grant = api.ShareOwnerRequest(owner_id=patient.principal.actor.subject_id,
+            report_id=req.resource.resource_id, share_id=str(uuid7()))
+        self.assertTrue(docs.CheckReportCommandAccess(req, timeout=5).allowed)
+        self.assertTrue(docs.CheckShareOwner(grant, timeout=5).allowed)
+        for caller in ('bff', 'screening', 'content', 'untrusted'):
+            self.denied(self.client(caller).CheckReportCommandAccess, req)
+            self.denied(self.client(caller).CheckShareOwner, grant)
+        self.denied(docs.CheckContentCommandAccess, self.command())
+        self.iam.withdraw_consent(patient.access_token)
+        self.assertFalse(docs.CheckReportCommandAccess(req, timeout=5).allowed)
+        self.assertFalse(docs.CheckShareOwner(grant, timeout=5).allowed)
+        self.iam.end(patient.access_token)
+        self.assertFalse(docs.CheckReportCommandAccess(req, timeout=5).allowed)
 
     def test_existing_service_callers_keep_their_limits(self):
         request = api.AuthenticateRequest(access_token=self.login.access_token)

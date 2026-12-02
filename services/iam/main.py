@@ -22,7 +22,7 @@ SERVICE_METHODS = {
     b'screening': frozenset({'Authenticate', 'CheckAccess', 'CheckScreeningCommandAccess'}),
     b'content': frozenset({'Authenticate', 'CheckAccess', 'CheckContentCommandAccess'}),
     b'cabinet': frozenset({'Authenticate', 'CheckAccess', 'CheckCabinetCommandAccess'}),
-    b'documents': frozenset({'CheckAccess'}),
+    b'documents': frozenset({'CheckAccess', 'CheckReportCommandAccess', 'CheckShareOwner'}),
 }
 
 
@@ -37,10 +37,12 @@ def service_authorized(method):
         identity = caller[0] if caller and len(caller) == 1 else None
         if method.__name__ not in SERVICE_METHODS.get(identity, ()):
             context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
-        if identity == b'documents':
-            if (request.resource.resource_type != 'result'
-                    or request.action not in ('getFile', 'downloadFile')
-                    or request.resource.version < 1):
+        if identity == b'documents' and method.__name__ == 'CheckAccess':
+            permitted = {'result': {'getFile', 'downloadFile'},
+                         'doctor_report': {'getFile', 'downloadFile', 'getOperation'},
+                         'report_operation': {'getOperation'}}
+            if (request.action not in permitted.get(request.resource.resource_type, ())
+                    or (request.resource.resource_type == 'result' and request.resource.version < 1)):
                 context.abort(
                     grpc.StatusCode.PERMISSION_DENIED,
                     'Service not authorized',
@@ -121,6 +123,14 @@ class IAM(rpc.IamServiceServicer):
     @service_authorized
     def CheckScreeningCommandAccess(self, req):
         return self.sessions.check_command(req, audience='screening')
+
+    @service_authorized
+    def CheckReportCommandAccess(self, req):
+        return self.sessions.check_command(req, audience='documents')
+
+    @service_authorized
+    def CheckShareOwner(self, req):
+        return self.sessions.check_share_owner(req)
 
     @service_authorized
     def CheckContentCommandAccess(self, req):

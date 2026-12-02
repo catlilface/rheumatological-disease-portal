@@ -28,6 +28,10 @@ service IamService {
   rpc CheckScreeningCommandAccess(CheckScreeningCommandAccessRequest) returns (AccessDecision);
   // Cabinet mTLS only; separate policy and audit audience.
   rpc CheckCabinetCommandAccess(CheckContentCommandAccessRequest) returns (AccessDecision);
+  // Documents only: verified report command, scoped to current actor/session.
+  rpc CheckReportCommandAccess(CheckContentCommandAccessRequest) returns (AccessDecision);
+  // Documents only, after validating an unexpired grant for this exact PDF.
+  rpc CheckShareOwner(ShareOwnerRequest) returns (AccessDecision);
   // Revokes this session family before returning success.
   rpc EndSession(AuthenticateRequest) returns (google.protobuf.Empty);
 }
@@ -104,6 +108,12 @@ message CheckAccessRequest {
   string access_token = 5; // Current browser credential; identifiers alone never authorize reads.
 }
 
+message ShareOwnerRequest {
+  string owner_id = 1;
+  string report_id = 2;
+  string share_id = 3;
+}
+
 message AccessDecision {
   string decision_id = 1;
   // Absent/default is deny. Transport errors are never permission to proceed.
@@ -127,11 +137,14 @@ message CheckScreeningCommandAccessRequest {
   string resource_owner_subject_id = 7; // Read by Screening, never a browser assertion.
 }
 
+// The execution-check RPC selects the audience. This common field layout is
+// used by Content and Documents; neither can call the other's method. BFF
+// cannot call either. CheckAccess does not accept this proof.
 message CheckContentCommandAccessRequest {
   rheuma.common.v1.RequestContext context = 1;
   string action = 2;
   rheuma.common.v1.ResourceReference resource = 3;
-  string command_id = 4; // UUIDv7 from the accepted ContentCommand.
+  string command_id = 4; // UUIDv7 from the verified command.
   string operation_id = 5; // UUIDv7 from the same command.
   // Required, within the actor's session lifetime and not in the future.
   google.protobuf.Timestamp issued_at = 6;

@@ -57,6 +57,12 @@ def can_access(principal, action, resource_type, target, owner):
 
 def can_access_document(principal, request):
     resource = request.resource
+    owner = request.resource_owner_subject_id == principal.actor.subject_id
+    patient = list(principal.roles) == [api.USER_ROLE_PATIENT] and principal.has_medical_consent
+    if resource.resource_type == 'doctor_report':
+        return owner and patient and request.action in ('getFile', 'downloadFile', 'getDoctorLink', 'getOperation')
+    if resource.resource_type == 'report_operation':
+        return owner and (principal.is_guest or patient) and request.action == 'getOperation'
     if (resource.resource_type != 'result' or resource.version < 1
             or request.action not in ('getFile', 'downloadFile')
             or request.resource_owner_subject_id != principal.actor.subject_id):
@@ -351,6 +357,22 @@ class Authority:
             return api.AccessDecision(decision_id=str(cur.fetchone()[0]), allowed=allowed, reason_code=reason,
                                       evaluated_at=ts(at), expires_at=ts(expires))
 
+    def check_share_owner(self, request):
+        subject, _, share = [identifier(value, 7) for value in (request.owner_id, request.report_id, request.share_id)]
+        with self.transaction() as cur:
+            at = self.clock()
+            try:
+                principal = self.principal(cur, subject, '', at, at)
+                allowed = list(principal.roles) == [api.USER_ROLE_PATIENT] and principal.has_medical_consent
+            except Denied:
+                allowed = False
+            reason = 'ALLOW' if allowed else 'ACCESS_DENIED'
+            cur.execute('''INSERT INTO access_audit(subject_id,resource_type,resource_id,action,allowed,reason_code,evaluated_at,audience)
+                VALUES (%s,'doctor_share',%s,'redeemDoctorLink',%s,%s,%s,'documents') RETURNING id''',
+                        (subject, share, allowed, reason, at))
+            return api.AccessDecision(decision_id=str(cur.fetchone()[0]), allowed=allowed, reason_code=reason,
+                                      evaluated_at=ts(at), expires_at=ts(at + timedelta(seconds=5) if allowed else at))
+
     def check_content_command(self, request):
         return self.check_command(request, audience='content')
 
@@ -391,6 +413,13 @@ class Authority:
                         } and (principal.is_guest or principal.has_medical_consent)
                             and can_access(principal, request.action, resource.resource_type, str(target),
                                            request.resource_owner_subject_id))
+                    elif audience == 'documents':
+                        patient = list(principal.roles) == [api.USER_ROLE_PATIENT] and principal.has_medical_consent
+                        allowed = within_issue_window and (
+                            (resource.resource_type == 'doctor_report' and patient and request.action in
+                             ('requestPdf', 'issueDoctorLink', 'revokeDoctorLink')) or
+                            (resource.resource_type == 'result' and resource.version > 0 and request.action == 'requestPdf'
+                             and (principal.is_guest or patient)))
                     elif audience == 'cabinet':
                         allowed = (within_issue_window and resource.resource_type == 'cabinet'
                                    and request.action in CABINET_COMMANDS and not resource.HasField('version')
