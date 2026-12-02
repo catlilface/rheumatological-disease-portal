@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -15,8 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
-	bolt "go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
+	"portal/bff/internal/testpg"
 
 	common "portal/bff/internal/gen/commonv1"
 	pb "portal/bff/internal/gen/contentcommandsv1"
@@ -64,24 +63,19 @@ func require(t *testing.T, err error) {
 	}
 }
 
+func TestMain(m *testing.M) { os.Exit(testpg.Main(m.Run)) }
+
 func storedIntent(t *testing.T, store *archive.Store, subject, key string) (models.ContentIntent, int) {
 	t.Helper()
+	var data []byte
 	var intent models.ContentIntent
-	var size int
-	require(t, store.View(func(tx *bolt.Tx) error {
-		bucket := tx.Bucket([]byte("content-intents/" + subject))
-		if bucket == nil {
-			return errors.New("missing content journal bucket")
-		}
-		data := bucket.Get([]byte(key))
-		size = len(data)
-		return json.Unmarshal(data, &intent)
-	}))
-	return intent, size
+	require(t, store.QueryRow("SELECT intent FROM content_command_intents WHERE actor_id=$1 AND request_key=$2", subject, key).Scan(&data))
+	require(t, json.Unmarshal(data, &intent))
+	return intent, len(data)
 }
 
 func TestSenderRequiresCommandAuthenticationKey(t *testing.T) {
-	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	store, err := archive.Open(testpg.DSN(t))
 	require(t, err)
 	defer store.Close()
 	for _, key := range [][]byte{nil, {}, make([]byte, 31), make([]byte, 33)} {
@@ -92,7 +86,7 @@ func TestSenderRequiresCommandAuthenticationKey(t *testing.T) {
 }
 
 func TestAcknowledgedIntentCompactsPayloadAndReplaysReceipt(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "archive.db")
+	path := testpg.DSN(t)
 	store, err := archive.Open(path)
 	require(t, err)
 	b := &broker{}
@@ -143,7 +137,7 @@ func (j failingAcknowledgementJournal) AcknowledgeContentIntent(string, string, 
 }
 
 func TestJournalAcknowledgementFailureRetainsOriginalCommandForRetry(t *testing.T) {
-	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	store, err := archive.Open(testpg.DSN(t))
 	require(t, err)
 	defer store.Close()
 	b := &broker{}
@@ -173,7 +167,7 @@ func TestJournalAcknowledgementFailureRetainsOriginalCommandForRetry(t *testing.
 }
 
 func TestUncertainAckAndRestartPreserveOriginalCommandAndSession(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "archive.db")
+	path := testpg.DSN(t)
 	store, err := archive.Open(path)
 	require(t, err)
 	b := &broker{err: errors.New("simulated uncertain broker ack")}
@@ -185,19 +179,8 @@ func TestUncertainAckAndRestartPreserveOriginalCommandAndSession(t *testing.T) {
 		t.Fatal("no receipt before broker ack")
 	}
 	// An entry written by the previous version has no acknowledgement marker.
-	require(t, store.Update(func(tx *bolt.Tx) error {
-		bucket := tx.Bucket([]byte("content-intents/" + a.SubjectID))
-		var legacy map[string]json.RawMessage
-		if err := json.Unmarshal(bucket.Get([]byte(key)), &legacy); err != nil {
-			return err
-		}
-		delete(legacy, "Acknowledged")
-		data, err := json.Marshal(legacy)
-		if err != nil {
-			return err
-		}
-		return bucket.Put([]byte(key), data)
-	}))
+	_, err = store.Exec("UPDATE content_command_intents SET intent=intent-'Acknowledged' WHERE actor_id=$1 AND request_key=$2", a.SubjectID, key)
+	require(t, err)
 	require(t, store.Close())
 	store, err = archive.Open(path)
 	require(t, err)
@@ -219,7 +202,7 @@ func TestUncertainAckAndRestartPreserveOriginalCommandAndSession(t *testing.T) {
 }
 
 func TestPersistedIntentUsesCurrentTopicAfterRestart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "archive.db")
+	path := testpg.DSN(t)
 	store, err := archive.Open(path)
 	require(t, err)
 	b := &broker{err: errors.New("simulated uncertain broker ack")}
@@ -274,7 +257,7 @@ func TestPersistedIntentUsesCurrentTopicAfterRestart(t *testing.T) {
 }
 
 func TestOversizedCommandDoesNotReserveIdempotencyKey(t *testing.T) {
-	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	store, err := archive.Open(testpg.DSN(t))
 	require(t, err)
 	defer store.Close()
 	b := &broker{}
@@ -310,7 +293,7 @@ func TestArticleBodyLimitReservesCapacityForPublishedEvents(t *testing.T) {
 					name += "/over_limit"
 				}
 				t.Run(name, func(t *testing.T) {
-					store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+					store, err := archive.Open(testpg.DSN(t))
 					require(t, err)
 					defer store.Close()
 					b := &broker{}
@@ -357,7 +340,7 @@ func TestArticleBodyLimitReservesCapacityForPublishedEvents(t *testing.T) {
 }
 
 func TestBrokerSizeRejectionIsNonRetryable(t *testing.T) {
-	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	store, err := archive.Open(testpg.DSN(t))
 	require(t, err)
 	defer store.Close()
 	for _, brokerErr := range []*kerr.Error{kerr.MessageTooLarge, kerr.RecordListTooLarge} {
@@ -375,7 +358,7 @@ func TestBrokerSizeRejectionIsNonRetryable(t *testing.T) {
 }
 
 func TestSameKeyWithDifferentPayloadConflicts(t *testing.T) {
-	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	store, err := archive.Open(testpg.DSN(t))
 	require(t, err)
 	defer store.Close()
 	b := &broker{}
@@ -395,7 +378,7 @@ func TestSameKeyWithDifferentPayloadConflicts(t *testing.T) {
 }
 
 func TestInputMetadataCannotClaimAnotherActor(t *testing.T) {
-	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	store, err := archive.Open(testpg.DSN(t))
 	require(t, err)
 	defer store.Close()
 	b := &broker{}
@@ -412,7 +395,7 @@ func TestInputMetadataCannotClaimAnotherActor(t *testing.T) {
 }
 
 func TestConcurrentRetryUsesOneIntent(t *testing.T) {
-	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	store, err := archive.Open(testpg.DSN(t))
 	require(t, err)
 	defer store.Close()
 	b := &broker{}
@@ -446,7 +429,7 @@ func TestEmitInteroperabilityRecord(t *testing.T) {
 	if output == "" {
 		t.Skip("run Content transport integration")
 	}
-	store, err := archive.Open(filepath.Join(t.TempDir(), "archive.db"))
+	store, err := archive.Open(testpg.DSN(t))
 	require(t, err)
 	defer store.Close()
 	a := content.Actor{SubjectID: os.Getenv("MIS34_SUBJECT_ID"), SessionID: os.Getenv("MIS34_SESSION_ID")}

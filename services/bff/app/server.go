@@ -26,11 +26,14 @@ func production(config.Settings) (dependencies, error) {
 	if err != nil {
 		return dependencies{}, err
 	}
-	path := os.Getenv("PORTAL_ARCHIVE_PATH")
-	if path == "" {
-		path = "/var/lib/portal/patients.db"
+	dsn := os.Getenv("BFF_DATABASE_URL")
+	if dsn == "" {
+		dsn, err = config.DatabaseDSN("/run/secrets/db-password")
+		if err != nil {
+			return dependencies{}, err
+		}
 	}
-	db, err := archive.Open(path)
+	db, err := archive.Open(dsn)
 	if err != nil {
 		return dependencies{}, err
 	}

@@ -10,20 +10,12 @@ spec:
   - name: client
     port: 8000
 ---
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata: {name: patient-archive}
-spec:
-  accessModes: [ReadWriteOnce]
-  resources: {requests: {storage: 1Gi}}
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: bff
 spec:
   replicas: 1
-  strategy: {type: Recreate}
   selector:
     matchLabels: &1
       app: bff
@@ -45,7 +37,7 @@ spec:
         ports:
         - containerPort: 8000
         volumeMounts:
-        - {name: archive, mountPath: /var/lib/portal}
+        - {name: database, mountPath: /run/secrets, readOnly: true}
         - {name: tls, mountPath: /run/iam-tls, readOnly: true}
         - {name: command-auth, mountPath: /run/command-auth, readOnly: true}
         readinessProbe:
@@ -58,8 +50,10 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 8
       volumes:
-      - name: archive
-        persistentVolumeClaim: {claimName: patient-archive}
+      - name: database
+        secret:
+          secretName: db-app-bff
+          items: [{key: password, path: db-password}]
       - name: tls
         secret: {secretName: portal-tls-v3-bff}
       - name: command-auth

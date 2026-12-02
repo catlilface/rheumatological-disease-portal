@@ -38,12 +38,14 @@ spec:
           - {key: app-reporting, path: apps/reporting}
           - {key: app-files, path: apps/files}
           - {key: app-ai, path: apps/ai}
+          - {key: app-bff, path: apps/bff}
           - {key: migrator-iam, path: migrators/iam}
           - {key: migrator-screening, path: migrators/screening}
           - {key: migrator-content, path: migrators/content}
           - {key: migrator-reporting, path: migrators/reporting}
           - {key: migrator-files, path: migrators/files}
           - {key: migrator-ai, path: migrators/ai}
+          - {key: migrator-bff, path: migrators/bff}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -77,6 +79,7 @@ spec:
         - {name: reporting, mountPath: /services/reporting/migrations, readOnly: true}
         - {name: files, mountPath: /services/files/migrations, readOnly: true}
         - {name: ai, mountPath: /services/ai/migrations, readOnly: true}
+        - {name: bff, mountPath: /services/bff/migrations, readOnly: true}
       volumes:
       - name: scripts
         configMap: {name: db-scripts}
@@ -96,3 +99,5 @@ spec:
         configMap: {name: db-migrations-files}
       - name: ai
         configMap: {name: db-migrations-ai}
+      - name: bff
+        configMap: {name: db-migrations-bff}

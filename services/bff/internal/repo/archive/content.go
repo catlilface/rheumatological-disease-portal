@@ -1,58 +1,70 @@
 package archive
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 
-	bolt "go.etcd.io/bbolt"
 	"portal/bff/internal/models"
 )
 
-// PrepareContentIntent commits stable IDs/payload before any network attempt.
+func readIntent(tx *sql.Tx, actor, key string, fingerprint [32]byte) (models.ContentIntent, error) {
+	var i models.ContentIntent
+	var raw []byte
+	err := tx.QueryRow("SELECT intent FROM content_command_intents WHERE actor_id=$1 AND request_key=$2", actor, key).Scan(&raw)
+	if err != nil {
+		return i, err
+	}
+	if err = json.Unmarshal(raw, &i); err != nil {
+		return i, err
+	}
+	if i.Fingerprint != fingerprint {
+		return i, models.Fail(models.Conflict, "IDEMPOTENCY_KEY_REUSED")
+	}
+	return i, nil
+}
+
+// Reserve stable message IDs and bytes before publishing, including across replicas.
 func (s *Store) PrepareContentIntent(actor, key string, fingerprint [32]byte, create func() (models.ContentIntent, error)) (models.ContentIntent, error) {
-	var intent models.ContentIntent
-	err := s.Update(func(tx *bolt.Tx) error {
-		bucket := "content-intents/" + actor
-		if data := get(tx, bucket, []byte(key)); data != nil {
-			if err := json.Unmarshal(data, &intent); err != nil {
-				return err
-			}
-			if intent.Fingerprint != fingerprint {
-				return models.Fail(models.Conflict, "IDEMPOTENCY_KEY_REUSED")
-			}
-			return nil
-		}
+	var i models.ContentIntent
+	err := s.locked("content:"+actor+":"+key, func(tx *sql.Tx) error {
 		var err error
-		intent, err = create()
+		i, err = readIntent(tx, actor, key, fingerprint)
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		i, err = create()
 		if err != nil {
 			return err
 		}
-		intent.Fingerprint = fingerprint
-		return put(tx, bucket, []byte(key), intent)
-	})
-	return intent, err
-}
-
-// AcknowledgeContentIntent frees the command body only after a Kafka ack.
-// Header retains the bounded delivery metadata needed to replay the receipt.
-func (s *Store) AcknowledgeContentIntent(actor, key string, fingerprint [32]byte) error {
-	return s.Update(func(tx *bolt.Tx) error {
-		bucket := "content-intents/" + actor
-		data := get(tx, bucket, []byte(key))
-		if data == nil {
-			return models.NotFound()
-		}
-		var intent models.ContentIntent
-		if err := json.Unmarshal(data, &intent); err != nil {
+		i.Fingerprint = fingerprint
+		raw, err := json.Marshal(i)
+		if err != nil {
 			return err
 		}
-		if intent.Fingerprint != fingerprint {
-			return models.Fail(models.Conflict, "IDEMPOTENCY_KEY_REUSED")
+		_, err = tx.Exec("INSERT INTO content_command_intents(actor_id,request_key,intent) VALUES($1,$2,$3)", actor, key, raw)
+		return err
+	})
+	return i, err
+}
+
+// Discard the body only after Kafka ack; retain enough data to replay the receipt.
+func (s *Store) AcknowledgeContentIntent(actor, key string, fingerprint [32]byte) error {
+	return s.locked("content:"+actor+":"+key, func(tx *sql.Tx) error {
+		i, err := readIntent(tx, actor, key, fingerprint)
+		if errors.Is(err, sql.ErrNoRows) {
+			return models.NotFound()
 		}
-		if intent.Acknowledged {
-			return nil
+		if err != nil || i.Acknowledged {
+			return err
 		}
-		intent.Acknowledged = true
-		intent.Payload, intent.Topic, intent.Key = nil, "", ""
-		return put(tx, bucket, []byte(key), intent)
+		i.Acknowledged = true
+		i.Payload, i.Topic, i.Key = nil, "", ""
+		raw, err := json.Marshal(i)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec("UPDATE content_command_intents SET intent=$3 WHERE actor_id=$1 AND request_key=$2", actor, key, raw)
+		return err
 	})
 }

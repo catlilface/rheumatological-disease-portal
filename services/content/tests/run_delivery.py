@@ -123,6 +123,7 @@ def main():
                 future.result(timeout=20)
             env = {**os.environ, 'PYTHONPATH': os.pathsep.join([generated, str(ROOT)]), 'PYTHONUTF8': '1',
                    'CONTENT_TEST_PORT': str(port), 'CONTENT_TEST_PASSWORD': app_password,
+                   'BFF_TEST_DSN': f'postgres://mis_bff_app:{bff_password}@127.0.0.1:{port}/mis_bff?sslmode=disable',
                    'CONTENT_TEST_LEGACY_MATERIAL': legacy[0],
                    'CONTENT_TEST_IAM_PASSWORD': iam_password, 'CONTENT_TEST_KAFKA_BROKERS': brokers,
                    'CONTENT_TEST_TOPIC_PREFIX': prefix, 'CONTENT_TEST_NETWORK': network,

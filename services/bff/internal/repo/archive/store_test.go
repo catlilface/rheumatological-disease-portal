@@ -1,77 +1,99 @@
 package archive
 
 import (
-	"path/filepath"
+	"os"
+	"sync/atomic"
 	"testing"
 
+	"github.com/google/uuid"
 	"portal/bff/internal/models"
+	"portal/bff/internal/testpg"
 )
 
-func TestOperationWriteFailureRollsBackCabinetAndIntent(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "archive.db"))
+func TestMain(m *testing.M) { os.Exit(testpg.Main(m.Run)) }
+func uid() string           { return uuid.Must(uuid.NewV7()).String() }
+func open(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(testpg.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
-	_, err = s.RunCabinet("alice", "key", [32]byte{}, func(c *models.Cabinet) (models.Operation, error) {
-		// bbolt rejects the empty operation key after the snapshot has been written.
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+func TestOperationWriteFailureRollsBackCabinetAndIntent(t *testing.T) {
+	s := open(t)
+	actor, key := uid(), uid()
+	_, err := s.RunCabinet(actor, key, [32]byte{}, func(c *models.Cabinet) (models.Operation, error) {
+		// The invalid operation ID fails after the cabinet update, inside the same transaction.
 		return models.Operation{State: "succeeded"}, c.SetReminders(models.ReminderSettings{Timezone: "Europe/Moscow"})
 	})
 	if err == nil {
 		t.Fatal("operation write should fail")
 	}
-	if used, err := s.HasCabinetIntent("alice", "key"); err != nil || used {
+	if used, err := s.HasCabinetIntent(actor, key); err != nil || used {
 		t.Fatal("partial receipt", err)
 	}
-	if c, err := s.Cabinet("alice"); err != nil || c.Reminders().Timezone != "UTC" {
+	if c, err := s.Cabinet(actor); err != nil || c.Reminders().Timezone != "UTC" {
 		t.Fatal("partial cabinet update", err)
 	}
 }
-
 func TestPatientHistoryAndCabinetSurviveRestart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "archive.db")
-	open := func() *Store {
-		t.Helper()
-		s, err := Open(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return s
-	}
-	s := open()
-	if _, err := s.RunCabinet("alice", "key", [32]byte{}, func(c *models.Cabinet) (models.Operation, error) {
-		return models.Operation{ID: "op", State: "succeeded"}, c.SetReminders(models.ReminderSettings{Timezone: "Europe/Moscow"})
+	alice, bob, resultID := uid(), uid(), uid()
+	s := open(t)
+	if _, err := s.RunCabinet(alice, uid(), [32]byte{}, func(c *models.Cabinet) (models.Operation, error) {
+		return models.Operation{ID: uid(), State: "succeeded"}, c.SetReminders(models.ReminderSettings{Timezone: "Europe/Moscow"})
 	}); err != nil {
 		t.Fatal(err)
 	}
 	for _, version := range []int{1, 2} {
-		if err := s.SaveResult("alice", models.Result{ResultRef: models.ResultRef{ID: "result", Version: version}}); err != nil {
+		if err := s.SaveResult(alice, models.Result{ResultRef: models.ResultRef{ID: resultID, Version: version}}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	s = open()
-	defer s.Close()
-	c, err := s.Cabinet("alice")
-	if err != nil || c.Reminders().Timezone != "Europe/Moscow" {
+	s = open(t)
+	if c, err := s.Cabinet(alice); err != nil || c.Reminders().Timezone != "Europe/Moscow" {
 		t.Fatal("lost cabinet", err)
 	}
-	for _, owner := range []string{"alice", "bob"} {
-		p, err := s.History(owner, models.Window{Limit: 1})
+	for _, who := range []string{alice, bob} {
+		p, err := s.History(who, models.Window{Limit: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if owner == "bob" {
+		if who == bob {
 			if p.Total != 0 {
 				t.Fatal("history leak")
 			}
-			if _, err := s.Result(owner, models.ResultRef{ID: "result", Version: 1}); err == nil {
+			if _, err := s.Result(who, models.ResultRef{ID: resultID, Version: 1}); err == nil {
 				t.Fatal("exact result leak")
 			}
 		} else if p.Total != 2 || len(p.Items) != 1 || p.Items[0].Version != 2 {
 			t.Fatal("lost versions", p)
 		}
+	}
+}
+func TestConcurrentCabinetRetryAcrossConnections(t *testing.T) {
+	a, b := open(t), open(t)
+	actor, key := uid(), uid()
+	var applied atomic.Int32
+	ids := make(chan string, 2)
+	for _, s := range []*Store{a, b} {
+		go func() {
+			op, err := s.RunCabinet(actor, key, [32]byte{}, func(*models.Cabinet) (models.Operation, error) {
+				applied.Add(1)
+				return models.Operation{ID: uid(), State: "succeeded"}, nil
+			})
+			if err != nil {
+				t.Error(err)
+			}
+			ids <- op.ID
+		}()
+	}
+	first, second := <-ids, <-ids
+	if first == "" || first != second || applied.Load() != 1 {
+		t.Fatalf("duplicate retry: %s %s (%d mutations)", first, second, applied.Load())
 	}
 }

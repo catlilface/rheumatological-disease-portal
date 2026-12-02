@@ -58,10 +58,11 @@ services:
         aliases: [server] # Совместимость с NGINX_BACKEND_URL=http://server:8000
       rpc:
       broker:
+      databases:
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/bff:/run/iam-tls:ro
       - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
-      - patient_archive:/var/lib/portal
+      - ${MIS_SECRET_DIR:-./.secrets}/db/apps/bff:/run/secrets/db-password:ro
     environment:
       - APP_NAME
       - DEBUG
@@ -227,7 +228,6 @@ networks:
   vectors:
     internal: true
 volumes:
-  patient_archive:
   kafka-data:
   postgres-data:
   objects-data:

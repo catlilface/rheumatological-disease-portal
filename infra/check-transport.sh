@@ -9,7 +9,8 @@ esac
 run bff sh -eu <<'SH'
 nc -z -w 2 127.0.0.1 8000
 nc -z -w 3 kafka 19092
-for endpoint in postgres:5432 qdrant:6333 seaweedfs:8888; do
+nc -z -w 2 postgres 5432 # BFF connects with its own restricted application role.
+for endpoint in qdrant:6333 seaweedfs:8888; do
     if nc -z -w 2 "${endpoint%:*}" "${endpoint#*:}"; then
         echo "unexpected direct access: $endpoint" >&2
         exit 1

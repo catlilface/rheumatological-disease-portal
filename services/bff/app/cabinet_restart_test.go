@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
-	"path/filepath"
+	"portal/bff/internal/testpg"
 	"strings"
 	"testing"
 	"time"
@@ -20,10 +20,13 @@ import (
 
 const testSession = "01980000-0000-7000-8000-000000000001"
 
-type testPatient struct{ handler.Identity }
+type testPatient struct {
+	handler.Identity
+	subject string
+}
 
-func (testPatient) Session(context.Context, string) (*service.Login, error) {
-	return &service.Login{Actor: &models.Actor{ID: "patient", Kind: "member", Consent: true}, SessionID: testSession}, nil
+func (p testPatient) Session(context.Context, string) (*service.Login, error) {
+	return &service.Login{Actor: &models.Actor{ID: p.subject, Kind: "member", Consent: true}, SessionID: testSession}, nil
 }
 func (testPatient) Check(context.Context, *service.Login, string, models.Resource, string) (time.Time, error) {
 	return time.Now().Add(time.Second), nil
@@ -34,16 +37,17 @@ func TestCabinetReceiptSurvivesBFFRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(t.TempDir(), "patient.db")
+	dsn := testpg.DSN(t)
 	key := uuid.NewString()
+	patient := testPatient{subject: uuid.Must(uuid.NewV7()).String()}
 	body := `{"name":"medicine","dose_text":"test","local_times":["09:00"],"starts_on":"2026-01-01"}`
 	var location string
 	for boot := 0; boot < 2; boot++ {
-		db, err := archive.Open(file)
+		db, err := archive.Open(dsn)
 		if err != nil {
 			t.Fatal(err)
 		}
-		api, err := build(root, config.Defaults(), dependencies{auth: testPatient{}, archive: db})
+		api, err := build(root, config.Defaults(), dependencies{auth: patient, archive: db})
 		if err != nil {
 			t.Fatal(err)
 		}

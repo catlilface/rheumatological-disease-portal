@@ -8,13 +8,14 @@ MIS_SECRET_DIR=$(mktemp -d "$PWD/.secrets/test-db.XXXXXXXX")
 export COMPOSE_PROJECT_NAME="mis-db-test-$(basename "$MIS_SECRET_DIR" | tr '[:upper:].' '[:lower:]-')"
 cleanup() { docker compose down -v && rm -rf "$MIS_SECRET_DIR"; }
 trap cleanup EXIT
-owners=(iam screening content reporting files ai)
+owners=(iam screening content reporting files ai bff)
 tables=(
   'principals auth_sessions session_refresh_tokens roles principal_roles role_permissions resource_grants access_audit admin_bootstrap'
   'questionnaire_versions screening_sessions screening_answers screening_results'
   'materials material_versions material_sources material_slug_history content_operations content_dead_letters' 'report_jobs report_snapshots'
   'stored_files download_grants'
   'result_projection article_projection article_chunks chunk_embeddings generations generation_sources'
+  'kafka_operations kafka_inbox kafka_versions kafka_outbox delivery_demo_counters delivery_demo_projection content_command_intents patient_cabinets cabinet_operations patient_results'
 )
 app() { # $1 = role owner, $2 = target database owner; always real TCP/password auth.
     local owner=$1 target=$2; shift 2
@@ -23,7 +24,7 @@ app() { # $1 = role owner, $2 = target database owner; always real TCP/password 
 }
 admin() { docker compose exec -T postgres psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d "$1" -c "$2"; }
 # Compare a real domain fixture (including IDs and payload) in each DB, not just a transport marker.
-fixtures=(access_audit screening_results material_versions report_snapshots stored_files article_projection)
+fixtures=(access_audit screening_results material_versions report_snapshots stored_files article_projection content_command_intents)
 fixture_rows() { app "$1" "$1" -c "SELECT to_jsonb(t)::text FROM $2 AS t ORDER BY 1"; }
 make migrate
 expected_dbs=$(printf 'mis_%s\n' "${owners[@]}" | LC_ALL=C sort)
@@ -61,4 +62,4 @@ for i in "${!owners[@]}"; do
     [[ $(fixture_rows "$owner" "${fixtures[$i]}") == "${rows[$i]}" ]] || { echo "Changed fixture in $owner" >&2; exit 1; }
     [[ $(admin "mis_$owner" 'SELECT version,xmin FROM migration.schema_migrations ORDER BY version') == "${history[$i]}" ]] || { echo "Replayed migration in $owner" >&2; exit 1; }
 done
-echo 'OK: six schemas and app roles, 30 denied connections, invariants and data/history survived recreation'
+echo 'OK: seven schemas and app roles, 42 denied connections, invariants and data/history survived recreation'

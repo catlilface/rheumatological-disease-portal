@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
-	"path/filepath"
+	"portal/bff/internal/testpg"
 	"testing"
 	"time"
 
@@ -80,7 +80,7 @@ func (b *acknowledgedBroker) ProduceSync(_ context.Context, records ...*kgo.Reco
 }
 func TestCommandExpectedVersionIsValidatedByContentOwner(t *testing.T) {
 	client := testClient(t, &readServer{})
-	journal, e := archive.Open(filepath.Join(t.TempDir(), "commands.db"))
+	journal, e := archive.Open(testpg.DSN(t))
 	if e != nil {
 		t.Fatal(e)
 	}

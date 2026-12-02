@@ -20,6 +20,7 @@ import (
 	"portal/bff/internal/repo/archive"
 	contentrpc "portal/bff/internal/repo/content"
 	"portal/bff/internal/repo/iam"
+	"portal/bff/internal/testpg"
 )
 
 // Invoked by Content's disposable PostgreSQL/Kafka/mTLS integration runner.
@@ -43,7 +44,7 @@ func liveContentAPI(t *testing.T) (http.Handler, *contentrpc.Client) {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { reads.Close() })
-	journal, e := archive.Open(filepath.Join(t.TempDir(), "content.db"))
+	journal, e := archive.Open(testpg.DSN(t))
 	if e != nil {
 		t.Fatal(e)
 	}
