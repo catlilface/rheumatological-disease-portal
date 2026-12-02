@@ -52,7 +52,7 @@ services:
       broker:
       databases:
     volumes:
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/bff:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v5/bff:/run/iam-tls:ro
       - ${MIS_SECRET_DIR:-./.secrets}/cabinet-command-key:/run/cabinet-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/bff:/run/secrets/db-password:ro
@@ -90,7 +90,7 @@ services:
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/iam:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/iam-key:/run/secrets/iam-key:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/iam:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v5/iam:/run/iam-tls:ro
     healthcheck:
       <<: *health
       test: [CMD, python, -c, "import socket; socket.create_connection(('localhost',50051),3).close()"]
@@ -102,7 +102,7 @@ services:
     environment: {REPORT_BROKERS: 'kafka:19092'}
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/files:/run/secrets/db-password:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v2/documents:/run/documents-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v5/documents:/run/documents-tls:ro
       - ${MIS_SECRET_DIR:-./.secrets}/artifact-signing-v1/public.pem:/run/artifact-signing/public.pem:ro
       - ${MIS_SECRET_DIR:-./.secrets}/report-command-key:/run/report-auth/key:ro
 
@@ -125,7 +125,7 @@ services:
       SCREENING_DEFAULT_SURVEY: ${SCREENING_DEFAULT_SURVEY:-rheuma_screening_v1}
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/screening:/run/secrets/db-password:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/screening:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v5/screening:/run/iam-tls:ro
       - ${MIS_SECRET_DIR:-./.secrets}/screening-command-key:/run/screening-command-auth/key:ro
     healthcheck:
       <<: *health

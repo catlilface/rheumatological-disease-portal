@@ -46,7 +46,7 @@ spec:
       - name: screening-command-auth
         secret: {secretName: screening-command-auth}
       - name: tls
-        secret: {secretName: portal-tls-v3-screening}
+        secret: {secretName: portal-tls-v5-screening}
       - name: database
         secret:
           secretName: db-app-screening

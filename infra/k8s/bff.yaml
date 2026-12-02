@@ -60,7 +60,7 @@ spec:
           secretName: db-app-bff
           items: [{key: password, path: db-password}]
       - name: tls
-        secret: {secretName: portal-tls-v4-bff}
+        secret: {secretName: portal-tls-v5-bff}
       - name: cabinet-auth
         secret: {secretName: cabinet-command-auth}
       - name: screening-command-auth

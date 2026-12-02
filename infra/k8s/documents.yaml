@@ -32,7 +32,7 @@ spec:
       - name: database
         secret: {secretName: db-app-files, items: [{key: password, path: db-password}]}
       - name: tls
-        secret: {secretName: documents-tls}
+        secret: {secretName: portal-tls-v5-documents}
       - name: key
         secret: {secretName: report-command-auth}
 ---

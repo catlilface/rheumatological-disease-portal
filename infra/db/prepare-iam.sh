@@ -7,8 +7,12 @@ root=${MIS_SECRET_DIR:-.secrets}
 dest=$root/portal-tls-v2
 names="iam bff screening documents"
 if [ -e "$dest" ]; then
+    # Older v2 installations did not issue a Documents identity. Do not edit them.
+    if [ ! -e "$dest/documents" ] && [ ! -L "$dest/documents" ]; then names='iam bff screening'; fi
     for name in $names; do
-        for f in ca.crt tls.crt tls.key; do test -s "$dest/$name/$f"; done
+        for f in ca.crt tls.crt tls.key; do
+            test -s "$dest/$name/$f" || { echo "prepare: missing $dest/$name/$f; restore the TLS bundle from backup" >&2; exit 1; }
+        done
     done
     exit 0
 fi

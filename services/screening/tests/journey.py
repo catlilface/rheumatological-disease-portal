@@ -76,7 +76,7 @@ def run(port, empty=False, pdf_probe=None):
         project, leaf = pdf_probe
         root = Path(leaf).parent.parent
         subprocess.run(['docker', 'run', '--rm', '-i', '--network', project + '_rpc',
-                        '-v', f'{root}/portal-tls-v3/bff:/test-tls/bff:ro',
+                        '-v', f'{root}/portal-tls-v5/bff:/test-tls/bff:ro',
                         '-v', f'{leaf}:/test-tls/documents:ro', project + '-screening',
                         'python', '-m', 'service.tests.pdf_probe'], text=True, check=True,
                        input=json.dumps([token, {'result_id': snap['result_id'], 'version': 1}]))

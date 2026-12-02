@@ -41,4 +41,4 @@ port=$(stack port bff 8000 | awk -F: '{print $NF}')
 python3 "$root/services/screening/tests/journey.py" "$port" --empty
 # Test-only explicit publication. No source material or approval is inferred.
 stack exec -T screening sh -ec 'printf "%s" "Synthetic non-diagnostic test" >/tmp/test-disclaimer; python -m service.publish service/tests/fixtures/example_rules.json --disclaimer-file /tmp/test-disclaimer --disclaimer-version test-v1'
-python3 "$root/services/screening/tests/journey.py" "$port" --pdf-probe "$project" "$MIS_SECRET_DIR/portal-tls-v2/documents"
+python3 "$root/services/screening/tests/journey.py" "$port" --pdf-probe "$project" "$MIS_SECRET_DIR/portal-tls-v5/documents"

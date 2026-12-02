@@ -53,6 +53,48 @@ class CertificateUpgrade(unittest.TestCase):
         self.assertEqual(after, self.hashes(bundle))
         self.assertFalse(list(self.root.rglob('ca.key')))
 
+    def test_prepare_accepts_three_or_four_identity_v2_without_rotating_keys(self):
+        for had_documents in (False, True):
+            with self.subTest(had_documents=had_documents), TemporaryDirectory(dir=self.root) as tmp:
+                root = Path(tmp)
+                env = {**self.env, 'MIS_SECRET_DIR': root.as_posix()}
+                def prepare(script):
+                    run = subprocess.run([bash(), 'infra/db/' + script], cwd=ROOT, env=env, text=True, capture_output=True)
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                prepare('prepare-iam.sh')
+                v2 = root / 'portal-tls-v2'
+                if not had_documents:
+                    (v2 / 'documents').rename(root / 'unused-documents')  # older three-leaf layout
+                before = self.hashes(v2)
+                prepare('prepare.sh')
+                active = root / 'portal-tls-v5'
+                for name in ('bff', 'iam', 'screening', 'documents'):
+                    if (v2 / name).exists():
+                        for file in ('tls.crt', 'tls.key'):
+                            self.assertEqual((v2 / name / file).read_bytes(), (active / name / file).read_bytes())
+                for peer in ('iam', 'screening', 'bff'):
+                    for server, client in ((peer, 'documents'), ('documents', peer)):
+                        subprocess.run(['openssl', 'verify', '-CAfile', str(active / client / 'ca.crt'),
+                                        '-purpose', 'sslserver', str(active / server / 'tls.crt')],
+                                       check=True, stdout=subprocess.DEVNULL)
+                after = self.hashes(active)
+                prepare('prepare.sh')
+                self.assertEqual(before, self.hashes(v2))
+                self.assertEqual(after, self.hashes(active))
+
+    def test_partial_documents_identity_is_not_mistaken_for_legacy_v2(self):
+        init = [bash(), 'infra/db/prepare-iam.sh']
+        subprocess.run(init, cwd=ROOT, env=self.env, check=True)
+        folder = self.root / 'portal-tls-v2/documents'
+        (folder / 'tls.key').chmod(0o600)
+        (folder / 'tls.key').unlink()
+        before = self.hashes(folder)
+        result = subprocess.run([bash(), 'infra/db/prepare.sh'], cwd=ROOT, env=self.env, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('documents/tls.key', result.stderr)
+        self.assertEqual(self.hashes(folder), before)
+        self.assertFalse((self.root / 'portal-tls-v5').exists())
+
     def test_partial_bundle_is_not_replaced(self):
         folder = self.root / 'portal-tls-v3/content'
         folder.mkdir(parents=True)

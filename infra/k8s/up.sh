@@ -36,17 +36,17 @@ config() { "${k[@]}" create configmap "$@" --dry-run=client -o yaml | "${k[@]}" 
 secret postgres-password --from-file="password=$MIS_SECRET_DIR/postgres-password"
 secret iam-key --from-file="iam-key=$MIS_SECRET_DIR/iam-key"
 secret screening-command-auth --from-file="key=$MIS_SECRET_DIR/screening-command-key"
-secret documents-tls --from-file="$MIS_SECRET_DIR/portal-tls-v2/documents"
+for name in iam bff screening documents; do
+  secret "portal-tls-v5-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v5/$name"
+done
 secret artifact-signer --from-file="$MIS_SECRET_DIR/artifact-signing-v1/private.pem"
 secret artifact-verifier --from-file="$MIS_SECRET_DIR/artifact-signing-v1/public.pem"
 secret snapshot-command-auth --from-file="key=$MIS_SECRET_DIR/snapshot-command-key"
 secret report-command-auth --from-file="key=$MIS_SECRET_DIR/report-command-key"
 secret content-command-auth --from-file="key=$MIS_SECRET_DIR/content-command-key"
-for name in iam bff screening content; do
-  secret "portal-tls-v3-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v3/$name"
-done
+secret portal-tls-v3-content --from-file="$MIS_SECRET_DIR/portal-tls-v3/content"
 secret cabinet-command-auth --from-file="key=$MIS_SECRET_DIR/cabinet-command-key"
-for name in iam bff cabinet reporting; do
+for name in cabinet reporting; do
   secret "portal-tls-v4-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v4/$name"
 done
 bootstrap=(); migrators=()
