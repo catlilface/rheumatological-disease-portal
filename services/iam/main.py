@@ -21,6 +21,7 @@ SERVICE_METHODS = {
                        'SignInStaff', 'RefreshTokens', 'Authenticate', 'CheckAccess', 'EndSession'}),
     b'screening': frozenset({'Authenticate'}),
     b'content': frozenset({'Authenticate', 'CheckAccess', 'CheckContentCommandAccess'}),
+    b'documents': frozenset({'CheckAccess'}),
 }
 
 

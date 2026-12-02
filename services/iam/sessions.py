@@ -307,7 +307,7 @@ class Authority:
         raise Denied()
 
     def check(self, request, *, audience='bff'):
-        if audience not in ('bff', 'content'):
+        if audience not in ('bff', 'content', 'documents'):
             raise Denied(StatusCode.PERMISSION_DENIED)
         actor, resource = request.context.actor, request.resource
         subject, session = identifier(actor.subject_id, 7), identifier(actor.session_id, 7)
