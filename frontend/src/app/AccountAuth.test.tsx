@@ -29,7 +29,8 @@ function renderCabinet() {
 
 it('retries registration with the same key after a network error and an expired guest session', async () => {
   let signedIn = false
-  let renewedGuest = false
+  let guestAccessValid = true
+  const guestAtRegistration: boolean[] = []
   const keys: string[] = []
   const requests: {
     body: unknown
@@ -41,19 +42,17 @@ it('retries registration with the same key after a network error and an expired 
       case '/api/v1/auth/session':
         return signedIn
           ? Response.json(principal)
-          : Response.json({ code: 'SESSION_REQUIRED' }, { status: 401 })
+          : guestAccessValid
+            ? Response.json({ ...principal, kind: 'guest', roles: [] })
+            : Response.json({ code: 'SESSION_REQUIRED' }, { status: 401 })
       case '/api/v1/auth/session/refresh':
-        return Response.json({ code: 'SESSION_REQUIRED' }, { status: 401 })
-      case '/api/v1/auth/guest-sessions':
-        renewedGuest = true
-        return Response.json(
-          { ...principal, kind: 'guest', roles: [] },
-          { status: 201 },
-        )
+        guestAccessValid = true
+        return Response.json({})
       case '/api/v1/auth/medical-data-policy':
         return Response.json(policy)
       case '/api/v1/auth/registrations': {
         const headers = new Headers(init?.headers)
+        guestAtRegistration.push(guestAccessValid)
         keys.push(headers.get('Idempotency-Key') ?? '')
         requests.push({
           body: JSON.parse(String(init?.body)),
@@ -61,8 +60,7 @@ it('retries registration with the same key after a network error and an expired 
           credentials: init?.credentials,
         })
         if (keys.length === 1) throw new TypeError('Network interrupted')
-        if (!renewedGuest)
-          return Response.json({ code: 'SESSION_REQUIRED' }, { status: 401 })
+
         signedIn = true
         return Response.json(principal, { status: 201 })
       }
@@ -135,6 +133,7 @@ it('retries registration with the same key after a network error and an expired 
     await screen.findByText(t('auth.passwordMismatch')),
   ).toBeInTheDocument()
   expect(keys).toHaveLength(0)
+  guestAccessValid = false // Access cookie expired while the form was open.
   fireEvent.input(confirmation, { target: { value: password } })
   fireEvent.click(submit)
   expect(await screen.findByText(t('api.error'))).toBeInTheDocument()
@@ -148,11 +147,11 @@ it('retries registration with the same key after a network error and an expired 
   fireEvent.click(submit)
   expect(await screen.findByLabelText(t('cabinet.name'))).toBeInTheDocument()
   expect(await screen.findByText(t('cabinet.noResults'))).toBeInTheDocument()
-  expect(renewedGuest).toBe(true)
-  expect(keys).toHaveLength(3)
+  expect(guestAtRegistration).toEqual([true, true])
+  expect(keys).toHaveLength(2)
   expect(keys[0]).toMatch(/^[a-f0-9-]{36}$/)
-  expect(keys.slice(1)).toEqual([keys[0], keys[0]])
-  expect(requests[2]).toEqual({
+  expect(keys[1]).toBe(keys[0])
+  expect(requests[1]).toEqual({
     body: {
       email,
       password,
