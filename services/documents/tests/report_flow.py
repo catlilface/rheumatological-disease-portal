@@ -72,7 +72,7 @@ def main(port, after_issue=lambda: None):
     owner.command('/me/diary-entries', {'entry_date': '2026-03-20', 'pain_vas': 1,
         'stiffness_minutes': 2, 'swollen_joint_count': 0, 'tender_joint_count': 0, 'fatigue': 0,
         'flare': False, 'notes': note})
-    survey = owner.call('GET', '/surveys/rheuma_screening_v1')
+    survey = owner.call('GET', '/surveys/example')
     start = {k: survey[k] for k in ('survey_id', 'weights_version', 'disclaimer_version')}
     screening = '/screenings/' + owner.command('/screenings', {**start, 'disclaimer_accepted': True})['screening']
     owner.command(screening + '/answers', {'expected_session_version': 1, 'question_code': 'В1', 'value': True})

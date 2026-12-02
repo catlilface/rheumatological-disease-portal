@@ -15,16 +15,6 @@ service ReportDocuments {
 
 // Owner of the BFF archive projection, not a medical data API. Documents can
 // verify an exact source on owner reads without receiving the result itself.
-service ReportSources {
-  rpc CheckExact(ExactSource) returns (Availability);
-}
-
-message ExactSource {
-  rheuma.common.v1.ActorContext actor = 1;
-  string id = 2;
-  uint64 version = 3;
-}
-message Availability { bool available = 1; }
 message ReadReport {
   rheuma.common.v1.RequestContext context = 1;
   string id = 2;

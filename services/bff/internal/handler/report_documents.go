@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"os"
 	"portal/bff/internal/models"
 	"portal/bff/internal/repo/reports"
@@ -19,7 +18,7 @@ func remoteResource(c *call, id string) bool {
 
 // All resource queries below use Documents' protected reads. Never fall back to
 // the demo implementation if a production dependency is missing.
-func (a *API) ReportDocuments(s service.Reports, remote *reports.Client) {
+func (a *API) ReportDocuments(remote *reports.Client) {
 	a.reportDocs = remote
 	missing := func() error { return models.Fail(models.Unavailable, "REPORTS_UNAVAILABLE") }
 	a.on(opRequestPdf, current, bind(func(c *call, x models.ReportRequest) (any, error) {
@@ -35,23 +34,14 @@ func (a *API) ReportDocuments(s service.Reports, remote *reports.Client) {
 		if !at.Before(c.validUntil) {
 			return nil, models.Fail(models.Unavailable, "AUTHORIZATION_UNAVAILABLE")
 		}
-		data, e := a.reportSelection(c, x)
-		if e != nil {
-			return nil, e
-		}
-		spec, e := json.Marshal(x)
+		lines, e := a.reportSelection(c, x)
 		if e != nil {
 			return nil, e
 		}
 		if c.ctx.Err() != nil || !time.Now().Before(c.validUntil) {
 			return nil, models.Fail(models.Unavailable, "AUTHORIZATION_UNAVAILABLE")
 		}
-		cmd := wire.Command{At: at, Action: wire.Create, Doctor: x.Kind == models.DoctorReport, Spec: spec, Lines: data}
-		if x.Result != nil {
-			cmd.Result = x.Result.ID
-			cmd.Version = uint64(x.Result.Version)
-		}
-		return c.receipt(remote.Send(c.ctx, c.login, c.id(idempotencyHeader), c.fingerprint, cmd))
+		return c.receipt(remote.SendSnapshot(c.ctx, c.login, c.id(idempotencyHeader), c.fingerprint, at, x, lines))
 	}))
 	a.on(opGetReport, current, func(c *call) (any, error) {
 		if remote == nil {

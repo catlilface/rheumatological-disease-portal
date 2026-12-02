@@ -118,7 +118,7 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 		reportService.Tokens = repo.New[string, *models.Grant]()
 		api.Reports(reportService)
 	} else {
-		api.ReportDocuments(reportService, deps.reportDocs)
+		api.ReportDocuments(deps.reportDocs)
 	}
 	if delivery := deps.delivery; delivery != nil {
 		api.Delivery(delivery.DeliveryDemo, delivery.Transport, delivery.counters)

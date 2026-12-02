@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"io"
-	"strings"
 	"time"
 )
 
@@ -62,11 +61,10 @@ type Objects interface {
 }
 
 type Service struct {
-	Repository   Repository
-	Authority    Authority
-	Source       Source
-	ReportSource Source
-	Objects      Objects
+	Repository Repository
+	Authority  Authority
+	Source     Source
+	Objects    Objects
 }
 
 func (s Service) authorize(ctx context.Context, actor Actor, id, action string, previous time.Time) (Document, time.Time, error) {
@@ -105,11 +103,7 @@ func (s Service) authorize(ctx context.Context, actor Actor, id, action string, 
 	}
 	available := document.Doctor && document.ResultID == "" && document.ResultVersion == 0
 	if !available {
-		source := s.Source
-		if s.ReportSource != nil && strings.HasPrefix(document.ObjectKey, "report/") {
-			source = s.ReportSource
-		}
-		available, err = source.Available(checkCtx, actor, document.ResultID, document.ResultVersion)
+		available, err = s.Source.Available(checkCtx, actor, document.ResultID, document.ResultVersion)
 	}
 	if err != nil || checkCtx.Err() != nil {
 		return Document{}, time.Time{}, ErrUnavailable

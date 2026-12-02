@@ -23,110 +23,8 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type ExactSource struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Actor         *commonv1.ActorContext `protobuf:"bytes,1,opt,name=actor,proto3" json:"actor,omitempty"`
-	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	Version       uint64                 `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ExactSource) Reset() {
-	*x = ExactSource{}
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ExactSource) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ExactSource) ProtoMessage() {}
-
-func (x *ExactSource) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ExactSource.ProtoReflect.Descriptor instead.
-func (*ExactSource) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_report_documents_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *ExactSource) GetActor() *commonv1.ActorContext {
-	if x != nil {
-		return x.Actor
-	}
-	return nil
-}
-
-func (x *ExactSource) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *ExactSource) GetVersion() uint64 {
-	if x != nil {
-		return x.Version
-	}
-	return 0
-}
-
-type Availability struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Available     bool                   `protobuf:"varint,1,opt,name=available,proto3" json:"available,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Availability) Reset() {
-	*x = Availability{}
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Availability) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Availability) ProtoMessage() {}
-
-func (x *Availability) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Availability.ProtoReflect.Descriptor instead.
-func (*Availability) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_report_documents_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *Availability) GetAvailable() bool {
-	if x != nil {
-		return x.Available
-	}
-	return false
-}
-
+// Owner of the BFF archive projection, not a medical data API. Documents can
+// verify an exact source on owner reads without receiving the result itself.
 type ReadReport struct {
 	state          protoimpl.MessageState   `protogen:"open.v1"`
 	Context        *commonv1.RequestContext `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
@@ -139,7 +37,7 @@ type ReadReport struct {
 
 func (x *ReadReport) Reset() {
 	*x = ReadReport{}
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[2]
+	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -151,7 +49,7 @@ func (x *ReadReport) String() string {
 func (*ReadReport) ProtoMessage() {}
 
 func (x *ReadReport) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[2]
+	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -164,7 +62,7 @@ func (x *ReadReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadReport.ProtoReflect.Descriptor instead.
 func (*ReadReport) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_report_documents_proto_rawDescGZIP(), []int{2}
+	return file_contracts_grpc_v1_report_documents_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *ReadReport) GetContext() *commonv1.RequestContext {
@@ -207,7 +105,7 @@ type ReportInfo struct {
 
 func (x *ReportInfo) Reset() {
 	*x = ReportInfo{}
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[3]
+	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -219,7 +117,7 @@ func (x *ReportInfo) String() string {
 func (*ReportInfo) ProtoMessage() {}
 
 func (x *ReportInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[3]
+	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -232,7 +130,7 @@ func (x *ReportInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportInfo.ProtoReflect.Descriptor instead.
 func (*ReportInfo) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_report_documents_proto_rawDescGZIP(), []int{3}
+	return file_contracts_grpc_v1_report_documents_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ReportInfo) GetId() string {
@@ -270,7 +168,7 @@ type ShareInfo struct {
 
 func (x *ShareInfo) Reset() {
 	*x = ShareInfo{}
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[4]
+	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -282,7 +180,7 @@ func (x *ShareInfo) String() string {
 func (*ShareInfo) ProtoMessage() {}
 
 func (x *ShareInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[4]
+	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -295,7 +193,7 @@ func (x *ShareInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShareInfo.ProtoReflect.Descriptor instead.
 func (*ShareInfo) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_report_documents_proto_rawDescGZIP(), []int{4}
+	return file_contracts_grpc_v1_report_documents_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ShareInfo) GetId() string {
@@ -349,7 +247,7 @@ type RedeemRequest struct {
 
 func (x *RedeemRequest) Reset() {
 	*x = RedeemRequest{}
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[5]
+	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -361,7 +259,7 @@ func (x *RedeemRequest) String() string {
 func (*RedeemRequest) ProtoMessage() {}
 
 func (x *RedeemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[5]
+	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -374,7 +272,7 @@ func (x *RedeemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedeemRequest.ProtoReflect.Descriptor instead.
 func (*RedeemRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_report_documents_proto_rawDescGZIP(), []int{5}
+	return file_contracts_grpc_v1_report_documents_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *RedeemRequest) GetToken() string {
@@ -394,7 +292,7 @@ type SharedPDF struct {
 
 func (x *SharedPDF) Reset() {
 	*x = SharedPDF{}
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[6]
+	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -406,7 +304,7 @@ func (x *SharedPDF) String() string {
 func (*SharedPDF) ProtoMessage() {}
 
 func (x *SharedPDF) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[6]
+	mi := &file_contracts_grpc_v1_report_documents_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -419,7 +317,7 @@ func (x *SharedPDF) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SharedPDF.ProtoReflect.Descriptor instead.
 func (*SharedPDF) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_report_documents_proto_rawDescGZIP(), []int{6}
+	return file_contracts_grpc_v1_report_documents_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SharedPDF) GetReportId() string {
@@ -440,13 +338,7 @@ var File_contracts_grpc_v1_report_documents_proto protoreflect.FileDescriptor
 
 const file_contracts_grpc_v1_report_documents_proto_rawDesc = "" +
 	"\n" +
-	"(contracts/grpc/v1/report_documents.proto\x12\x13rheuma.documents.v1\x1a\"contracts/common/v1/metadata.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"m\n" +
-	"\vExactSource\x124\n" +
-	"\x05actor\x18\x01 \x01(\v2\x1e.rheuma.common.v1.ActorContextR\x05actor\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\x12\x18\n" +
-	"\aversion\x18\x03 \x01(\x04R\aversion\",\n" +
-	"\fAvailability\x12\x1c\n" +
-	"\tavailable\x18\x01 \x01(\bR\tavailable\"\x9c\x01\n" +
+	"(contracts/grpc/v1/report_documents.proto\x12\x13rheuma.documents.v1\x1a\"contracts/common/v1/metadata.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9c\x01\n" +
 	"\n" +
 	"ReadReport\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x12\x0e\n" +
@@ -476,10 +368,7 @@ const file_contracts_grpc_v1_report_documents_proto_rawDesc = "" +
 	"\tGetReport\x12\x1f.rheuma.documents.v1.ReadReport\x1a\x1f.rheuma.documents.v1.ReportInfo\x12K\n" +
 	"\bGetShare\x12\x1f.rheuma.documents.v1.ReadReport\x1a\x1e.rheuma.documents.v1.ShareInfo\x12L\n" +
 	"\fGetOperation\x12\x1f.rheuma.documents.v1.ReadReport\x1a\x1b.rheuma.common.v1.Operation\x12L\n" +
-	"\x06Redeem\x12\".rheuma.documents.v1.RedeemRequest\x1a\x1e.rheuma.documents.v1.SharedPDF2b\n" +
-	"\rReportSources\x12Q\n" +
-	"\n" +
-	"CheckExact\x12 .rheuma.documents.v1.ExactSource\x1a!.rheuma.documents.v1.Availabilityb\x06proto3"
+	"\x06Redeem\x12\".rheuma.documents.v1.RedeemRequest\x1a\x1e.rheuma.documents.v1.SharedPDFb\x06proto3"
 
 var (
 	file_contracts_grpc_v1_report_documents_proto_rawDescOnce sync.Once
@@ -493,41 +382,35 @@ func file_contracts_grpc_v1_report_documents_proto_rawDescGZIP() []byte {
 	return file_contracts_grpc_v1_report_documents_proto_rawDescData
 }
 
-var file_contracts_grpc_v1_report_documents_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_contracts_grpc_v1_report_documents_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_contracts_grpc_v1_report_documents_proto_goTypes = []any{
-	(*ExactSource)(nil),             // 0: rheuma.documents.v1.ExactSource
-	(*Availability)(nil),            // 1: rheuma.documents.v1.Availability
-	(*ReadReport)(nil),              // 2: rheuma.documents.v1.ReadReport
-	(*ReportInfo)(nil),              // 3: rheuma.documents.v1.ReportInfo
-	(*ShareInfo)(nil),               // 4: rheuma.documents.v1.ShareInfo
-	(*RedeemRequest)(nil),           // 5: rheuma.documents.v1.RedeemRequest
-	(*SharedPDF)(nil),               // 6: rheuma.documents.v1.SharedPDF
-	(*commonv1.ActorContext)(nil),   // 7: rheuma.common.v1.ActorContext
-	(*commonv1.RequestContext)(nil), // 8: rheuma.common.v1.RequestContext
-	(*timestamppb.Timestamp)(nil),   // 9: google.protobuf.Timestamp
-	(*commonv1.Operation)(nil),      // 10: rheuma.common.v1.Operation
+	(*ReadReport)(nil),              // 0: rheuma.documents.v1.ReadReport
+	(*ReportInfo)(nil),              // 1: rheuma.documents.v1.ReportInfo
+	(*ShareInfo)(nil),               // 2: rheuma.documents.v1.ShareInfo
+	(*RedeemRequest)(nil),           // 3: rheuma.documents.v1.RedeemRequest
+	(*SharedPDF)(nil),               // 4: rheuma.documents.v1.SharedPDF
+	(*commonv1.RequestContext)(nil), // 5: rheuma.common.v1.RequestContext
+	(*timestamppb.Timestamp)(nil),   // 6: google.protobuf.Timestamp
+	(*commonv1.Operation)(nil),      // 7: rheuma.common.v1.Operation
 }
 var file_contracts_grpc_v1_report_documents_proto_depIdxs = []int32{
-	7,  // 0: rheuma.documents.v1.ExactSource.actor:type_name -> rheuma.common.v1.ActorContext
-	8,  // 1: rheuma.documents.v1.ReadReport.context:type_name -> rheuma.common.v1.RequestContext
-	9,  // 2: rheuma.documents.v1.ReportInfo.snapshot_at:type_name -> google.protobuf.Timestamp
-	9,  // 3: rheuma.documents.v1.ShareInfo.issued_at:type_name -> google.protobuf.Timestamp
-	9,  // 4: rheuma.documents.v1.ShareInfo.expires_at:type_name -> google.protobuf.Timestamp
-	2,  // 5: rheuma.documents.v1.ReportDocuments.GetReport:input_type -> rheuma.documents.v1.ReadReport
-	2,  // 6: rheuma.documents.v1.ReportDocuments.GetShare:input_type -> rheuma.documents.v1.ReadReport
-	2,  // 7: rheuma.documents.v1.ReportDocuments.GetOperation:input_type -> rheuma.documents.v1.ReadReport
-	5,  // 8: rheuma.documents.v1.ReportDocuments.Redeem:input_type -> rheuma.documents.v1.RedeemRequest
-	0,  // 9: rheuma.documents.v1.ReportSources.CheckExact:input_type -> rheuma.documents.v1.ExactSource
-	3,  // 10: rheuma.documents.v1.ReportDocuments.GetReport:output_type -> rheuma.documents.v1.ReportInfo
-	4,  // 11: rheuma.documents.v1.ReportDocuments.GetShare:output_type -> rheuma.documents.v1.ShareInfo
-	10, // 12: rheuma.documents.v1.ReportDocuments.GetOperation:output_type -> rheuma.common.v1.Operation
-	6,  // 13: rheuma.documents.v1.ReportDocuments.Redeem:output_type -> rheuma.documents.v1.SharedPDF
-	1,  // 14: rheuma.documents.v1.ReportSources.CheckExact:output_type -> rheuma.documents.v1.Availability
-	10, // [10:15] is the sub-list for method output_type
-	5,  // [5:10] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	5, // 0: rheuma.documents.v1.ReadReport.context:type_name -> rheuma.common.v1.RequestContext
+	6, // 1: rheuma.documents.v1.ReportInfo.snapshot_at:type_name -> google.protobuf.Timestamp
+	6, // 2: rheuma.documents.v1.ShareInfo.issued_at:type_name -> google.protobuf.Timestamp
+	6, // 3: rheuma.documents.v1.ShareInfo.expires_at:type_name -> google.protobuf.Timestamp
+	0, // 4: rheuma.documents.v1.ReportDocuments.GetReport:input_type -> rheuma.documents.v1.ReadReport
+	0, // 5: rheuma.documents.v1.ReportDocuments.GetShare:input_type -> rheuma.documents.v1.ReadReport
+	0, // 6: rheuma.documents.v1.ReportDocuments.GetOperation:input_type -> rheuma.documents.v1.ReadReport
+	3, // 7: rheuma.documents.v1.ReportDocuments.Redeem:input_type -> rheuma.documents.v1.RedeemRequest
+	1, // 8: rheuma.documents.v1.ReportDocuments.GetReport:output_type -> rheuma.documents.v1.ReportInfo
+	2, // 9: rheuma.documents.v1.ReportDocuments.GetShare:output_type -> rheuma.documents.v1.ShareInfo
+	7, // 10: rheuma.documents.v1.ReportDocuments.GetOperation:output_type -> rheuma.common.v1.Operation
+	4, // 11: rheuma.documents.v1.ReportDocuments.Redeem:output_type -> rheuma.documents.v1.SharedPDF
+	8, // [8:12] is the sub-list for method output_type
+	4, // [4:8] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_contracts_grpc_v1_report_documents_proto_init() }
@@ -541,9 +424,9 @@ func file_contracts_grpc_v1_report_documents_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_grpc_v1_report_documents_proto_rawDesc), len(file_contracts_grpc_v1_report_documents_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   5,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   1,
 		},
 		GoTypes:           file_contracts_grpc_v1_report_documents_proto_goTypes,
 		DependencyIndexes: file_contracts_grpc_v1_report_documents_proto_depIdxs,

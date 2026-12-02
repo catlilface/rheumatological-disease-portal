@@ -79,14 +79,6 @@ func Run(ctx context.Context, cfg config.Settings) error {
 		Repository: storage.Postgres{DB: db}, Authority: authority,
 		Source: screening.New(screeningConn), Objects: storage.Seaweed{Base: cfg.Filer, HTTP: httpClient},
 	}
-	if addr := os.Getenv("REPORT_SOURCE_ARCHIVE_ADDR"); addr != "" {
-		_, conn, e := iam.Dial(addr, "bff", cfg.TLSDir)
-		if e != nil {
-			return e
-		}
-		defer conn.Close()
-		service.ReportSource = screening.Archive{RPC: reportpb.NewReportSourcesClient(conn)}
-	}
 	server := grpc.NewServer(grpc.Creds(creds))
 	pb.RegisterFilesQueryServiceServer(server, rpc.Server{Service: service})
 	if brokers := os.Getenv("REPORT_BROKERS"); brokers != "" {

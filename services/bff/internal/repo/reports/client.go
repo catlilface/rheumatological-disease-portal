@@ -187,6 +187,22 @@ func (c *Client) Operation(ctx context.Context, l *service.Login, owner, id stri
 	}
 	return out, nil
 }
+
+// SendSnapshot accepts only the caller's already authorized, selected text.
+// Derive all public metadata and the exact source reference from the same request.
+func (c *Client) SendSnapshot(ctx context.Context, l *service.Login, key string, fp [32]byte, at time.Time, spec models.ReportRequest, lines []string) (service.OperationKey, error) {
+	metadata, e := json.Marshal(spec)
+	if e != nil {
+		return service.OperationKey{}, e
+	}
+	cmd := wire.Command{At: at, Action: wire.Create, Doctor: spec.Kind == models.DoctorReport, Spec: metadata, Lines: lines}
+	if spec.Result != nil {
+		cmd.Result = spec.Result.ID
+		cmd.Version = uint64(spec.Result.Version)
+	}
+	return c.Send(ctx, l, key, fp, cmd)
+}
+
 func (c *Client) Send(ctx context.Context, l *service.Login, key string, fp [32]byte, cmd wire.Command) (service.OperationKey, error) {
 	owner := "files"
 	if cmd.Action == wire.Create {

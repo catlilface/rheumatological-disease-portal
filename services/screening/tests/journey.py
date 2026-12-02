@@ -50,7 +50,7 @@ def run(port, empty=False, pdf_probe=None):
         status, problem, _ = http('GET', '/surveys/current')
         assert (status, problem['code']) == (404, 'NOT_FOUND')
         return
-    survey = get('/surveys/current')
+    survey = get('/surveys/example')
     assert (survey['survey_id'], survey['thresholds_status']) == ('example', 'draft')
     status, _, cookies = http('POST', '/auth/registrations', {'email': f'{uuid4()}@example.test',
         'password': token_urlsafe(24), 'medical_data_consent': {'version': 'demo-medical-v1', 'accepted': True}})
