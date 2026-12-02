@@ -25,7 +25,7 @@ func Run(args []string) error {
 	return run(args, production)
 }
 
-func production(cfg config.Settings) (dependencies, error) {
+func production(config.Settings) (dependencies, error) {
 	auth, err := iam.Dial("iam:50051", "/run/iam-tls")
 	if err != nil {
 		return dependencies{}, err
@@ -50,7 +50,11 @@ func production(cfg config.Settings) (dependencies, error) {
 		db.Close()
 		return dependencies{}, err
 	}
-	screeningOwner, err := screeningrpc.Open(db, cfg.ContentCommands.Brokers)
+	brokers := os.Getenv("SCREENING_KAFKA_BROKERS")
+	if brokers == "" {
+		brokers = "kafka:19092"
+	}
+	screeningOwner, err := screeningrpc.Open(db, brokers)
 	if err != nil {
 		reads.Close()
 		db.Close()

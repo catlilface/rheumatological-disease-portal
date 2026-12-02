@@ -5,7 +5,7 @@ from uuid import uuid4
 import grpc
 from contracts.common.v1 import metadata_pb2
 from contracts.grpc.v1 import iam_pb2, iam_pb2_grpc, screening_pb2_grpc
-from ..main import build_mock_screening
+from .support import build_mock_screening
 
 
 class AccessCookieTransport(unittest.IsolatedAsyncioTestCase):

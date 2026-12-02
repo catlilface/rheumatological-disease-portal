@@ -146,6 +146,9 @@ func (c *Client) Session(ctx context.Context, l *models.Login, id string) (*mode
 	if e != nil {
 		return nil, failure(e)
 	}
+	if p.GetSubjectId() != l.Actor.ID || p.GetSessionId() != id || p.GetSurvey() == nil {
+		return nil, unavailable()
+	}
 	s := &models.Session{SurveyMeta: models.SurveyMeta{SurveyID: p.Survey.SurveyId, WeightsVersion: p.Survey.WeightsVersion, Disclaimer: p.Disclaimer, DisclaimerVersion: p.DisclaimerVersion}, ID: p.SessionId, Version: int(p.Version), Status: strings.ToLower(strings.TrimPrefix(p.Status.String(), "SESSION_STATUS_")), Interrupted: p.InterruptedByRedFlag, Answers: []models.AnswerValue{}}
 	for _, a := range p.Answers {
 		s.Answers = append(s.Answers, answer(a.Answer))
@@ -182,6 +185,9 @@ func (c *Client) Exact(ctx context.Context, l *models.Login, r models.ResultRef)
 	if e != nil {
 		return models.Result{}, failure(e)
 	}
+	if p.GetSubjectId() != l.Actor.ID || p.GetReference().GetResultId() != r.ID || p.GetReference().GetVersion() != uint64(r.Version) || p.GetSurvey() == nil {
+		return models.Result{}, unavailable()
+	}
 	return result(p), nil
 }
 func (c *Client) Latest(ctx context.Context, l *models.Login, id string) (models.Result, error) {
@@ -192,6 +198,9 @@ func (c *Client) Latest(ctx context.Context, l *models.Login, id string) (models
 	p, e := c.rpc.GetSessionResult(ctx, &api.GetSessionResultRequest{Context: q, SessionId: id})
 	if e != nil {
 		return models.Result{}, failure(e)
+	}
+	if p.GetSubjectId() != l.Actor.ID || p.GetSessionId() != id || p.GetReference() == nil || p.GetSurvey() == nil {
+		return models.Result{}, unavailable()
 	}
 	return result(p), nil
 }
@@ -207,6 +216,9 @@ func (c *Client) History(ctx context.Context, l *models.Login, w models.Window) 
 	}
 	page.Total = int(p.Total)
 	for _, v := range p.Items {
+		if v.GetSubjectId() != l.Actor.ID || v.GetReference() == nil || v.GetSurvey() == nil {
+			return models.Page[models.Result]{}, unavailable()
+		}
 		page.Items = append(page.Items, result(v))
 	}
 	return page, nil
@@ -218,8 +230,14 @@ func (c *Client) Operation(ctx context.Context, l *models.Login, id string) (mod
 	}
 	ctx, q := private(ctx, l)
 	p, e := c.rpc.GetOperation(ctx, &common.GetOperationRequest{Context: q, OperationId: id})
+	if status.Code(e) == codes.PermissionDenied {
+		return op, models.NotFound()
+	}
 	if e != nil {
 		return op, failure(e)
+	}
+	if p.GetOperationId() != id || p.UpdatedAt == nil {
+		return op, unavailable()
 	}
 	op = models.Operation{ID: p.OperationId, State: strings.ToLower(strings.TrimPrefix(p.State.String(), "OPERATION_STATE_")), UpdatedAt: p.UpdatedAt.AsTime(), Resources: []models.Resource{}}
 	for _, r := range p.Resources {

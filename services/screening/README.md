@@ -121,7 +121,7 @@ print(result.level, result.total_score, result.matched_range)
 
 BFF журналирует намерение до отправки в `dev.screening.commands.v1`. У BFF и Screening отдельный 256-битный ключ `screening-command-key` (`make prepare`). Заголовок `mis-screening-signature` содержит HMAC-SHA256: префикс `rheuma.screening-command.v1\0`, затем topic, key, protobuf value и `mis-delivery`, каждый с 8-байтовой big-endian длиной. Только после проверки подписи Screening запрашивает `CheckScreeningCommandAccess` у IAM по mTLS, передавая действие, текущий ресурс и владельца из заблокированной сессии. Kafka не содержит access/refresh-токенов. Смещение подтверждается после фиксации исхода; сбой IAM/БД не подтверждает команду.
 
-Приватные запросы проверяют access-cookie, actor/session, владельца ресурса и решение IAM для этого чтения. Documents разрешён только `GetResult` с точной парой ID/версия, собственным mTLS-сертификатом, `RequestContext.actor` и cookie `portal_session`; ID без токена не даёт доступа. `ListResults` доступен только пациенту с согласием, возвращает все его ревизии в порядке `result_id DESC, version DESC`. Результат PDF не следует искать в архиве BFF или заменять последней версией.
+Приватные запросы проверяют access-cookie, actor/session, владельца ресурса и решение IAM для этого чтения. Сертификатам Documents/Reporting разрешён только `GetResult` с точной парой ID/версия, собственным mTLS-сертификатом, `RequestContext.actor` и cookie `portal_session`; ID без токена не даёт доступа. `ListResults` доступен только пациенту с согласием, возвращает все его ревизии в порядке `result_id DESC, version DESC`. Результат PDF не следует искать в архиве BFF или заменять последней версией.
 
 ### PostgreSQL
 
@@ -151,6 +151,8 @@ BFF журналирует намерение до отправки в `dev.scre
 отказ `RESULT_SNAPSHOT_UNAVAILABLE`.
 
 ### Локальные тесты
+
+`bash services/screening/tests/run_vertical.sh` проверяет реальный путь HTTP → BFF → Kafka → IAM/Screening → PostgreSQL и точное чтение с сертификатом Documents. Нужны Docker Compose, Python 3 и OpenSSL 3 в PATH. Тест создаёт уникальный временный проект, новые ключи и тома, использует свободный loopback-порт, проверяет пустой каталог **до** явной тестовой публикации и удаляет только свои ресурсы.
 
 Загрузчик и чистый расчёт используют стандартную библиотеку Python. Для
 полного набора нужны зависимости из существующего

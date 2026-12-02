@@ -85,7 +85,7 @@ class Screening(rpc.ScreeningQueryServiceServicer):
         return result_message(result)
 
     async def GetResult(self, request, context):
-        subject = await self._subject(request.context, context, allow_documents=True)
+        subject = await self._subject(request.context, context, exact_result=True)
         if not request.result.result_id or not request.result.version:
             await context.abort(StatusCode.INVALID_ARGUMENT, 'An exact result version is required.')
         result = await self._read_result(
@@ -116,8 +116,8 @@ class Screening(rpc.ScreeningQueryServiceServicer):
         return metadata.Operation.FromString(operation.response)
 
     @staticmethod
-    async def _subject(request_context, context, *, allow_documents=False):
-        actor = await principal_for(context, allow_documents=allow_documents)
+    async def _subject(request_context, context, *, exact_result=False):
+        actor = await principal_for(context, exact_result=exact_result)
         if request_context.actor != actor:
             await context.abort(StatusCode.PERMISSION_DENIED, 'Actor mismatch.')
         return actor.subject_id

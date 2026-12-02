@@ -147,6 +147,27 @@ describe('BFF client', () => {
     ])
   })
 
+  it('waits for the Screening owner to commit an acknowledged operation without resubmitting', async () => {
+    vi.useFakeTimers()
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(receipt())
+      .mockResolvedValueOnce(
+        Response.json({ code: 'NOT_FOUND' }, { status: 404 }),
+      )
+      .mockResolvedValueOnce(status('succeeded'))
+    const done = expect(
+      createBffClient(fetcher).start(start)(signal, pending),
+    ).resolves.toMatchObject({ state: 'succeeded' })
+    await vi.advanceTimersByTimeAsync(1000)
+    await done
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/screenings',
+      statusUrl,
+      statusUrl,
+    ])
+  })
+
   it('surfaces the error from a rejected operation', async () => {
     const fetcher = vi
       .fn<typeof fetch>()

@@ -83,6 +83,7 @@ services:
       - BFF_CONTENT_COMMAND_KEY_FILE=/run/command-auth/key
       - CONTENT_GRPC_ADDRESS=content:50051
       - REPORT_PUBLIC_ORIGIN=${NGINX_PUBLIC_ORIGIN:-}
+      - SCREENING_KAFKA_BROKERS=${SCREENING_KAFKA_BROKERS:-kafka:19092}
     healthcheck:
       <<: *health
       test: [CMD, wget, -q, -T, "4", -O, /dev/null, http://127.0.0.1:8000/health]
@@ -129,6 +130,10 @@ services:
     <<: *worker
     image: rdp-screening:mvp
     build: {<<: *build, args: {SERVICE: screening}}
+    environment:
+      PGHOST: postgres
+      KAFKA_BOOTSTRAP_SERVERS: ${SCREENING_KAFKA_BROKERS:-kafka:19092}
+      SCREENING_DEFAULT_SURVEY: ${SCREENING_DEFAULT_SURVEY:-rheuma_screening_v1}
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/screening:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/screening:/run/iam-tls:ro

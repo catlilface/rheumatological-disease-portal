@@ -2,13 +2,15 @@
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 import json
+from pathlib import Path
+import subprocess
 from secrets import token_urlsafe
 import sys
 import time
 from uuid import uuid4
 
 
-def run(port, empty=False):
+def run(port, empty=False, pdf_probe=None):
     token = ''
 
     def http(method, path, body=None, key=None):
@@ -70,6 +72,14 @@ def run(port, empty=False):
     assert get(session)['status'] == 'completed'
     exact = '/results/' + snap['result_id'] + '/versions/1'
     assert get(exact) == snap
+    if pdf_probe:
+        project, leaf = pdf_probe
+        root = Path(leaf).parent.parent
+        subprocess.run(['docker', 'run', '--rm', '-i', '--network', project + '_rpc',
+                        '-v', f'{root}/portal-tls-v3/bff:/test-tls/bff:ro',
+                        '-v', f'{leaf}:/test-tls/documents:ro', project + '-screening',
+                        'python', '-m', 'service.tests.pdf_probe'], text=True, check=True,
+                       input=json.dumps([token, {'result_id': snap['result_id'], 'version': 1}]))
     assert http('GET', exact[:-1] + '3')[0] == 404
     history = get('/me/screening-results?limit=1&offset=1')
     assert history['total'] == 2 and history['items'] == [snap]
@@ -85,4 +95,4 @@ def run(port, empty=False):
 
 
 if __name__ == '__main__':
-    run(int(sys.argv[1]), '--empty' in sys.argv[2:])
+    run(int(sys.argv[1]), '--empty' in sys.argv[2:], sys.argv[3:] if '--pdf-probe' in sys.argv else None)

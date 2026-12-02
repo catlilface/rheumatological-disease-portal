@@ -71,6 +71,7 @@ spec:
           values:
           - bff
           - documents
+          - reporting
     ports:
     - protocol: TCP
       port: 50051

@@ -2,11 +2,11 @@
 import asyncio
 from pathlib import Path
 from contracts.common.v1 import metadata_pb2 as metadata
-from services.screening.main import Screening
-from services.screening.postgres_store import PostgresScreeningStore
-from services.screening.registry import LocalRegistry
-from services.screening.storage import DEMO_DISCLAIMER, DEMO_DISCLAIMER_VERSION, InMemoryScreeningStore
-from services.screening.workflow import ScreeningWorkflow
+from ..main import Screening
+from ..postgres_store import PostgresScreeningStore
+from ..registry import LocalRegistry
+from ..storage import DEMO_DISCLAIMER, DEMO_DISCLAIMER_VERSION, InMemoryScreeningStore
+from ..workflow import ScreeningWorkflow
 
 
 class FixtureScreening(Screening):

@@ -5,8 +5,9 @@ cd "$(dirname "$0")/../../.."
 root=$PWD
 tmp=$(mktemp -d)
 project="screeningtest$(openssl rand -hex 12)"
-export MIS_SECRET_DIR="$tmp/credentials" MIS_BFF_DB=true
+export MIS_SECRET_DIR="$tmp/credentials" MIS_BFF_DB=true MIS_DOCUMENTS_TLS=1
 export IAM_ADMIN_EMAIL='' IAM_ADMIN_PASSWORD='' BFF_CONTENT_COMMANDS_ENABLED=false
+export SCREENING_KAFKA_BROKERS=kafka:19092 BFF_CONTENT_BROKERS=kafka:19092
 cat > "$tmp/test.yaml" <<EOF
 services:
   bff:
@@ -40,4 +41,4 @@ port=$(stack port bff 8000 | awk -F: '{print $NF}')
 python3 "$root/services/screening/tests/journey.py" "$port" --empty
 # Test-only explicit publication. No source material or approval is inferred.
 stack exec -T screening sh -ec 'printf "%s" "Synthetic non-diagnostic test" >/tmp/test-disclaimer; python -m service.publish service/tests/fixtures/example_rules.json --disclaimer-file /tmp/test-disclaimer --disclaimer-version test-v1'
-python3 "$root/services/screening/tests/journey.py" "$port"
+python3 "$root/services/screening/tests/journey.py" "$port" --pdf-probe "$project" "$MIS_SECRET_DIR/portal-tls-v2/documents"
