@@ -36,6 +36,14 @@ def service_authorized(method):
         identity = caller[0] if caller and len(caller) == 1 else None
         if method.__name__ not in SERVICE_METHODS.get(identity, ()):
             context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
+        if identity == b'documents':
+            if (request.resource.resource_type != 'result'
+                    or request.action not in ('getFile', 'downloadFile')
+                    or request.resource.version < 1):
+                context.abort(
+                    grpc.StatusCode.PERMISSION_DENIED,
+                    'Service not authorized',
+                )
         if identity == b'content' and method.__name__ == 'CheckAccess':
             if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation'}:
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
