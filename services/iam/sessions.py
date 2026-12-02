@@ -47,6 +47,16 @@ def can_access(principal, action, resource_type, target, owner):
     return (principal.is_guest or patient) and action in GUEST_ACTIONS.get(resource_type, ())
 
 
+def can_access_document(principal, request):
+    resource = request.resource
+    if (resource.resource_type != 'result' or resource.version < 1
+            or request.action not in ('getFile', 'downloadFile')
+            or request.resource_owner_subject_id != principal.actor.subject_id):
+        return False
+    return principal.is_guest or (list(principal.roles) == [api.USER_ROLE_PATIENT]
+                                  and principal.has_medical_consent)
+
+
 def connect_db():
     return connect(host=os.environ['PGHOST'], database='mis_iam', user='mis_iam_app', timeout=4,
                    password=Path('/run/secrets/db-password').read_text().strip())
@@ -302,26 +312,29 @@ class Authority:
         # A replay must COMMIT the revocation before returning UNAUTHENTICATED.
         raise Denied()
 
-    def check(self, request):
+    def check(self, request, *, audience='bff'):
         actor, resource = request.context.actor, request.resource
         subject, session = identifier(actor.subject_id, 7), identifier(actor.session_id, 7)
         target = identifier(resource.resource_id, 7)
         with self.transaction() as cur:
-            cur.execute('SELECT principal_id,expires_at,revoked_at FROM auth_sessions WHERE id=%s AND access_token_hash=%s AND access_expires_at>%s FOR SHARE', (session, digest(request.access_token), self.clock()))
+            cur.execute('SELECT principal_id,expires_at,revoked_at,access_expires_at FROM auth_sessions WHERE id=%s AND access_token_hash=%s FOR SHARE', (session, digest(request.access_token)))
             row = cur.fetchone()
             at = self.clock()
-            live = row and str(row[0]) == str(subject) and not row[2] and at < row[1]
+            live = row and str(row[0]) == str(subject) and not row[2] and at < min(row[1], row[3])
             allowed = False
             if live:
                 try:
                     p = self.principal(cur, subject, session, row[1], at)
-                    allowed = can_access(p, request.action, resource.resource_type, str(target), request.resource_owner_subject_id)
+                    if audience == 'documents':
+                        allowed = can_access_document(p, request)
+                    else:
+                        allowed = can_access(p, request.action, resource.resource_type, str(target), request.resource_owner_subject_id)
                 except Denied:
                     pass
             reason = 'ALLOW' if allowed else ('ACCESS_DENIED' if live else 'ACCESS_REVOKED')
             cur.execute('''INSERT INTO access_audit(subject_id,session_id,resource_type,resource_id,action,allowed,reason_code,evaluated_at,audience)
-                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'bff') RETURNING id''',
-                        (subject, session, resource.resource_type, target, request.action, allowed, reason, at))
-            expires = min(at + timedelta(seconds=5), row[1]) if allowed else at
+                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
+                        (subject, session, resource.resource_type, target, request.action, allowed, reason, at, audience))
+            expires = min(at + timedelta(seconds=5), row[1], row[3]) if allowed else at
             return api.AccessDecision(decision_id=str(cur.fetchone()[0]), allowed=allowed, reason_code=reason,
                                       evaluated_at=ts(at), expires_at=ts(expires))
