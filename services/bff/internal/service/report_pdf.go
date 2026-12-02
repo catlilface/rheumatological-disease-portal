@@ -14,7 +14,7 @@ import (
 )
 
 // Snapshot only the sections requested; never derive advice or reinterpret scores.
-func reportLines(x models.ReportRequest, r *models.Result, cabinet PatientCabinet) ([]string, error) {
+func SelectedReportLines(x models.ReportRequest, r *models.Result, cabinet ReportRecords) ([]string, error) {
 	lines := []string{"Отчёт"}
 	if x.Result != nil {
 		if r == nil || *x.Result != r.ResultRef {

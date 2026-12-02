@@ -50,7 +50,7 @@ func (s Reports) Snapshot(a *models.Actor, x models.ReportRequest) ([]byte, erro
 			return nil, err
 		}
 	}
-	lines, err := reportLines(x, result, cabinet)
+	lines, err := SelectedReportLines(x, result, cabinet)
 	if err != nil {
 		return nil, err
 	}

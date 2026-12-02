@@ -19,7 +19,7 @@ func TestReportPDFSnapshot(t *testing.T) {
 	}
 	p := PatientCabinet{record: c}
 	spec := models.ReportRequest{Kind: "doctor", From: "2026-03-02", To: "2026-03-02", Sections: []string{"diary"}}
-	lines, err := reportLines(spec, nil, p)
+	lines, err := SelectedReportLines(spec, nil, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,12 +34,12 @@ func TestReportPDFSnapshot(t *testing.T) {
 	ref := models.ResultRef{ID: "source", Version: 3}
 	result := models.Result{ResultRef: ref, SurveyMeta: models.SurveyMeta{Disclaimer: "Тестовая оговорка"}}
 	spec = models.ReportRequest{Kind: "screening", Result: &ref}
-	lines, err = reportLines(spec, &result, PatientCabinet{})
+	lines, err = SelectedReportLines(spec, &result, nil)
 	if err != nil || !strings.Contains(strings.Join(lines, "\n"), result.Disclaimer) {
 		t.Fatal("missing source disclaimer")
 	}
 	result.Version++
-	if _, err := reportLines(spec, &result, PatientCabinet{}); err == nil {
+	if _, err := SelectedReportLines(spec, &result, nil); err == nil {
 		t.Fatal("accepted different result version")
 	}
 }
