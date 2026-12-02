@@ -200,6 +200,7 @@ export function PatientData({ session }: { session: string }) {
     ),
   )
   const change = useBffCommand<void>()
+  const [confirmWithdrawal, setConfirmWithdrawal] = useState(false)
   function save(task: Command<unknown>) {
     void change.run(async (signal, pending) => {
       await task(signal, pending)
@@ -232,6 +233,33 @@ export function PatientData({ session }: { session: string }) {
             medications={profile.state.data.medications}
             {...action}
           />
+          <section aria-label="Медицинское согласие">
+            <p>
+              После отзыва во всех ваших сессиях закроется доступ к медицинским
+              данным кабинета и врачебным отчётам.
+            </p>
+            <label>
+              <input
+                type="checkbox"
+                checked={confirmWithdrawal}
+                disabled={change.busy}
+                onChange={(event) => setConfirmWithdrawal(event.target.checked)}
+              />
+              Подтверждаю отзыв согласия на обработку медицинских данных
+            </label>
+            <button
+              type="button"
+              disabled={!confirmWithdrawal || change.busy}
+              onClick={() =>
+                void change.run(
+                  (signal) => bff.withdrawConsent(session, signal),
+                  false,
+                )
+              }
+            >
+              Отозвать согласие
+            </button>
+          </section>
         </div>
       ) : (
         <RequestStatus {...profile.state} onRetry={profile.reload} />

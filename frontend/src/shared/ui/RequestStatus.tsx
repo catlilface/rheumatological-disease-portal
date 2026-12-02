@@ -17,13 +17,15 @@ export function RequestStatus({
   const message =
     code === 'SESSION_REQUIRED'
       ? t('api.sessionRequired')
-      : code === 'NOT_FOUND'
-        ? t('api.notFound')
-        : code === 'SESSION_VERSION_CONFLICT'
-          ? t('api.versionConflict')
-          : code === 'DISCLAIMER_VERSION_MISMATCH'
-            ? t('api.disclaimerChanged')
-            : t('api.error')
+      : code === 'CONSENT_REQUIRED'
+        ? t('api.consentRequired')
+        : code === 'NOT_FOUND'
+          ? t('api.notFound')
+          : code === 'SESSION_VERSION_CONFLICT'
+            ? t('api.versionConflict')
+            : code === 'DISCLAIMER_VERSION_MISMATCH'
+              ? t('api.disclaimerChanged')
+              : t('api.error')
   return (
     <div>
       <p role="alert">{message}</p>

@@ -319,6 +319,13 @@ export function createBffClient(
       )
       await request(path, signal, { ...init, method: 'PUT' })
     },
+    async withdrawConsent(session: string, signal: AbortSignal) {
+      await request(prefix + '/me/medical-data-consent', signal, {
+        method: 'DELETE',
+        headers: { 'X-Portal-Request': '1', ...sessionHeaders(session) },
+      })
+      notifySessionChange(true)
+    },
     async signOut(session: string, signal: AbortSignal) {
       await request(prefix + '/auth/session', signal, {
         method: 'DELETE',
