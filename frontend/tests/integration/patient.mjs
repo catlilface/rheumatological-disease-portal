@@ -8,6 +8,13 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true })
 try {
   const context = await browser.newContext()
   const page = await context.newPage()
+  const patientName = page
+    .getByRole('region', { name: 'Профиль пациента', exact: true })
+    .getByText('Тестовый пациент', { exact: true })
+  const medicationDose = page
+    .getByRole('listitem')
+    .filter({ has: page.getByText('Тестовый препарат', { exact: true }) })
+    .getByText('тест', { exact: true })
   await page.goto(origin + '/cabinet')
   await page.getByRole('button', { name: 'Войти в кабинет' }).waitFor()
   const email = `${randomUUID()}@example.test`
@@ -62,14 +69,14 @@ try {
   await page.reload()
   await page.getByLabel('Имя', { exact: true }).fill('Тестовый пациент')
   await page.getByRole('button', { name: 'Сохранить профиль' }).click()
-  await page.getByRole('heading', { name: 'Тестовый пациент' }).waitFor()
+  await patientName.waitFor()
   await page.getByText('Добавить препарат', { exact: true }).click()
   await page.getByLabel('Название препарата').fill('Тестовый препарат')
   await page.getByLabel('Дозировка').fill('тест')
   await page.getByLabel('Время приёма').fill('09:00')
   await page.getByLabel('Дата начала').fill('2026-01-01')
   await page.getByRole('button', { name: 'Сохранить препарат' }).click()
-  await page.getByText('Тестовый препарат — тест').waitFor()
+  await medicationDose.waitFor()
   await page.getByRole('link', { name: 'Результат 1, версия 1' }).waitFor()
   assert(
     (await context.cookies()).some(
@@ -78,7 +85,7 @@ try {
   )
   await page.getByRole('button', { name: 'Выйти', exact: true }).click()
   await page.getByLabel('Электронная почта').fill(email)
-  await page.getByLabel('Пароль').fill(password)
+  await page.getByLabel('Пароль', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Войти в кабинет' }).click()
   await page.getByRole('link', { name: 'Результат 1, версия 1' }).click()
   await page.getByRole('heading', { name: 'Результат анкеты' }).waitFor()
@@ -89,7 +96,7 @@ try {
   const other = await context.newPage()
   await other.goto(origin + '/cabinet')
   await page.goto(origin + '/cabinet')
-  await page.getByRole('heading', { name: 'Тестовый пациент' }).waitFor()
+  await patientName.waitFor()
   await page.getByText('Добавить препарат', { exact: true }).click()
   await page.getByLabel('Название препарата').fill('Старый черновик')
   await page.getByLabel('Дозировка').fill('тест')
@@ -135,10 +142,10 @@ try {
   await other.getByRole('button', { name: 'Выйти', exact: true }).click()
   await page.getByRole('button', { name: 'Войти в кабинет' }).waitFor()
   await other.getByLabel('Электронная почта').fill(email)
-  await other.getByLabel('Пароль').fill(password)
+  await other.getByLabel('Пароль', { exact: true }).fill(password)
   await other.getByRole('button', { name: 'Войти в кабинет' }).click()
-  await page.getByRole('heading', { name: 'Тестовый пациент' }).waitFor()
-  await page.getByText('Тестовый препарат — тест').waitFor()
+  await patientName.waitFor()
+  await medicationDose.waitFor()
   console.log(
     'PASS: patient journey, result explanation and cross-tab cabinet isolation',
   )

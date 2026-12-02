@@ -280,17 +280,20 @@ export function createBffClient(
         },
         key,
       )
-      let response: Response
-      try {
-        response = await send(path, signal, init)
-      } catch (error) {
-        if (!expired(error)) throw error
+      async function registerGuest() {
         const current = await sessionResolver(false)(signal)
         if (current.kind !== 'guest') {
           notifySessionChange(true)
           throw new BffError('SESSION_CHANGED', 409)
         }
-        response = await send(path, signal, init)
+        return send(path, signal, init)
+      }
+      let response: Response
+      try {
+        response = await registerGuest()
+      } catch (error) {
+        if (!expired(error)) throw error
+        response = await registerGuest()
       }
       const principal = await json<Principal>(response)
       notifySessionChange(true)
