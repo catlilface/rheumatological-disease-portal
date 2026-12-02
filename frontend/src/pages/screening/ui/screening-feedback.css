@@ -1,0 +1,106 @@
+.screening-feedback__sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.screening-action {
+  display: inline-grid;
+}
+
+.screening-action > span {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.screening-action > [aria-hidden='true'] {
+  visibility: hidden;
+}
+
+.portal-flow .screening-action[aria-busy='true'] {
+  cursor: progress;
+  opacity: 1;
+}
+
+.screening-feedback__spinner {
+  display: inline-block;
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+.screening-skeleton,
+.screening-question__progress {
+  visibility: hidden;
+  animation: screening-feedback-reveal 0s 160ms forwards;
+}
+
+.screening-skeleton,
+.screening-question {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.screening-skeleton__line {
+  inline-size: min(100%, 30rem);
+}
+
+.screening-skeleton__line--short {
+  inline-size: min(70%, 18rem);
+}
+
+.screening-skeleton__card {
+  min-block-size: 5.5rem;
+  border-radius: 1rem;
+}
+
+.screening-skeleton__button {
+  inline-size: 10rem;
+  min-block-size: 2.75rem;
+  border-radius: 999px;
+}
+
+.screening-question {
+  position: relative;
+}
+
+.portal-flow .screening-question__field {
+  padding-inline-end: 2.25rem;
+}
+
+.screening-question__progress {
+  position: absolute;
+  inset-block-start: 1.65rem;
+  inset-inline-end: 0.85rem;
+  display: flex;
+  color: var(--color-accent);
+  animation-delay: 350ms;
+}
+
+@keyframes screening-feedback-reveal {
+  to {
+    visibility: visible;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .screening-action[aria-busy='true'] .screening-feedback__spinner,
+  .screening-question__progress .screening-feedback__spinner {
+    animation: screening-feedback-spin 800ms linear infinite;
+  }
+
+  @keyframes screening-feedback-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+}
