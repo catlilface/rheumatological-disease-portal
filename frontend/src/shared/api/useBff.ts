@@ -73,6 +73,12 @@ export function useBffCommand<T>() {
     busy: state.status === 'loading' || state.status === 'pending',
     retryable,
     run,
+    reset: () => {
+      if (active.current) return false
+      last.current = null
+      setState({ status: 'idle' })
+      return true
+    },
     retry: () => {
       if (last.current && retryable) void run(last.current)
     },

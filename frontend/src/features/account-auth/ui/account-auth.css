@@ -1,0 +1,387 @@
+.account-auth {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: min(100%, 57rem);
+  margin-inline: auto;
+  padding: clamp(0.65rem, 3.2vw, 2.5rem) 0.125rem clamp(1rem, 4vw, 3rem);
+  justify-items: center;
+}
+
+.account-auth__backdrop {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: clip;
+  mask-image: radial-gradient(ellipse closest-side, #000 49%, transparent 100%);
+  pointer-events: none;
+}
+
+.account-auth__backdrop::before,
+.account-auth__backdrop::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: '';
+}
+
+.account-auth__backdrop::before {
+  background:
+    radial-gradient(
+      ellipse 48% 27% at 29% 42%,
+      light-dark(rgb(123 202 225 / 72%), rgb(29 126 163 / 64%)),
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 47% 25% at 69% 63%,
+      light-dark(rgb(132 214 191 / 55%), rgb(36 131 107 / 53%)),
+      transparent 100%
+    );
+  filter: blur(clamp(0.55rem, 2vw, 1.6rem));
+  transform: rotate(-12deg);
+}
+
+.account-auth__backdrop::after {
+  background: radial-gradient(
+    ellipse 50% 11% at 52% 56%,
+    light-dark(rgb(255 255 255 / 90%), rgb(148 220 234 / 26%)),
+    transparent 100%
+  );
+  filter: blur(0.7rem);
+  transform: rotate(-23deg);
+}
+
+.account-auth__panel {
+  display: grid;
+  gap: 1.25rem;
+  width: min(100%, 30rem);
+  padding: clamp(1.15rem, 4.5vw, 2.35rem);
+  border-radius: clamp(1.35rem, 4vw, 2rem);
+  background:
+    linear-gradient(
+      156deg,
+      light-dark(rgb(255 255 255 / 48%), rgb(154 217 238 / 17%)),
+      transparent 57%
+    ),
+    light-dark(rgb(247 253 255 / 35%), rgb(17 43 57 / 58%));
+  box-shadow:
+    inset 0 1px 2px var(--glass-glint),
+    inset 0 -1px 2px color-mix(in srgb, var(--glass-outline) 55%, transparent),
+    0 1.25rem 3.75rem var(--glass-cast);
+  backdrop-filter: blur(17px) saturate(145%);
+}
+
+.account-auth__panel h1 {
+  font-size: clamp(1.75rem, 4vw, 2.7rem);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.account-auth__form,
+.account-auth__fields,
+.account-auth__field {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.account-auth__fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.account-auth__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.account-auth__field {
+  position: relative;
+  gap: 0.3rem;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.account-auth__field input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.6rem 0.85rem;
+  border: 0;
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--color-surface) 68%, transparent);
+  box-shadow: inset 0 1px 3px var(--glass-cast);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.account-auth__field::after {
+  position: absolute;
+  inset-inline: 0.85rem;
+  bottom: 0.075rem;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    light-dark(#277991, #92deed) 32%,
+    light-dark(#23776d, #8ee8d5) 66%,
+    transparent
+  );
+  box-shadow: 0 2px 6px
+    light-dark(rgb(50 164 190 / 50%), rgb(103 203 227 / 45%));
+  opacity: 0;
+  pointer-events: none;
+  content: '';
+}
+
+.account-auth__field:focus-within::after {
+  opacity: 1;
+}
+
+.account-auth__field input:focus {
+  outline: none;
+  background-color: light-dark(rgb(223 247 249 / 90%), rgb(41 80 94 / 93%));
+  background-image: linear-gradient(
+    150deg,
+    light-dark(rgb(255 255 255 / 77%), rgb(154 211 229 / 23%)),
+    transparent 66%
+  );
+  box-shadow:
+    inset 0 1px 2px var(--glass-glint),
+    0 5px 16px light-dark(rgb(66 165 186 / 24%), rgb(1 17 26 / 40%));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .account-auth__field input {
+    transition:
+      background-color 200ms ease,
+      box-shadow 230ms ease;
+  }
+
+  .account-auth__field::after {
+    transform: scaleX(0.28);
+    transition:
+      transform 330ms cubic-bezier(0.2, 0.7, 0.3, 1),
+      opacity 180ms ease;
+  }
+
+  .account-auth__field:focus-within::after {
+    transform: scaleX(1);
+  }
+}
+
+.account-auth__policy {
+  padding: 0.85rem;
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--color-surface) 52%, transparent);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.account-auth__policy p + p {
+  margin-top: 0.35rem;
+}
+
+.account-auth__consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin-top: 0.65rem;
+}
+
+.account-auth__consent input {
+  flex: none;
+  margin: 0.35em 0 0;
+  accent-color: var(--color-accent);
+}
+
+.account-auth__panel button {
+  --auth-shine: light-dark(rgb(220 250 255 / 36%), rgb(255 255 255 / 42%));
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 3rem;
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  color: var(--color-highlight);
+  background: linear-gradient(
+    160deg,
+    var(--action-tint),
+    var(--color-accent) 78%
+  );
+  box-shadow:
+    inset 0 1px 0 var(--action-shine),
+    0 4px 12px var(--glass-cast);
+  font-weight: 700;
+}
+
+.account-auth__panel button::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 48% 135% at var(--auth-shine-x, 50%) var(--auth-shine-y, 0%),
+    var(--auth-shine),
+    transparent 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  content: '';
+}
+
+.account-auth__panel button:focus-visible:not(:disabled)::before {
+  opacity: 1;
+}
+
+.account-auth__panel button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.account-auth__panel .account-auth__mode {
+  --auth-shine: light-dark(rgb(116 202 223 / 43%), rgb(116 202 223 / 27%));
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-surface) 51%, transparent);
+  box-shadow:
+    inset 0 1px 1px var(--glass-glint),
+    inset 0 -1px 1px color-mix(in srgb, var(--glass-outline) 65%, transparent),
+    0 3px 12px var(--glass-cast);
+}
+
+@media (hover: hover) {
+  .account-auth__panel button:hover:not(:disabled)::before {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .account-auth__backdrop::before {
+    animation: account-tide 8s ease-in-out infinite alternate;
+  }
+
+  .account-auth__backdrop::after {
+    animation: account-sheen 7s ease-in-out infinite alternate;
+  }
+
+  .account-auth__panel button::before {
+    transition: opacity 180ms ease;
+  }
+}
+
+@keyframes account-tide {
+  from {
+    transform: translate(-4%, 0) rotate(-17deg);
+  }
+
+  to {
+    transform: translate(4%, -3%) rotate(-5deg);
+  }
+}
+
+@keyframes account-sheen {
+  from {
+    transform: translateY(3%) rotate(-29deg);
+  }
+
+  to {
+    transform: translateY(-4%) rotate(-15deg);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .account-auth__backdrop {
+    display: none;
+  }
+
+  .account-auth__panel,
+  .account-auth__field input,
+  .account-auth__field input:focus,
+  .account-auth__policy {
+    background: var(--color-surface);
+  }
+
+  .account-auth__panel {
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .account-auth__panel button,
+  .account-auth__field input {
+    border: 1px solid ButtonText;
+  }
+
+  .account-auth__field input:focus {
+    outline: 2px solid Highlight;
+  }
+}
+
+.account-auth__skeleton {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.account-auth__placeholder--label,
+.account-auth__placeholder--hint {
+  width: min(100%, 8.5rem);
+  height: 1.5rem;
+  border-radius: 0.4rem;
+}
+
+.account-auth__placeholder--hint {
+  width: min(100%, 14rem);
+}
+
+.account-auth__placeholder--input,
+.account-auth__placeholder--policy {
+  height: 3rem;
+  border-radius: 0.85rem;
+}
+
+.account-auth__placeholder--policy {
+  height: 7rem;
+}
+
+.account-auth__placeholder--button {
+  height: 3rem;
+  border-radius: 999px;
+}
+
+.account-auth__password input {
+  padding-inline-end: 6rem;
+}
+
+.account-auth__panel .account-auth__password-toggle {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: 0.2rem;
+  bottom: 0.125rem;
+  min-height: 2.75rem;
+  padding-inline: 0.65rem;
+  border-radius: 0.75rem;
+  color: var(--color-accent);
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.account-auth__panel .account-auth__password-toggle::before {
+  display: none;
+}
+
+.account-auth__password-toggle:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.account-auth__password-toggle:focus-visible {
+  outline-offset: -2px;
+}

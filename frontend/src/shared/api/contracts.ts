@@ -118,3 +118,9 @@ export type Operation = {
   updated_at: string
   error?: { code: string; message: string }
 }
+
+export type MedicalDataPolicy = {
+  version: string
+  text: string
+  document_url: string
+}
