@@ -53,8 +53,9 @@ def main():
                                                 database='mis_content', user='mis_content_app',
                                                 password=os.environ['CONTENT_TEST_PASSWORD'], timeout=5)
         if '--community' in sys.argv:
-            test = test_read_transport.ReadTransport('test_http_bff_commands_and_published_reads')
-            return not unittest.TextTestRunner(verbosity=2).run(test).wasSuccessful()
+            suite = unittest.TestSuite(test_read_transport.ReadTransport(name) for name in (
+                'test_community_revoked_session_at_consumption', 'test_http_bff_commands_and_published_reads'))
+            return not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
         suite = unittest.defaultTestLoader.loadTestsFromModule(test_go_container_permissions)
         suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(test_kafka))
         suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(test_read_transport))
