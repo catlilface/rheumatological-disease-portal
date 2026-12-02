@@ -623,6 +623,7 @@ paths:
         '401': *session401
         '403': *patient403
         '500': *internal500
+        '503': &cabinetRead503 {description: 'Недоступен IAM или сервис кабинета. Медицинские данные не возвращаются.', content: *errorBody}
     put:
       tags: [Кабинет и дневник]
       operationId: finishOnboarding
@@ -645,8 +646,10 @@ paths:
       operationId: listDiaryEntries
       summary: Получить записи дневника
       description: Возвращает записи текущего пациента. Границы периода `from_date` и `to_date` включительны и относятся к локальным датам пациента.
-      parameters: &period [*limit, *offset, &from {$ref: '#/components/parameters/From'}, &to {$ref: '#/components/parameters/To'}]
+      parameters: [*sessionHint, *limit, *offset, &from {$ref: '#/components/parameters/From'}, &to {$ref: '#/components/parameters/To'}]
       responses:
+        '409': *changed409
+        '503': *cabinetRead503
         '200': {description: Записи дневника, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/DiaryPage'}}}}
         '400': *host400
         '401': *session401
@@ -674,9 +677,12 @@ paths:
     get:
       tags: [Кабинет и дневник]
       operationId: getDiaryEntry
+      parameters: [*sessionHint]
       summary: Прочитать запись
       description: Возвращает дату, показатели и заметку одной записи дневника по `entry_id`. Запись доступна только её владельцу.
       responses:
+        '409': *changed409
+        '503': *cabinetRead503
         '200': {description: Запись, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/DiaryEntry'}}}}
         '400': *host400
         '401': *session401
@@ -721,8 +727,10 @@ paths:
       operationId: listMedications
       summary: Получить список препаратов
       description: Возвращает препараты текущего пациента. Для каждого указана схема приёма с дозой, временем и датами.
-      parameters: &page [*limit, *offset]
+      parameters: [*sessionHint, *limit, *offset]
       responses:
+        '409': *changed409
+        '503': *cabinetRead503
         '200': {description: Препараты, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/MedicationPage'}}}}
         '400': *host400
         '401': *session401
@@ -784,8 +792,10 @@ paths:
       operationId: listDoses
       summary: Посмотреть журнал приёмов
       description: Возвращает расписание и отметки за сегодня в часовом поясе пациента. Для другого периода передайте обе даты включительно (не более одного года между границами). Фильтр `status=missed` оставляет только отмеченные пропуски.
-      parameters: [*limit, *offset, *from, *to, {in: query, name: status, schema: {enum: [scheduled, taken, missed]}}, {in: query, name: medication_id, schema: *id}]
+      parameters: [*sessionHint, *limit, *offset, *from, *to, {in: query, name: status, schema: {enum: [scheduled, taken, missed]}}, {in: query, name: medication_id, schema: *id}]
       responses:
+        '409': *changed409
+        '503': *cabinetRead503
         '200': {description: Слоты приёма и отметки, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/DosePage'}}}}
         '400': *host400
         '401': *session401
@@ -814,9 +824,13 @@ paths:
     get:
       tags: [Напоминания и уведомления]
       operationId: getReminderSettings
+      parameters: [*sessionHint]
       summary: Проверить напоминания
       description: Показывает, включены ли напоминания, какой часовой пояс и какие каналы доставки выбраны.
       responses:
+        '409': *changed409
+        '422': {description: Некорректный UUID сессии формы, content: *errorBody}
+        '503': *cabinetRead503
         '200': {description: Настройки, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/ReminderSettings'}}}}
         '400': *host400
         '401': *session401
@@ -844,8 +858,10 @@ paths:
       operationId: listNotifications
       summary: Получить уведомления
       description: Возвращает уведомления, уже доставленные пациенту внутри портала. Для списка непрочитанных укажите `unread=true`.
-      parameters: [*limit, *offset, {in: query, name: unread, schema: {type: boolean, default: false}, description: При true — только непрочитанные}]
+      parameters: [*sessionHint, *limit, *offset, {in: query, name: unread, schema: {type: boolean, default: false}, description: При true — только непрочитанные}]
       responses:
+        '409': *changed409
+        '503': *cabinetRead503
         '200': {description: Уведомления пациента, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/NotificationPage'}}}}
         '400': *host400
         '401': *session401
@@ -993,7 +1009,7 @@ paths:
       summary: Посмотреть темы
       description: Возвращает опубликованные темы постранично. Для чтения форума сессия не нужна.
       security: []
-      parameters: *page
+      parameters: &page [*limit, *offset]
       responses:
         '200': {description: Темы, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/TopicPage'}}}}
         '400': *host400

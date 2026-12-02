@@ -19,7 +19,6 @@ import (
 	"portal/bff/cmd/config"
 	"portal/bff/internal/handler/middleware"
 	"portal/bff/internal/models"
-	cabinetremote "portal/bff/internal/repo/cabinet"
 	"portal/bff/internal/repo/reports"
 	"portal/bff/internal/repo/screening"
 	"portal/bff/internal/service"
@@ -37,7 +36,7 @@ type API struct {
 	reportDocs      *reports.Client
 	community       CommunityPort
 	editorial       ContentEditor
-	cabinet         *cabinetremote.Client
+	cabinet         CabinetOwner
 	remoteScreening *screening.Client
 	screenings      Screenings
 	reports         service.Reports

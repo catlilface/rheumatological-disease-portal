@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	pb "portal/bff/internal/gen/cabinetv1"
 	"portal/bff/internal/models"
-	cabinetremote "portal/bff/internal/repo/cabinet"
 	"portal/bff/internal/service"
 )
 
@@ -22,7 +21,7 @@ func (c *call) cabinetTarget() string {
 	}
 	return ""
 }
-func (a *API) CabinetRemote(client *cabinetremote.Client) { a.cabinet = client }
+func (a *API) RemoteCabinet(client CabinetOwner) { a.cabinet = client; a.Cabinet(service.Cabinets{}) }
 
 func cabinetCommand[T any](a *API, s service.Cabinets, id string, apply func(patient, *call, T) ([]models.Resource, error)) {
 	a.on(id, member, bind(func(c *call, x T) (any, error) {

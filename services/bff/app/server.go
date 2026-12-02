@@ -74,7 +74,7 @@ func production(config.Settings) (dependencies, error) {
 		db.Close()
 		return dependencies{}, err
 	}
-	brokers := os.Getenv("REPORT_BROKERS")
+	brokers = os.Getenv("REPORT_BROKERS")
 	if brokers == "" {
 		brokers = "kafka:19092"
 	}

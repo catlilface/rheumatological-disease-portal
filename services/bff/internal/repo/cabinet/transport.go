@@ -96,6 +96,9 @@ func Dial(addr, dir, broker string, key []byte) (*Client, error) {
 func (c *Client) Close() { c.kafka.Close(); c.conn.Close() }
 func unavailable() error { return models.Fail(models.Unavailable, "CABINET_UNAVAILABLE") }
 func (c *Client) Read(ctx context.Context, l *service.Login, q *pb.CabinetQuery) (json.RawMessage, error) {
+	if c == nil {
+		return nil, unavailable()
+	}
 	q.SessionId = l.SessionID
 	view, err := c.queries.Read(metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+l.Access), q)
 	if err != nil {
@@ -137,7 +140,8 @@ func (c *Client) Submit(ctx context.Context, l *service.Login, key, action, targ
 	if result, e := lookup(); !missing(e) {
 		return result, e
 	}
-	cmd := Command{l.Actor.ID, l.SessionID, key, action, target, uid(), uid(), time.Now().UTC(), fp, body}
+	cmd := Command{Subject: l.Actor.ID, Session: l.SessionID, Key: key, Action: action, Target: target,
+		ID: uid(), Operation: uid(), Issued: time.Now().UTC(), Fingerprint: fp, Body: body}
 	raw, e := json.Marshal(cmd)
 	if e != nil {
 		return models.OperationKey{}, e

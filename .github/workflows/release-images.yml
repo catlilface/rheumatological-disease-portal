@@ -71,7 +71,8 @@ jobs:
           for service in $(jq -r '.services | keys[]' "$RUNNER_TEMP/release.json"); do
             source=$(jq -er --arg s "$service" '.services[$s].image' "$RUNNER_TEMP/source.json")
             target=$(jq -er --arg s "$service" '.services[$s].image' "$RUNNER_TEMP/release.json")
-            if ! jq -e --arg s "$service" '.services[$s].build' "$RUNNER_TEMP/source.json" > /dev/null; then
+            # A second service may run another executable in the same built image (cabinet/BFF).
+            if ! jq -e --arg image "$source" 'any(.services[]; .image == $image and .build != null)' "$RUNNER_TEMP/source.json" > /dev/null; then
               docker pull "$source"
             fi
             docker tag "$source" "$target"

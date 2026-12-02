@@ -73,12 +73,13 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 		Results:           repo.New[service.OwnedResult, models.Result](),
 		Explanations:      repo.New[service.OwnedResult, service.Explanation](),
 	}
-	cabinets := service.Cabinets{Runtime: runtime, Records: repo.New[string, *models.Cabinet]()}
-	if deps.archive != nil {
-		if deps.demo {
+	var cabinets service.Cabinets
+	if deps.demo {
+		cabinets = service.Cabinets{Runtime: runtime, Records: repo.New[string, *models.Cabinet]()}
+		if deps.archive != nil {
 			screening.Archive = deps.archive
+			cabinets.Archive = deps.archive
 		}
-		cabinets.Archive = deps.archive
 	}
 	if deps.demo {
 		api.Screening(screening)
@@ -100,8 +101,11 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 		api.RemoteContent(nil)
 		api.Editorial(nil)
 	}
-	api.CabinetRemote(deps.cabinet)
-	api.Cabinet(cabinets)
+	if deps.demo {
+		api.Cabinet(cabinets)
+	} else {
+		api.RemoteCabinet(deps.cabinet)
+	}
 	reportService := service.Reports{
 		Runtime:  runtime,
 		Results:  screening,

@@ -36,6 +36,7 @@ python3 services/cabinet/test-flow.py "$url" "$tmp/restart.json"
 "${dc[@]}" up -d --wait cabinet bff
 python3 services/cabinet/test-flow.py "http://$("${dc[@]}" port bff 8000)" "$tmp/restart.json" resume
 docker run --rm --network "${COMPOSE_PROJECT_NAME}_rpc" -v "$PWD/services/cabinet/test-private.py:/app/check.py:ro" -v "$MIS_SECRET_DIR/portal-tls-v4/bff:/test-certs/bff:ro" -v "$MIS_SECRET_DIR/portal-tls-v4/cabinet:/test-certs/cabinet:ro" -v "$MIS_SECRET_DIR/portal-tls-v4/reporting:/test-certs/reporting:ro" "$COMPOSE_PROJECT_NAME-iam:test" python /app/check.py
+"${dc[@]}" exec -T iam python -m unittest service.tests.test_content_access service.tests.test_policy
 if [ "${CABINET_TEST_BROWSER:-0}" = 1 ]; then
  "${dc[@]}" build frontend
  "${dc[@]}" up -d --wait frontend

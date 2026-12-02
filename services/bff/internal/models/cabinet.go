@@ -321,13 +321,15 @@ func (c Cabinet) Doses(p Period, status, med string, w Window, now time.Time) (P
 	if e != nil || e2 != nil || to.After(from.AddDate(1, 0, 0)) {
 		return Page[Dose]{}, Fail(Invalid, "INVALID_DATE_RANGE")
 	}
-	candidates := map[string]Dose{}
-	c.eachDose(from, to.AddDate(0, 0, 1), med, false, func(d Dose, _ time.Time) { candidates[d.ID] = d })
-	for id, d := range c.slots {
-		candidates[id] = d
-	}
 	var rows []Dose
-	for _, d := range candidates {
+	if status == "" || status == scheduledDose {
+		c.eachDose(from, to.AddDate(0, 0, 1), med, false, func(d Dose, _ time.Time) {
+			if _, marked := c.slots[d.ID]; !marked {
+				rows = append(rows, d)
+			}
+		})
+	}
+	for _, d := range c.slots {
 		if (med == "" || d.Medication == med) && (status == "" || d.Status == status) && p.Contains(d.Scheduled.In(tz).Format(time.DateOnly)) {
 			rows = append(rows, d)
 		}
@@ -358,17 +360,15 @@ func (c *Cabinet) Mark(key string, x Intake, now time.Time) ([]Resource, error) 
 }
 
 func (c Cabinet) NoticesAt(unread bool, w Window, now time.Time) Page[Notification] {
-	all := map[string]Notification{}
+	var rows []Notification
 	c.eachDose(time.Time{}, now.Add(time.Nanosecond), "", true, func(d Dose, created time.Time) {
-		if _, marked := c.slots[d.ID]; !created.IsZero() && !created.After(now) && !marked {
-			all[d.ID] = notice(d, created)
+		_, marked := c.slots[d.ID]
+		_, saved := c.notices[d.ID]
+		if !created.IsZero() && !created.After(now) && !marked && !saved {
+			rows = append(rows, notice(d, created))
 		}
 	})
-	for id, n := range c.notices {
-		all[id] = n
-	}
-	var rows []Notification
-	for _, n := range all {
+	for _, n := range c.notices {
 		if !unread || !n.Read {
 			rows = append(rows, n)
 		}

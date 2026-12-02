@@ -47,7 +47,7 @@ func TestCabinetReceiptSurvivesBFFRestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		api, err := build(root, config.Defaults(), dependencies{auth: patient, archive: db})
+		api, err := build(root, config.Defaults(), dependencies{auth: patient, archive: db, demo: true})
 		if err != nil {
 			t.Fatal(err)
 		}

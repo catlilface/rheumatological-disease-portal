@@ -2,8 +2,10 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
+	pb "portal/bff/internal/gen/cabinetv1"
 	"portal/bff/internal/models"
 	"portal/bff/internal/service"
 	"portal/bff/pkg/idempotency"
@@ -21,6 +23,11 @@ type Identity interface {
 	SetRole(ctx context.Context, access, email, role string) error
 	WithdrawConsent(ctx context.Context, access string) error
 	Check(ctx context.Context, login *service.Login, action string, resource models.Resource, owner string) (time.Time, error)
+}
+
+type CabinetOwner interface {
+	Read(context.Context, *service.Login, *pb.CabinetQuery) (json.RawMessage, error)
+	Submit(context.Context, *service.Login, string, string, string, idempotency.Fingerprint, json.RawMessage) (models.OperationKey, error)
 }
 
 type Operations interface {

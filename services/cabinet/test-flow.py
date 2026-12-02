@@ -83,6 +83,12 @@ path = '/me/diary-entries/' + eid
 a.cmd('PUT', path, dict(entry, notes='fixture'))
 assert a.send('GET', path)['data']['notes'] == 'fixture'
 b.send('GET', path, expected=404)
+# Old tab after the browser switched accounts: apply the same guard to reads.
+fresh = b.session
+b.session = a.session
+for stale_read in (path, '/me/diary-entries', '/me/medications', '/me/doses', '/me/reminder-settings', '/me/notifications'):
+    assert b.send('GET', stale_read, expected=409)['code'] == 'SESSION_CHANGED'
+b.session = fresh
 assert b.cmd('DELETE', path, state='rejected')['error']['code'] == 'NOT_FOUND'
 assert not b.send('GET', '/me/notifications')['items']
 b.send('GET', '/operations/cabinet/' + added['operation_id'], expected=404)
