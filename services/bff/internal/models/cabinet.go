@@ -5,12 +5,13 @@ import (
 	"slices"
 	"time"
 	_ "time/tzdata"
+	"unicode/utf8"
 )
 
 const (
 	scheduledDose      = "scheduled"
 	reminderChannel    = "in_app"
-	reminderText       = "Демонстрационное напоминание"
+	reminderText       = "Запланирован приём препарата"
 	doseDateTimeLayout = time.DateOnly + " " + "15:04"
 )
 
@@ -21,6 +22,13 @@ type ReminderSettings struct {
 }
 
 func (x ReminderSettings) Validate() error {
+	seen := map[string]bool{}
+	for _, ch := range x.Channels {
+		if (ch != "in_app" && ch != "push" && ch != "email") || seen[ch] {
+			return Fail(Invalid, "VALIDATION_ERROR")
+		}
+		seen[ch] = true
+	}
 	if _, err := time.LoadLocation(x.Timezone); err != nil || x.Timezone == "" || x.Timezone == "Local" || x.Enabled && len(x.Channels) == 0 {
 		return Fail(Invalid, "VALIDATION_ERROR")
 	}
@@ -36,6 +44,25 @@ type Regimen struct {
 }
 
 func (x Regimen) Validate() error {
+	if x.Name == "" || x.Dose == "" || utf8.RuneCountInString(x.Name) > 200 || utf8.RuneCountInString(x.Dose) > 200 || len(x.Times) == 0 || len(x.Times) > 24*60 {
+		return Fail(Invalid, "VALIDATION_ERROR")
+	}
+	seen := map[string]bool{}
+	for _, local := range x.Times {
+		t, e := time.Parse("15:04", local)
+		if e != nil || t.Format("15:04") != local || seen[local] {
+			return Fail(Invalid, "VALIDATION_ERROR")
+		}
+		seen[local] = true
+	}
+	if _, err := time.Parse(time.DateOnly, x.Starts); err != nil {
+		return Fail(Invalid, "VALIDATION_ERROR")
+	}
+	if x.Ends != "" {
+		if _, err := time.Parse(time.DateOnly, x.Ends); err != nil {
+			return Fail(Invalid, "VALIDATION_ERROR")
+		}
+	}
 	if x.Ends != "" && x.Ends < x.Starts {
 		return Fail(Invalid, "VALIDATION_ERROR")
 	}
@@ -61,6 +88,13 @@ type Intake struct {
 	Note   *string `json:"note,omitempty"`
 }
 
+func (x Intake) Validate() error {
+	if (x.Status != "taken" && x.Status != "missed") || (x.Note != nil && utf8.RuneCountInString(*x.Note) > 500) {
+		return Fail(Invalid, "VALIDATION_ERROR")
+	}
+	return nil
+}
+
 type Notification struct {
 	ID      string    `json:"notification_id"`
 	Channel string    `json:"channel"`
@@ -79,6 +113,14 @@ type DiaryData struct {
 	Fatigue   int     `json:"fatigue"`
 	Flare     bool    `json:"flare"`
 	Notes     *string `json:"notes,omitempty"`
+}
+
+func (x DiaryData) Validate() error {
+	_, e := time.Parse(time.DateOnly, x.Date)
+	if e != nil || x.Pain < 0 || x.Pain > 10 || x.Fatigue < 0 || x.Fatigue > 10 || x.Stiffness < 0 || x.Stiffness > 1440 || x.Tender < 0 || x.Swollen < 0 || (x.Notes != nil && utf8.RuneCountInString(*x.Notes) > 2000) {
+		return Fail(Invalid, "VALIDATION_ERROR")
+	}
+	return nil
 }
 
 type DiaryEntry struct {
@@ -119,6 +161,7 @@ type Cabinet struct {
 	diary     map[string]DiaryEntry
 	slots     map[string]Dose
 	notices   map[string]Notification
+	courses   []courseRevision
 }
 
 func NewCabinet() *Cabinet {
@@ -138,8 +181,21 @@ func (c Cabinet) location() *time.Location {
 
 func (c Cabinet) Reminders() ReminderSettings { return c.reminders }
 func (c *Cabinet) SetReminders(x ReminderSettings) error {
+	return c.SetRemindersAt(x, time.Now())
+}
+func (c *Cabinet) SetRemindersAt(x ReminderSettings, now time.Time) error {
 	if err := x.Validate(); err != nil {
 		return err
+	}
+	if c.reminders.Timezone == x.Timezone && c.reminders.Enabled == x.Enabled && slices.Equal(c.reminders.Channels, x.Channels) {
+		return nil
+	}
+	for i := range c.courses {
+		prev := &c.courses[i]
+		if prev.Until.IsZero() {
+			prev.Until = now
+			c.startRevision(c.meds[prev.Medication], now, now, x)
+		}
 	}
 	c.reminders = x
 	return nil
@@ -166,7 +222,10 @@ func (c *Cabinet) Finish(x OnboardingInput, now time.Time, id func() string) ([]
 	if err := x.Validate(); err != nil {
 		return nil, err
 	}
-	c.name, c.completed, c.diagnosis, c.reminders = x.Name, true, x.Diagnosis, x.Reminders
+	if err := c.SetRemindersAt(x.Reminders, now); err != nil {
+		return nil, err
+	}
+	c.name, c.completed, c.diagnosis = x.Name, true, x.Diagnosis
 	var refs []Resource
 	for _, r := range x.Meds {
 		refs = append(refs, c.add(r, now, id))
@@ -177,47 +236,20 @@ func (c *Cabinet) Finish(x OnboardingInput, now time.Time, id func() string) ([]
 func (c *Cabinet) add(r Regimen, now time.Time, id func() string) Resource {
 	m := Medication{id(), r}
 	c.meds[m.ID] = m
-	c.sampleSlots(m, now, id)
+	start, _ := time.ParseInLocation(time.DateOnly, r.Starts, c.location())
+	c.startRevision(m, start, now, c.reminders)
 	return Ref("medication", m.ID)
 }
 
-func (c *Cabinet) sampleSlots(m Medication, now time.Time, id func() string) {
-	r, tz := m.Regimen, c.location()
-	day := max(r.Starts, now.In(tz).Format(time.DateOnly))
-	if r.Ends != "" {
-		day = min(day, r.Ends)
-	}
-	seen := map[time.Time]bool{}
-	for _, d := range c.slots {
-		if d.Medication == m.ID {
-			seen[d.Scheduled] = true
-		}
-	}
-	for _, local := range r.Times {
-		t, _ := time.ParseInLocation(doseDateTimeLayout, day+" "+local, tz)
-		t = t.UTC()
-		if seen[t] {
-			continue
-		}
-		slot := Dose{ID: id(), Medication: m.ID, Scheduled: t, Status: scheduledDose}
-		c.slots[slot.ID] = slot
-		seen[t] = true
-		if c.reminders.Enabled {
-			n := Notification{ID: id(), Channel: reminderChannel, Text: reminderText, Created: now, Dose: slot.ID}
-			c.notices[n.ID] = n
-		}
-	}
+func (c *Cabinet) startRevision(m Medication, from, activated time.Time, settings ReminderSettings) {
+	c.courses = append(c.courses, courseRevision{Medication: m.ID, Regimen: m.Regimen, From: from, Activated: activated, Timezone: settings.Timezone, Notify: settings.Enabled && slices.Contains(settings.Channels, reminderChannel)})
 }
 
 func (c *Cabinet) removeFuture(m string, now time.Time) {
-	for id, d := range c.slots {
-		if d.Medication == m && d.Status == scheduledDose && d.Scheduled.After(now) {
-			delete(c.slots, id)
-		}
-	}
-	for id, n := range c.notices {
-		if _, ok := c.slots[n.Dose]; !ok {
-			delete(c.notices, id)
+	for i := range c.courses {
+		rev := &c.courses[i]
+		if rev.Medication == m && rev.Until.IsZero() {
+			rev.Until = now
 		}
 	}
 }
@@ -235,7 +267,7 @@ func (c *Cabinet) SaveMedication(key string, r Regimen, now time.Time, id func()
 	c.removeFuture(key, now)
 	m := Medication{key, r}
 	c.meds[key] = m
-	c.sampleSlots(m, now, id)
+	c.startRevision(m, now, now, c.reminders)
 	return []Resource{Ref("medication", key)}, nil
 }
 
@@ -245,16 +277,16 @@ func (c *Cabinet) StopMedication(key string, now time.Time) error {
 		return NotFound()
 	}
 	c.removeFuture(key, now)
-	for _, d := range c.slots {
-		if d.Medication == key {
-			today := now.In(c.location()).Format(time.DateOnly)
-			if m.Regimen.Ends != "" {
-				today = min(today, m.Regimen.Ends)
-			}
-			m.Regimen.Ends = max(m.Regimen.Starts, today)
-			c.meds[key] = m
-			return nil
+	if m.Regimen.Starts <= now.In(c.location()).Format(time.DateOnly) || slices.ContainsFunc(c.courses, func(r courseRevision) bool {
+		return r.Medication == key && r.Regimen.Starts <= r.Until.In(c.location()).Format(time.DateOnly)
+	}) || c.hasMark(key) {
+		today := now.In(c.location()).Format(time.DateOnly)
+		if m.Regimen.Ends != "" {
+			today = min(today, m.Regimen.Ends)
 		}
+		m.Regimen.Ends = max(m.Regimen.Starts, today)
+		c.meds[key] = m
+		return nil
 	}
 	delete(c.meds, key)
 	return nil
@@ -284,8 +316,18 @@ func (c Cabinet) Doses(p Period, status, med string, w Window, now time.Time) (P
 		p.From = now.In(tz).Format(time.DateOnly)
 		p.To = p.From
 	}
+	from, e := time.ParseInLocation(time.DateOnly, p.From, tz)
+	to, e2 := time.ParseInLocation(time.DateOnly, p.To, tz)
+	if e != nil || e2 != nil || to.After(from.AddDate(1, 0, 0)) {
+		return Page[Dose]{}, Fail(Invalid, "INVALID_DATE_RANGE")
+	}
+	candidates := map[string]Dose{}
+	c.eachDose(from, to.AddDate(0, 0, 1), med, false, func(d Dose, _ time.Time) { candidates[d.ID] = d })
+	for id, d := range c.slots {
+		candidates[id] = d
+	}
 	var rows []Dose
-	for _, d := range c.slots {
+	for _, d := range candidates {
 		if (med == "" || d.Medication == med) && (status == "" || d.Status == status) && p.Contains(d.Scheduled.In(tz).Format(time.DateOnly)) {
 			rows = append(rows, d)
 		}
@@ -295,28 +337,56 @@ func (c Cabinet) Doses(p Period, status, med string, w Window, now time.Time) (P
 }
 
 func (c *Cabinet) Mark(key string, x Intake, now time.Time) ([]Resource, error) {
+	if err := x.Validate(); err != nil {
+		return nil, err
+	}
 	d, ok := c.slots[key]
 	if !ok {
+		d, _, ok = c.lookupSlot(key)
+	}
+	if !ok {
 		return nil, NotFound()
+	}
+	if _, saved := c.notices[key]; !saved && d.Marked == nil && !now.Before(d.Scheduled) {
+		if _, created, ok := c.lookupSlot(key); ok && !created.IsZero() {
+			c.notices[key] = notice(d, created)
+		}
 	}
 	d.Status, d.Note, d.Marked = x.Status, x.Note, &now
 	c.slots[key] = d
 	return []Resource{Ref("dose", key)}, nil
 }
 
-func (c Cabinet) Notices(unread bool, w Window) Page[Notification] {
+func (c Cabinet) NoticesAt(unread bool, w Window, now time.Time) Page[Notification] {
+	all := map[string]Notification{}
+	c.eachDose(time.Time{}, now.Add(time.Nanosecond), "", true, func(d Dose, created time.Time) {
+		if _, marked := c.slots[d.ID]; !created.IsZero() && !created.After(now) && !marked {
+			all[d.ID] = notice(d, created)
+		}
+	})
+	for id, n := range c.notices {
+		all[id] = n
+	}
 	var rows []Notification
-	for _, n := range c.notices {
+	for _, n := range all {
 		if !unread || !n.Read {
 			rows = append(rows, n)
 		}
 	}
-	slices.SortFunc(rows, func(a, b Notification) int { return cmp.Compare(b.ID, a.ID) })
+	slices.SortFunc(rows, func(a, b Notification) int { return cmp.Or(b.Created.Compare(a.Created), cmp.Compare(b.ID, a.ID)) })
 	return Paginate(rows, w)
 }
 
-func (c *Cabinet) Read(key string) ([]Resource, error) {
+func (c *Cabinet) ReadAt(key string, now time.Time) ([]Resource, error) {
 	n, ok := c.notices[key]
+	if !ok {
+		d, created, found := c.lookupSlot(key)
+		_, marked := c.slots[key]
+		if found && !created.IsZero() && !marked && !created.After(now) {
+			n = notice(d, created)
+			ok = true
+		}
+	}
 	if !ok {
 		return nil, NotFound()
 	}
@@ -334,6 +404,9 @@ func (c Cabinet) Entry(id string) (DiaryEntry, error) {
 }
 
 func (c *Cabinet) SaveEntry(key string, x DiaryData, id func() string) ([]Resource, error) {
+	if err := x.Validate(); err != nil {
+		return nil, err
+	}
 	if key == "" {
 		key = id()
 	} else if _, err := c.Entry(key); err != nil {

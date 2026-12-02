@@ -19,6 +19,7 @@ import (
 	"portal/bff/cmd/config"
 	"portal/bff/internal/handler/middleware"
 	"portal/bff/internal/models"
+	cabinetremote "portal/bff/internal/repo/cabinet"
 	"portal/bff/internal/repo/screening"
 	"portal/bff/internal/service"
 	"portal/bff/pkg/idempotency"
@@ -34,6 +35,7 @@ type API struct {
 	commands        Operations
 	community       CommunityPort
 	editorial       ContentEditor
+	cabinet         *cabinetremote.Client
 	remoteScreening *screening.Client
 	screenings      Screenings
 	reports         service.Reports
@@ -284,6 +286,10 @@ func (a *API) prepare(w http.ResponseWriter, r *http.Request, e endpoint) (*call
 	return c, nil
 }
 
+func (a *API) remoteOperation(c *call, id string) bool {
+	return c.remoteOperation(id) || (id == opGetOperation && c.id("owner") == "cabinet" && a.cabinet != nil)
+}
+
 func (a *API) authorize(c *call, id string, level access) error {
 	if level == public {
 		return nil
@@ -296,7 +302,7 @@ func (a *API) authorize(c *call, id string, level access) error {
 		return models.Fail(models.Conflict, "SESSION_CHANGED")
 	}
 	c.login, c.actor = l, l.Actor
-	if !a.demo && mvpResources[id] != "" && !c.remoteOperation(id) {
+	if !a.demo && mvpResources[id] != "" && !a.remoteOperation(c, id) {
 		return a.checkResource(c, id)
 	}
 	if level >= registered {
@@ -359,7 +365,7 @@ func (a *API) on(id string, level access, h handler) {
 				}
 			})
 		} else if err = a.authorize(c, id, level); err == nil {
-			if resource == "" || c.remoteOperation(id) {
+			if resource == "" || a.remoteOperation(c, id) || (resource == "cabinet" && a.cabinet != nil && id != opListScreeningResults) {
 				dispatch()
 			} else {
 				checkedDispatch := func() {

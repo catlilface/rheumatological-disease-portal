@@ -1,0 +1,22 @@
+syntax = "proto3";
+package rheuma.cabinet.v1;
+option go_package = "portal/bff/internal/gen/cabinetv1";
+
+// Private mTLS reads. The owner derives subject from an IAM-authenticated
+// access token in gRPC metadata, never from a resource ID in this request.
+service CabinetQueries { rpc Read(CabinetQuery) returns (CabinetView); }
+message CabinetQuery {
+  string session_id = 1;
+  string action = 2; // cabinet OpenAPI query operationId, lookupReceipt or doctorSnapshot
+  string target = 3;
+  string from_date = 4;
+  string to_date = 5;
+  string status = 6;
+  string medication_id = 7;
+  bool unread = 8;
+  int32 limit = 9;
+  int32 offset = 10;
+  bytes fingerprint = 11; // lookupReceipt only
+  repeated string sections = 12; // doctorSnapshot only: diary, medications, intakes
+}
+message CabinetView { bytes json = 1; } // canonical OpenAPI projection, or receipt lookup

@@ -60,7 +60,8 @@ services:
       broker:
       databases:
     volumes:
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/bff:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/bff:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/cabinet-command-key:/run/cabinet-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/bff:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/screening-command-key:/run/screening-command-auth/key:ro
@@ -95,7 +96,7 @@ services:
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/iam:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/iam-key:/run/secrets/iam-key:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/iam:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/iam:/run/iam-tls:ro
     healthcheck:
       <<: *health
       test: [CMD, python, -c, "import socket; socket.create_connection(('localhost',50051),3).close()"]
@@ -131,6 +132,18 @@ services:
     mem_limit: 96m
     cpus: 0.5
 
+  cabinet:
+    <<: *worker
+    image: rdp-bff:mvp
+    command: [cabinet]
+    volumes:
+      - ${MIS_SECRET_DIR:-./.secrets}/db/apps/cabinet:/run/secrets/db-password:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/cabinet:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/cabinet-command-key:/run/cabinet-auth/key:ro
+    healthcheck:
+      <<: *health
+      test: [CMD, nc, -z, localhost, '50051']
+
   content:
     <<: *worker
     networks: [rpc, broker, databases, content-cache]
@@ -158,7 +171,9 @@ services:
     <<: *worker
     image: rdp-reporting:mvp
     build: {<<: *build, args: {SERVICE: reporting}}
-    volumes: ["${MIS_SECRET_DIR:-./.secrets}/db/apps/reporting:/run/secrets/db-password:ro"]
+    volumes:
+      - ${MIS_SECRET_DIR:-./.secrets}/db/apps/reporting:/run/secrets/db-password:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/reporting:/run/cabinet-tls:ro
 
   ai:
     image: rdp-ai:mvp

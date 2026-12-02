@@ -78,6 +78,7 @@ spec:
           values:
           - bff
           - content
+          - cabinet
           - reporting
           - screening
           - kafka

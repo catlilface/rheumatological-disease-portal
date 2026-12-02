@@ -1,5 +1,11 @@
 import type {
   Answer,
+  CabinetPage,
+  Dose,
+  Notice,
+  DiaryData,
+  DiaryEntry,
+  Regimen,
   Article,
   ArticlePage,
   Explanation,
@@ -454,6 +460,67 @@ export function createBffClient(
         'POST',
         session,
       ),
+    saveMedication: (session: string, id: string, body: Regimen) =>
+      command(
+        '/me/medications' + (id ? '/' + segment(id) : ''),
+        body,
+        id ? 'PUT' : 'POST',
+        session,
+      ),
+    stopMedication: (session: string, id: string) =>
+      command('/me/medications/' + segment(id), undefined, 'DELETE', session),
+    doses: (session: string, offset: number, signal: AbortSignal, day = '') =>
+      get<CabinetPage<Dose>>(
+        '/me/doses?offset=' +
+          offset +
+          (day
+            ? '&from_date=' + segment(day) + '&to_date=' + segment(day)
+            : ''),
+        signal,
+        session,
+      ),
+    markDose: (session: string, id: string, status: 'taken' | 'missed') =>
+      command(
+        '/me/doses/' + segment(id) + '/intake',
+        { status },
+        'PUT',
+        session,
+      ),
+    diary: (session: string, offset: number, signal: AbortSignal) =>
+      get<CabinetPage<DiaryEntry>>(
+        '/me/diary-entries?offset=' + offset,
+        signal,
+        session,
+      ),
+    saveDiary: (session: string, id: string, body: DiaryData) =>
+      command(
+        '/me/diary-entries' + (id ? '/' + segment(id) : ''),
+        body,
+        id ? 'PUT' : 'POST',
+        session,
+      ),
+    deleteDiary: (session: string, id: string) =>
+      command('/me/diary-entries/' + segment(id), undefined, 'DELETE', session),
+    saveSettings: (session: string, enabled: boolean, timezone: string) =>
+      command(
+        '/me/reminder-settings',
+        { enabled, timezone, channels: enabled ? ['in_app'] : [] },
+        'PUT',
+        session,
+      ),
+    notices: (session: string, offset: number, signal: AbortSignal) =>
+      get<CabinetPage<Notice>>(
+        '/me/notifications?offset=' + offset,
+        signal,
+        session,
+      ),
+    readNotice: (session: string, id: string) =>
+      command(
+        '/me/notifications/' + segment(id) + '/read',
+        undefined,
+        'PUT',
+        session,
+      ),
     profile: (session: string, signal: AbortSignal) =>
       get<{
         name?: string
@@ -462,7 +529,7 @@ export function createBffClient(
         diagnosis: string | null
         medications: {
           medication_id: string
-          regimen: { name: string; dose_text: string }
+          regimen: Regimen
         }[]
       }>('/me/onboarding', signal, session),
     history: (session: string, offset: number, signal: AbortSignal) =>

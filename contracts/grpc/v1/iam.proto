@@ -26,6 +26,8 @@ service IamService {
   rpc CheckContentCommandAccess(CheckContentCommandAccessRequest) returns (AccessDecision);
   // Only the mTLS Screening owner, after checking the BFF command signature.
   rpc CheckScreeningCommandAccess(CheckScreeningCommandAccessRequest) returns (AccessDecision);
+  // Cabinet mTLS only; separate policy and audit audience.
+  rpc CheckCabinetCommandAccess(CheckContentCommandAccessRequest) returns (AccessDecision);
   // Revokes this session family before returning success.
   rpc EndSession(AuthenticateRequest) returns (google.protobuf.Empty);
 }

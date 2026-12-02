@@ -1,74 +1,55 @@
 #!/bin/sh
-# Add Content trust without rotating any existing IAM/BFF/screening identity.
+# Extend an existing trust bundle without rotating or modifying its identities.
 set -eu
 umask 077
 root=${MIS_SECRET_DIR:-.secrets}
 mkdir -p "$root"
-if command -v cygpath >/dev/null 2>&1; then
-    root=$(cygpath -am "$root")
-else
-    root=$(cd "$root" && pwd -P)
-fi
-old=$root/portal-tls-v2
-dest=$root/portal-tls-v3
-lock=$root/.content-tls-upgrade.lock
-if ! mkdir "$lock" 2>/dev/null; then echo 'TLS preparation is already running' >&2; exit 1; fi
+if command -v cygpath >/dev/null 2>&1; then root=$(cygpath -am "$root"); else root=$(cd "$root" && pwd -P); fi
+case ${1:-content} in
+ content) service=content; prior='iam bff screening'; old=$root/portal-tls-v2; dest=$root/portal-tls-v3; sh infra/db/prepare-iam.sh ;;
+ cabinet) service=cabinet; prior='iam bff screening content'; old=$root/portal-tls-v3; dest=$root/portal-tls-v4; sh "$0" content ;;
+ *) exit 2 ;;
+esac
+leaves=$service
+[ "$service" != cabinet ] || leaves='cabinet reporting'
+lock=$root/.$service-tls-upgrade.lock
+mkdir "$lock" || exit 1
 tmp=
-cleanup() {
-    if [ -n "$tmp" ]; then
-        case $tmp in
-            "$root"/.content-tls.*) rm -rf -- "$tmp" ;;
-            *) echo 'Refusing cleanup outside the TLS staging directory' >&2 ;;
-        esac
-    fi
-    rmdir "$lock"
-}
+cleanup() { if [ -n "$tmp" ]; then case $tmp in "$root"/.tls-stage.*) rm -rf -- "$tmp" ;; *) exit 1 ;; esac; fi; rmdir "$lock"; }
 trap cleanup EXIT
-# Git Bash otherwise rewrites OpenSSL's /CN= subject as a Windows path.
-export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:-};/CN="
-sh infra/db/prepare-iam.sh
 validate() {
-    for name in iam bff screening content; do
-        for f in ca.crt tls.crt tls.key; do test -s "$dest/$name/$f" || return 1; done
-        key_public=$(openssl pkey -in "$dest/$name/tls.key" -pubout 2>/dev/null | openssl dgst -sha256)
-        certificate_public=$(openssl x509 -in "$dest/$name/tls.crt" -pubkey -noout 2>/dev/null | openssl dgst -sha256)
-        [ "$key_public" = "$certificate_public" ] || return 1
-    done
-    for name in iam bff screening; do
-        cmp "$old/$name/tls.key" "$dest/$name/tls.key" >/dev/null || return 1
-        cmp "$old/$name/tls.crt" "$dest/$name/tls.crt" >/dev/null || return 1
-    done
-    openssl verify -CAfile "$dest/iam/ca.crt" -purpose sslclient "$dest/content/tls.crt" >/dev/null || return 1
-    openssl verify -CAfile "$dest/bff/ca.crt" -purpose sslserver -verify_hostname content "$dest/content/tls.crt" >/dev/null || return 1
-    openssl verify -CAfile "$dest/content/ca.crt" -purpose sslserver -verify_hostname iam "$dest/iam/tls.crt" >/dev/null || return 1
-    openssl verify -CAfile "$dest/content/ca.crt" -purpose sslclient "$dest/bff/tls.crt" >/dev/null || return 1
-    openssl verify -CAfile "$dest/screening/ca.crt" -purpose sslserver -verify_hostname iam "$dest/iam/tls.crt" >/dev/null || return 1
+ for name in $prior $leaves; do
+   dir=$dest/$name
+   for f in tls.key tls.crt ca.crt; do test -s "$dir/$f" || return 1; done
+   pub=$(openssl pkey -in "$dir/tls.key" -pubout 2>/dev/null | openssl dgst -sha256)
+   cert=$(openssl x509 -in "$dir/tls.crt" -pubkey -noout 2>/dev/null | openssl dgst -sha256)
+   [ "$pub" = "$cert" ] || return 1
+   if [ -d "$old/$name" ]; then
+     cmp "$old/$name/tls.key" "$dir/tls.key" >/dev/null || return 1
+     cmp "$old/$name/tls.crt" "$dir/tls.crt" >/dev/null || return 1
+   fi
+   openssl verify -CAfile "$dir/ca.crt" -purpose sslserver -verify_hostname iam "$dest/iam/tls.crt" >/dev/null || return 1
+ done
+ for leaf in $leaves; do openssl verify -CAfile "$dest/iam/ca.crt" -purpose sslclient "$dest/$leaf/tls.crt" >/dev/null || return 1; done
+ openssl verify -CAfile "$dest/bff/ca.crt" -purpose sslserver -verify_hostname "$service" "$dest/$service/tls.crt" >/dev/null || return 1
+ openssl verify -CAfile "$dest/$service/ca.crt" -purpose sslclient "$dest/bff/tls.crt" >/dev/null || return 1
 }
-if [ -e "$dest" ]; then
-    validate || { echo 'Existing TLS bundle is incomplete or inconsistent; refusing replacement' >&2; exit 1; }
-    exit 0
-fi
-tmp=$(mktemp -d "$root/.content-tls.XXXXXXXX")
+if [ -e "$dest" ] || [ -L "$dest" ]; then validate || { echo 'Invalid existing TLS bundle; refusing replacement' >&2; exit 1; }; exit 0; fi
+tmp=$(mktemp -d "$root/.tls-stage.XXXXXXXX")
+export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:-};/CN="
 printf '[req]\ndistinguished_name=dn\nx509_extensions=ca\n[dn]\n[ca]\nbasicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n' > "$tmp/req.cnf"
-openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 365 -subj '/CN=local MIS Content CA' -config "$tmp/req.cnf" \
-    -keyout "$tmp/ca.key" -out "$tmp/ca.crt" 2>/dev/null
-mkdir "$tmp/content"
-openssl req -new -newkey rsa:2048 -nodes -config "$tmp/req.cnf" -subj '/CN=content' \
-    -keyout "$tmp/content/tls.key" -out "$tmp/content.csr" 2>/dev/null
-printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth,clientAuth\nsubjectAltName=DNS:content,DNS:localhost\n' > "$tmp/ext"
-openssl x509 -req -in "$tmp/content.csr" -CA "$tmp/ca.crt" -CAkey "$tmp/ca.key" \
-    -set_serial "0x$(openssl rand -hex 16)" -days 365 -sha256 -extfile "$tmp/ext" -out "$tmp/content/tls.crt" 2>/dev/null
-for name in iam bff screening; do
-    mkdir "$tmp/$name"
-    cp "$old/$name/tls.key" "$old/$name/tls.crt" "$tmp/$name/"
-done
-for name in iam bff screening content; do
-    cat "$old/iam/ca.crt" "$tmp/ca.crt" > "$tmp/$name/ca.crt"
-    chmod 755 "$tmp/$name"
-    chmod 444 "$tmp/$name/"*
-done
-# Rename only the new, private staging directory; old credentials stay intact.
+openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 365 -subj "/CN=local MIS $service CA" -config "$tmp/req.cnf" -keyout "$tmp/ca.key" -out "$tmp/ca.crt" 2>/dev/null
 mkdir "$tmp/bundle"
-mv "$tmp/iam" "$tmp/bff" "$tmp/screening" "$tmp/content" "$tmp/bundle/"
+for leaf in $leaves; do
+mkdir "$tmp/bundle/$leaf"
+openssl req -new -newkey rsa:2048 -nodes -config "$tmp/req.cnf" -subj "/CN=$leaf" -keyout "$tmp/bundle/$leaf/tls.key" -out "$tmp/leaf.csr" 2>/dev/null
+printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth,clientAuth\nsubjectAltName=DNS:%s,DNS:localhost\n' "$leaf" > "$tmp/ext"
+openssl x509 -req -in "$tmp/leaf.csr" -CA "$tmp/ca.crt" -CAkey "$tmp/ca.key" -set_serial "0x$(openssl rand -hex 16)" -days 365 -sha256 -extfile "$tmp/ext" -out "$tmp/bundle/$leaf/tls.crt" 2>/dev/null
+done
+for name in $prior; do mkdir "$tmp/bundle/$name"; cp "$old/$name/tls.key" "$old/$name/tls.crt" "$tmp/bundle/$name/"; done
+for name in $prior $leaves; do
+ cat "$old/iam/ca.crt" "$tmp/ca.crt" > "$tmp/bundle/$name/ca.crt"
+ chmod 755 "$tmp/bundle/$name"; chmod 444 "$tmp/bundle/$name/"*
+done
 mv "$tmp/bundle" "$dest"
 validate

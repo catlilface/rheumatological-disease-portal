@@ -4,25 +4,15 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
-	"errors"
-	"os"
-	"strings"
+
+	"portal/bff/pkg/credentials"
 )
 
 const CommandSignatureHeader = "mis-content-signature"
 
 // ReadCommandKey loads a private 256-bit deployment key, never a browser token.
 func ReadCommandKey(path string) ([]byte, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, errors.New("Content command authentication key is unavailable")
-	}
-	key, err := hex.DecodeString(strings.TrimSpace(string(raw)))
-	if err != nil || len(key) != 32 {
-		return nil, errors.New("Content command authentication key is invalid")
-	}
-	return key, nil
+	return credentials.ReadCommandKey(path)
 }
 
 func commandSignature(secret []byte, topic string, key, payload, metadata []byte) []byte {

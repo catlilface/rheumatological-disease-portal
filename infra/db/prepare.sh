@@ -17,8 +17,9 @@ secret "$root/postgres-password" 600
 secret "$root/iam-key" 444
 sh infra/db/prepare-command-auth.sh
 sh infra/db/prepare-command-auth.sh screening
-sh infra/db/prepare-content-tls.sh
-for owner in iam screening content reporting files ai bff; do
+sh infra/db/prepare-command-auth.sh cabinet
+sh infra/db/prepare-content-tls.sh cabinet
+for owner in iam screening content reporting files ai bff cabinet; do
     secret "$root/db/apps/$owner" 444
     secret "$root/db/migrators/$owner" 600
 done

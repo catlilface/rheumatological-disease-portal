@@ -13,6 +13,7 @@ import (
 	"portal/bff/internal/models"
 	"portal/bff/internal/repo"
 	"portal/bff/internal/repo/archive"
+	cabinetremote "portal/bff/internal/repo/cabinet"
 	contentrpc "portal/bff/internal/repo/content"
 	"portal/bff/internal/repo/fixtures"
 	screeningrpc "portal/bff/internal/repo/screening"
@@ -25,6 +26,7 @@ type dependencies struct {
 	archive         *archive.Store
 	delivery        *deliveryRuntime
 	contentCommands *contentrpc.Sender
+	cabinet         *cabinetremote.Client
 	contentReads    *contentrpc.Client
 	screeningOwner  *screeningrpc.Client
 	demo            bool
@@ -96,6 +98,7 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 		api.RemoteContent(nil)
 		api.Editorial(nil)
 	}
+	api.CabinetRemote(deps.cabinet)
 	api.Cabinet(cabinets)
 	api.Reports(service.Reports{
 		Runtime:  runtime,

@@ -5,6 +5,7 @@ namespace: rdp-mvp
 resources:
 - ai.yaml
 - bff.yaml
+- cabinet.yaml
 - content.yaml
 - content-cache.yaml
 - files.yaml

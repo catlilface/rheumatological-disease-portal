@@ -24,6 +24,7 @@ tags:
   - name: Анкета и скрининг
   - name: Результаты и пояснения
   - name: База знаний
+  - name: Редакция Content
   - name: Кабинет и дневник
   - name: Препараты и приёмы
   - name: Напоминания и уведомления
@@ -782,7 +783,7 @@ paths:
       tags: [Препараты и приёмы]
       operationId: listDoses
       summary: Посмотреть журнал приёмов
-      description: Возвращает расписание и отметки за сегодня в часовом поясе пациента. Для другого периода передайте обе даты включительно. Фильтр `status=missed` оставляет только отмеченные пропуски.
+      description: Возвращает расписание и отметки за сегодня в часовом поясе пациента. Для другого периода передайте обе даты включительно (не более одного года между границами). Фильтр `status=missed` оставляет только отмеченные пропуски.
       parameters: [*limit, *offset, *from, *to, {in: query, name: status, schema: {enum: [scheduled, taken, missed]}}, {in: query, name: medication_id, schema: *id}]
       responses:
         '200': {description: Слоты приёма и отметки, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/DosePage'}}}}
@@ -825,7 +826,7 @@ paths:
       tags: [Напоминания и уведомления]
       operationId: updateReminderSettings
       summary: Настроить напоминания
-      description: Сохраняет выбранные каналы и часовой пояс IANA. Чтобы отключить напоминания, передайте `false` в поле `enabled`.
+      description: Сохраняет выбранные каналы и часовой пояс IANA. Уведомления в кабинете появляются при наступлении срока только при выборе `in_app`. Настройки email и push не подтверждают внешнюю доставку. Чтобы отключить напоминания, передайте `false` в поле `enabled`.
       parameters: *cabinetCommand
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/ReminderSettings'}}}}
       responses:

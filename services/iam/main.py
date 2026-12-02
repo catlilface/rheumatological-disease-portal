@@ -13,7 +13,7 @@ from pg8000.exceptions import Error as DatabaseError
 
 from contracts.grpc.v1 import iam_pb2_grpc as rpc
 from .content_policy import CONTENT_TYPES, READS
-from .sessions import Authority, Denied, connect_db
+from .sessions import Authority, CABINET_READS, Denied, connect_db
 
 
 SERVICE_METHODS = {
@@ -21,6 +21,7 @@ SERVICE_METHODS = {
                        'SignInStaff', 'RefreshTokens', 'Authenticate', 'CheckAccess', 'EndSession'}),
     b'screening': frozenset({'Authenticate', 'CheckAccess', 'CheckScreeningCommandAccess'}),
     b'content': frozenset({'Authenticate', 'CheckAccess', 'CheckContentCommandAccess'}),
+    b'cabinet': frozenset({'Authenticate', 'CheckAccess', 'CheckCabinetCommandAccess'}),
     b'documents': frozenset({'CheckAccess'}),
 }
 
@@ -49,6 +50,10 @@ def service_authorized(method):
                      'result': {'getExactResult'}, 'operation': {'getOperation'}}
             if (request.action not in reads.get(request.resource.resource_type, ()) or
                     (request.resource.resource_type == 'result' and request.resource.version < 1)):
+                context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
+        if identity == b'cabinet' and method.__name__ == 'CheckAccess':
+            if not ((request.resource.resource_type == 'cabinet' and request.action in CABINET_READS)
+                    or (request.resource.resource_type == 'cabinet_operation' and request.action == 'getOperation')):
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         if identity == b'content' and method.__name__ == 'CheckAccess':
             if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation', 'listModerationCases'}:
@@ -108,6 +113,10 @@ class IAM(rpc.IamServiceServicer):
     @service_authorized
     def CheckAccess(self, req, *, audience='bff'):
         return self.sessions.check(req, audience=audience)
+
+    @service_authorized
+    def CheckCabinetCommandAccess(self, req):
+        return self.sessions.check_cabinet_command(req)
 
     @service_authorized
     def CheckScreeningCommandAccess(self, req):

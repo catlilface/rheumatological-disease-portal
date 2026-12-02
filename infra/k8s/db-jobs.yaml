@@ -33,6 +33,7 @@ spec:
           secretName: db-bootstrap-passwords
           items:
           - {key: app-iam, path: apps/iam}
+          - {key: app-cabinet, path: apps/cabinet}
           - {key: app-screening, path: apps/screening}
           - {key: app-content, path: apps/content}
           - {key: app-reporting, path: apps/reporting}
@@ -40,6 +41,7 @@ spec:
           - {key: app-ai, path: apps/ai}
           - {key: app-bff, path: apps/bff}
           - {key: migrator-iam, path: migrators/iam}
+          - {key: migrator-cabinet, path: migrators/cabinet}
           - {key: migrator-screening, path: migrators/screening}
           - {key: migrator-content, path: migrators/content}
           - {key: migrator-reporting, path: migrators/reporting}
@@ -74,6 +76,7 @@ spec:
         - {name: common, mountPath: /db/common, readOnly: true}
         - {name: credentials, mountPath: /credentials, readOnly: true}
         - {name: iam, mountPath: /services/iam/migrations, readOnly: true}
+        - {name: cabinet, mountPath: /services/cabinet/migrations, readOnly: true}
         - {name: screening, mountPath: /services/screening/migrations, readOnly: true}
         - {name: content, mountPath: /services/content/migrations, readOnly: true}
         - {name: reporting, mountPath: /services/reporting/migrations, readOnly: true}
@@ -89,6 +92,8 @@ spec:
         secret: {secretName: db-migrator-passwords}
       - name: iam
         configMap: {name: db-migrations-iam}
+      - name: cabinet
+        configMap: {name: db-migrations-cabinet}
       - name: screening
         configMap: {name: db-migrations-screening}
       - name: content

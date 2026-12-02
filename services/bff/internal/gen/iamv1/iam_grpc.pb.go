@@ -30,6 +30,7 @@ const (
 	IamService_CheckAccess_FullMethodName                 = "/rheuma.iam.grpc.v1.IamService/CheckAccess"
 	IamService_CheckContentCommandAccess_FullMethodName   = "/rheuma.iam.grpc.v1.IamService/CheckContentCommandAccess"
 	IamService_CheckScreeningCommandAccess_FullMethodName = "/rheuma.iam.grpc.v1.IamService/CheckScreeningCommandAccess"
+	IamService_CheckCabinetCommandAccess_FullMethodName   = "/rheuma.iam.grpc.v1.IamService/CheckCabinetCommandAccess"
 	IamService_EndSession_FullMethodName                  = "/rheuma.iam.grpc.v1.IamService/EndSession"
 )
 
@@ -55,6 +56,8 @@ type IamServiceClient interface {
 	CheckContentCommandAccess(ctx context.Context, in *CheckContentCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error)
 	// Only the mTLS Screening owner, after checking the BFF command signature.
 	CheckScreeningCommandAccess(ctx context.Context, in *CheckScreeningCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error)
+	// Cabinet mTLS only; separate policy and audit audience.
+	CheckCabinetCommandAccess(ctx context.Context, in *CheckContentCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error)
 	// Revokes this session family before returning success.
 	EndSession(ctx context.Context, in *AuthenticateRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
@@ -167,6 +170,16 @@ func (c *iamServiceClient) CheckScreeningCommandAccess(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *iamServiceClient) CheckCabinetCommandAccess(ctx context.Context, in *CheckContentCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AccessDecision)
+	err := c.cc.Invoke(ctx, IamService_CheckCabinetCommandAccess_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iamServiceClient) EndSession(ctx context.Context, in *AuthenticateRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
@@ -199,6 +212,8 @@ type IamServiceServer interface {
 	CheckContentCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error)
 	// Only the mTLS Screening owner, after checking the BFF command signature.
 	CheckScreeningCommandAccess(context.Context, *CheckScreeningCommandAccessRequest) (*AccessDecision, error)
+	// Cabinet mTLS only; separate policy and audit audience.
+	CheckCabinetCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error)
 	// Revokes this session family before returning success.
 	EndSession(context.Context, *AuthenticateRequest) (*emptypb.Empty, error)
 	mustEmbedUnimplementedIamServiceServer()
@@ -240,6 +255,9 @@ func (UnimplementedIamServiceServer) CheckContentCommandAccess(context.Context, 
 }
 func (UnimplementedIamServiceServer) CheckScreeningCommandAccess(context.Context, *CheckScreeningCommandAccessRequest) (*AccessDecision, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckScreeningCommandAccess not implemented")
+}
+func (UnimplementedIamServiceServer) CheckCabinetCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckCabinetCommandAccess not implemented")
 }
 func (UnimplementedIamServiceServer) EndSession(context.Context, *AuthenticateRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method EndSession not implemented")
@@ -445,6 +463,24 @@ func _IamService_CheckScreeningCommandAccess_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IamService_CheckCabinetCommandAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckContentCommandAccessRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IamServiceServer).CheckCabinetCommandAccess(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IamService_CheckCabinetCommandAccess_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IamServiceServer).CheckCabinetCommandAccess(ctx, req.(*CheckContentCommandAccessRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IamService_EndSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AuthenticateRequest)
 	if err := dec(in); err != nil {
@@ -509,6 +545,10 @@ var IamService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckScreeningCommandAccess",
 			Handler:    _IamService_CheckScreeningCommandAccess_Handler,
+		},
+		{
+			MethodName: "CheckCabinetCommandAccess",
+			Handler:    _IamService_CheckCabinetCommandAccess_Handler,
 		},
 		{
 			MethodName: "EndSession",

@@ -26,6 +26,10 @@ CABINET_ACTIONS = {
     'listNotifications', 'readNotification', 'listDiaryEntries', 'getDiaryEntry', 'createDiaryEntry',
     'replaceDiaryEntry', 'deleteDiaryEntry', 'listScreeningResults', 'requestPdf',
 }
+CABINET_COMMANDS = {'finishOnboarding', 'addMedication', 'updateMedication', 'stopMedication', 'markIntake',
+                    'updateReminderSettings', 'readNotification', 'createDiaryEntry', 'replaceDiaryEntry', 'deleteDiaryEntry'}
+CABINET_READS = {'getOnboarding', 'listMedications', 'listDoses', 'getReminderSettings', 'listNotifications',
+                 'listDiaryEntries', 'getDiaryEntry', 'requestPdf'}
 PATIENT_ACTIONS = {'cabinet': CABINET_ACTIONS, 'doctor_report': {'getReport', 'downloadOwnPdf'},
                    'cabinet_operation': {'getOperation'}}
 ROLES = {'patient': api.USER_ROLE_PATIENT, 'admin': api.USER_ROLE_ADMIN, 'editor': api.USER_ROLE_EDITOR}
@@ -317,7 +321,7 @@ class Authority:
         raise Denied()
 
     def check(self, request, *, audience='bff'):
-        if audience not in ('bff', 'content', 'documents', 'screening'):
+        if audience not in ('bff', 'content', 'documents', 'screening', 'cabinet'):
             raise Denied(StatusCode.PERMISSION_DENIED)
         actor, resource = request.context.actor, request.resource
         subject, session = identifier(actor.subject_id, 7), identifier(actor.session_id, 7)
@@ -348,13 +352,10 @@ class Authority:
                                       evaluated_at=ts(at), expires_at=ts(expires))
 
     def check_content_command(self, request):
-        """Recheck a BFF-authenticated command. The RPC requires Content mTLS.
-
-        Content must verify the command signature before invoking this RPC:
-        actor/session IDs alone prove neither the producer nor command integrity.
-        IAM independently checks the current session, issue window and live role.
-        """
         return self.check_command(request, audience='content')
+
+    def check_cabinet_command(self, request):
+        return self.check_command(request, audience='cabinet')
 
     def check_command(self, request, *, audience):
         actor, resource = request.context.actor, request.resource
@@ -390,6 +391,10 @@ class Authority:
                         } and (principal.is_guest or principal.has_medical_consent)
                             and can_access(principal, request.action, resource.resource_type, str(target),
                                            request.resource_owner_subject_id))
+                    elif audience == 'cabinet':
+                        allowed = (within_issue_window and resource.resource_type == 'cabinet'
+                                   and request.action in CABINET_COMMANDS and not resource.HasField('version')
+                                   and can_access(principal, request.action, 'cabinet', str(target), str(subject)))
                     elif audience == 'content':
                         scope = ((request.action in COMMANDS and resource.resource_type in MATERIAL_TYPES)
                                  or (request.action in COMMUNITY_COMMANDS and resource.resource_type == 'community'))

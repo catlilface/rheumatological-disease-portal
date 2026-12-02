@@ -30,6 +30,7 @@ spec:
         ports:
         - containerPort: 50051
         volumeMounts:
+        - {name: cabinet-tls, mountPath: /run/cabinet-tls, readOnly: true}
         - {name: database, mountPath: /run/secrets, readOnly: true}
         env:
         - {name: PGHOST, value: postgres}
@@ -41,6 +42,8 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 8
       volumes:
+      - name: cabinet-tls
+        secret: {secretName: portal-tls-v4-reporting}
       - name: database
         secret:
           secretName: db-app-reporting

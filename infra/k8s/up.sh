@@ -40,8 +40,12 @@ secret content-command-auth --from-file="key=$MIS_SECRET_DIR/content-command-key
 for name in iam bff screening content; do
   secret "portal-tls-v3-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v3/$name"
 done
+secret cabinet-command-auth --from-file="key=$MIS_SECRET_DIR/cabinet-command-key"
+for name in iam bff cabinet reporting; do
+  secret "portal-tls-v4-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v4/$name"
+done
 bootstrap=(); migrators=()
-for owner in iam screening content reporting files ai bff; do
+for owner in iam screening content reporting files ai bff cabinet; do
   secret "db-app-$owner" --from-file="password=$MIS_SECRET_DIR/db/apps/$owner"
   bootstrap+=(--from-file="app-$owner=$MIS_SECRET_DIR/db/apps/$owner" --from-file="migrator-$owner=$MIS_SECRET_DIR/db/migrators/$owner")
   migrators+=(--from-file="$owner=$MIS_SECRET_DIR/db/migrators/$owner")
@@ -75,4 +79,4 @@ for workload in $workloads; do
   "${k[@]}" rollout status "$workload" --timeout=300s
 done
 "${k[@]}" get pods,pvc
-echo "OK: $context, seven migrated databases and backend workloads are ready"
+echo "OK: $context, eight migrated databases and backend workloads are ready"

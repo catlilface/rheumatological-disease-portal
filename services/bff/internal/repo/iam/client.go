@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	common "portal/bff/internal/gen/commonv1"
 	pb "portal/bff/internal/gen/iamv1"
@@ -42,6 +43,21 @@ func Dial(target, dir string) (*Client, error) {
 		return nil, err
 	}
 	return &Client{pb.NewIamServiceClient(conn)}, nil
+}
+
+// CheckCabinetCommand is tokenless only on the dedicated cabinet mTLS identity.
+func (c *Client) CheckCabinetCommand(ctx context.Context, subject, session, action, commandID, operationID string, issued time.Time) (bool, time.Time, error) {
+	d, err := c.rpc.CheckCabinetCommandAccess(ctx, &pb.CheckContentCommandAccessRequest{Context: &common.RequestContext{Actor: &common.ActorContext{SubjectId: subject, SessionId: session}}, Resource: &common.ResourceReference{ResourceType: "cabinet", ResourceId: subject}, Action: action, CommandId: commandID, OperationId: operationID, IssuedAt: timestamppb.New(issued)})
+	if err != nil || d.GetDecisionId() == "" {
+		return false, time.Time{}, unavailable()
+	}
+	if !d.Allowed {
+		return false, time.Time{}, nil
+	}
+	if d.GetEvaluatedAt().CheckValid() != nil || d.GetExpiresAt().CheckValid() != nil || d.ExpiresAt.AsTime().After(d.EvaluatedAt.AsTime().Add(5*time.Second)) || !time.Now().Before(d.ExpiresAt.AsTime()) {
+		return false, time.Time{}, unavailable()
+	}
+	return true, d.ExpiresAt.AsTime(), nil
 }
 
 func unavailable() error { return models.Fail(models.Unavailable, "AUTHORIZATION_UNAVAILABLE") }

@@ -128,6 +128,42 @@ export type MaterialRevision = {
 export type EditorialTransition =
   'submissions' | 'approvals' | 'publications' | 'unpublications' | 'delete'
 
+export type Regimen = {
+  name: string
+  dose_text: string
+  local_times: string[]
+  starts_on: string
+  ends_on?: string
+}
+export type DiaryData = {
+  entry_date: string
+  pain_vas: number
+  stiffness_minutes: number
+  swollen_joint_count: number
+  tender_joint_count: number
+  fatigue: number
+  flare: boolean
+  notes?: string
+}
+export type CabinetPage<T> = {
+  items: T[]
+  limit: number
+  offset: number
+  total: number
+}
+export type Dose = {
+  dose_id: string
+  medication_id: string
+  scheduled_at: string
+  status: 'scheduled' | 'taken' | 'missed'
+}
+export type Notice = {
+  notification_id: string
+  text: string
+  created_at: string
+  read: boolean
+}
+export type DiaryEntry = { entry_id: string; data: DiaryData }
 export type Principal = {
   kind: 'guest' | 'member' | 'staff'
   roles: string[]
