@@ -57,6 +57,8 @@ jobs:
       - name: Verify only the frontend port is published in each stack
         run: bash infra/tests/compose-ports.sh
       - run: make up
+      - name: Install a separately named synthetic survey in the disposable test database
+        run: docker compose exec -T screening python - --disposable-test-db < infra/tests/seed-screening.py
       - name: Publish the reviewed Content corpus through HTTP and Kafka
         run: python infra/content_setup.py --create-accounts
       - name: Content lifecycle, event snapshots and durable restart

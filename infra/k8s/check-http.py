@@ -2,6 +2,7 @@
 import argparse
 import json
 import sys
+import time
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 from urllib.parse import urlsplit
@@ -36,6 +37,9 @@ def request(path, *, method='GET', data=None, status=200, extra=None):
     conn.request(method, path, body=json.dumps(data).encode() if data is not None else None, headers=headers)
     response = conn.getresponse()
     body = response.read()
+    if isinstance(status, tuple):
+        assert response.status in status, (method, path, response.status)
+        return response.status, body
     assert response.status == status, (method, path, response.status)
     return response.headers, body
 
@@ -48,15 +52,24 @@ def command(path, data):
     headers, body = request(path, method='POST', data=data, status=202)
     location = json.loads(body)['status_url']
     assert location == headers['Location'] and location.startswith(base + '/operations/')
-    op = get(location)
-    assert op['state'] == 'succeeded', op['state']
-    return {r['resource_type']: r['resource_id'] for r in op['resources']}
+    # An ack from Kafka is not yet a committed domain operation. Poll the
+    # same receipt, never retry the command with a new key.
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        code, raw = request(location, status=(200, 404))
+        if code == 200:
+            op = json.loads(raw)
+            if op['state'] == 'succeeded':
+                return {r['resource_type']: r['resource_id'] for r in op['resources']}
+            assert op['state'] in ('accepted', 'pending', 'processing'), (op['state'], op.get('error', {}).get('code'))
+        time.sleep(.15)
+    raise TimeoutError('Owner did not commit operation')
 
 
 # /health is private to the BFF; Compose checks it before the frontend probe runs.
 if not args.via_frontend:
     assert get('/health') == {'status': 'ok'}
-survey = get(base + '/surveys/rheuma_screening_v1')
+survey = get(base + '/surveys/example')
 assert any(q['code'] == 'В1' for b in survey['blocks'] for q in b['questions'])
 headers, _ = request(base + '/auth/guest-sessions', method='POST', status=201)
 for cookie in headers.get_all('Set-Cookie'):

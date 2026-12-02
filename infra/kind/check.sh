@@ -50,6 +50,7 @@ rm "$work/images.tar"
 kubectl apply -f infra/kind/network-policy.yaml
 kubectl -n kube-system rollout status daemonset/kube-router --timeout=180s
 bash infra/k8s/up.sh
+kubectl -n rdp-mvp exec -i deploy/screening -- python - --disposable-test-db < infra/tests/seed-screening.py
 bash infra/k8s/check-db.sh
 bash infra/check-transport.sh k8s
 kubectl -n rdp-mvp port-forward --address=127.0.0.1 svc/bff 0:8000 >"$work/port-forward.log" 2>&1 &
