@@ -10,7 +10,7 @@ type Community struct {
 }
 
 func NewCommunity(rt Runtime) *Community {
-	return &Community{forum: models.NewForum(rt.ID(), rt.Now()), runtime: rt}
+	return &Community{forum: &models.Forum{}, runtime: rt}
 }
 
 func (s Community) Topics(w models.Window) models.Page[models.Message] { return s.forum.Topics(w) }

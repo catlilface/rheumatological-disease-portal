@@ -21,7 +21,20 @@ message ContentCommand {
     PublishArticle publish = 6;
     UnpublishArticle unpublish = 7;
     DeleteArticle delete = 8;
+    CommunityMutation community = 9;
   }
+}
+
+// Routes are OpenAPI operation IDs. Target is the path or flag target, never an actor.
+message CommunityMutation {
+  string action = 1;
+  string target_id = 2;
+  string target_kind = 3;
+  string title = 4;
+  string body = 5;
+  string reason = 6;
+  string decision = 7;
+  uint64 expected_version = 8;
 }
 
 message CreateArticle {

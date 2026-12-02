@@ -45,7 +45,7 @@ def service_authorized(method):
                     'Service not authorized',
                 )
         if identity == b'content' and method.__name__ == 'CheckAccess':
-            if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation'}:
+            if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation', 'listModerationCases'}:
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         try:
             if method.__name__ == 'CheckAccess':

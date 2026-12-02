@@ -9,6 +9,7 @@ import (
 // The remaining OpenAPI operations describe the isolated demonstration / future APIs.
 // Empty means a public or session-lifecycle operation (no domain resource).
 var mvpResources = map[string]string{
+	opListTopics: "", opGetTopic: "", opListPosts: "", opListModerationCases: "", opFlagContent: "", opModerateContent: "", "submitTopic": "", "submitPost": "",
 	"getCurrentMaterial": "", "getMaterialVersion": "", "createMaterial": "", "updateMaterial": "",
 	"submitMaterial": "", "approveMaterial": "", "publishMaterial": "", "unpublishMaterial": "", "deleteMaterial": "",
 	opSetAccountRole: "", opRegisterPatient: "", opWithdrawMedicalConsent: "",

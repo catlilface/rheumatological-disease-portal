@@ -52,14 +52,18 @@ def main():
         test_postgres.CONNECT = lambda: connect(host='127.0.0.1', port=int(os.environ['CONTENT_TEST_PORT']),
                                                 database='mis_content', user='mis_content_app',
                                                 password=os.environ['CONTENT_TEST_PASSWORD'], timeout=5)
+        if '--community' in sys.argv:
+            test = test_read_transport.ReadTransport('test_http_bff_commands_and_published_reads')
+            return not unittest.TextTestRunner(verbosity=2).run(test).wasSuccessful()
         suite = unittest.defaultTestLoader.loadTestsFromModule(test_go_container_permissions)
         suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(test_kafka))
         suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(test_read_transport))
         suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(test_import_integration))
         return not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
     go_image = 'rdp-content-go-tests:mis34'
-    subprocess.run(['docker', 'build', '-f', str(ROOT / 'infra/tests/content-go.Dockerfile'),
-                    '-t', go_image, str(ROOT)], check=True)
+    if '--community' not in sys.argv:
+        subprocess.run(['docker', 'build', '-f', str(ROOT / 'infra/tests/content-go.Dockerfile'),
+                        '-t', go_image, str(ROOT)], check=True)
     workspace = ROOT / '.superpowers/mis34-go'
     workspace.mkdir(parents=True, exist_ok=True)
     with (TemporaryDirectory(prefix='mis34-delivery-proto-') as generated,
@@ -131,7 +135,9 @@ def main():
                    'CONTENT_TEST_COMMAND_KEY_FILE': str(command_key_file),
                    'MIS34_COMMAND_KEY_FILE': '/src/' + command_key_file.relative_to(ROOT).as_posix(),
                    'TEST_DELIVERY_DSN': f'postgres://mis_bff_app:{bff_password}@database:5432/mis_bff?sslmode=disable'}
-            return subprocess.run([sys.executable, str(Path(__file__).resolve()), '--worker'], cwd=ROOT, env=env).returncode
+            mode = ['--community'] if '--community' in sys.argv else []
+            env['COMMUNITY_LOCAL_GO'] = '1' if mode else '0'
+            return subprocess.run([sys.executable, str(Path(__file__).resolve()), '--worker', *mode], cwd=ROOT, env=env).returncode
         finally:
             if kafka:
                 docker('stop', kafka)

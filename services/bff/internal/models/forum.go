@@ -6,9 +6,6 @@ import (
 )
 
 const (
-	demoAlias      = "Демо-участник"
-	demoTopicTitle = "Добро пожаловать"
-	demoTopicText  = "Тестовая тема. Не публикуйте личные медицинские данные."
 	targetTopic    = "topic"
 	targetPost     = "post"
 	caseSubmission = "submission"
@@ -59,15 +56,10 @@ type Forum struct {
 	cases         []Case
 }
 
-func NewForum(id string, t time.Time) *Forum {
-	welcome := Message{
-		TopicID: id,
-		Alias:   demoAlias,
-		Title:   demoTopicTitle,
-		Body:    demoTopicText,
-		Created: t,
-	}
-	return &Forum{topics: []Message{welcome}}
+type CommunityInput struct {
+	Title, Body string
+	Target      Target
+	Decision
 }
 
 func (f Forum) Topics(w Window) Page[Message] {
@@ -119,7 +111,7 @@ func (f *Forum) open(m Message, id, reason string) []Resource {
 }
 
 func (f *Forum) Submit(topic, title, body string, now time.Time, id func() string) ([]Resource, error) {
-	m := Message{Title: title, Body: body, Alias: demoAlias, Created: now}
+	m := Message{Title: title, Body: body, Alias: "Участник", Created: now}
 	if topic != "" {
 		if _, err := f.Topic(topic); err != nil {
 			return nil, err

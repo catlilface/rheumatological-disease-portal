@@ -1003,7 +1003,7 @@ paths:
       operationId: submitTopic
       summary: Предложить тему
       description: Отправляет заголовок и текст от имени зарегистрированного участника. Тема появится на форуме только после одобрения модератором.
-      parameters: *command
+      parameters: &communityCommand [*csrf, *key, *sessionHint]
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/TopicInput'}}}}
       responses:
         '202': {description: 'Тема принята на модерацию. Успешный статус команды подтверждает приём заявки, а не публикацию темы.', headers: *receiptHeaders, content: *receiptBody}
@@ -1048,7 +1048,7 @@ paths:
       operationId: submitPost
       summary: Ответить в теме
       description: Отправляет ответ зарегистрированного участника на проверку. Другие читатели увидят его только после одобрения модератором.
-      parameters: *command
+      parameters: *communityCommand
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/PostInput'}}}}
       responses:
         '202': {description: 'Проверьте `status_url`: `NOT_FOUND` означает, что тема не существует, скрыта или ещё не опубликована. Успех означает отправку ответа на модерацию.', headers: *receiptHeaders, content: *receiptBody}
@@ -1065,7 +1065,7 @@ paths:
       operationId: flagContent
       summary: Подать жалобу
       description: Зарегистрированный участник указывает опубликованную тему или ответ и причину жалобы. Материал не скрывается автоматически.
-      parameters: *command
+      parameters: *communityCommand
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/Flag'}}}}
       responses:
         '202': {description: 'Проверьте `status_url`. Если тема или ответ не найдены среди опубликованных, команда будет отклонена с `NOT_FOUND`.', headers: *receiptHeaders, content: *receiptBody}
@@ -1081,8 +1081,8 @@ paths:
       tags: [Модерация]
       operationId: listModerationCases
       summary: Открыть очередь модерации
-      description: Возвращает модератору открытые заявки на публикацию и жалобы. Для каждого обращения указана версия, необходимая для принятия решения.
-      parameters: *page
+      description: Возвращает модератору открытые заявки на публикацию и жалобы. Для каждого обращения указана версия, необходимая для принятия решения. Модерация требует действующей роли admin в IAM.
+      parameters: [*limit, *offset, *sessionHint]
       responses:
         '200': {description: Очередь на решение, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/ModerationPage'}}}}
         '400': *host400
@@ -1097,7 +1097,7 @@ paths:
       operationId: moderateContent
       summary: Принять решение
       description: Модератор указывает версию обращения и причину решения. Публикацию можно одобрить или отклонить; по жалобе — скрыть материал или отклонить жалобу.
-      parameters: *command
+      parameters: *communityCommand
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/Decision'}}}}
       responses:
         '202': {description: 'Проверьте `status_url`: `NOT_FOUND` — обращение уже закрыто, не найдено или тема ответа недоступна; `CASE_VERSION_CONFLICT` — версия обращения изменилась; `INVALID_MODERATION_ACTION` — действие не подходит для этого вида обращения.', headers: *receiptHeaders, content: *receiptBody}

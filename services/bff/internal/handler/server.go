@@ -31,6 +31,7 @@ type API struct {
 	tx         service.UnitOfWork
 	auth       Identity
 	commands   Operations
+	community  CommunityPort
 	editorial  ContentEditor
 	screenings Screenings
 	reports    service.Reports
@@ -293,7 +294,7 @@ func (a *API) authorize(c *call, id string, level access) error {
 		return models.Fail(models.Conflict, "SESSION_CHANGED")
 	}
 	c.login, c.actor = l, l.Actor
-	if !a.demo && mvpResources[id] != "" && !(id == opGetOperation && c.id("owner") == "content") {
+	if !a.demo && mvpResources[id] != "" && !c.remoteOperation(id) {
 		return a.checkResource(c, id)
 	}
 	if level >= registered {
@@ -356,7 +357,7 @@ func (a *API) on(id string, level access, h handler) {
 				}
 			})
 		} else if err = a.authorize(c, id, level); err == nil {
-			if resource == "" || (id == opGetOperation && c.id("owner") == "content") {
+			if resource == "" || c.remoteOperation(id) {
 				dispatch()
 			} else {
 				a.tx.Within(func() {
@@ -420,6 +421,10 @@ func (c *call) receipt(key service.OperationKey, err error) (any, error) {
 	c.header.Set("Location", url)
 	c.status = http.StatusAccepted
 	return map[string]string{"operation_id": key.ID, "status_url": url}, nil
+}
+
+func (c *call) remoteOperation(id string) bool {
+	return id == opGetOperation && (c.id("owner") == "content" || c.id("owner") == "community")
 }
 
 func (c *call) id(name string) string { return c.values[name] }

@@ -7,7 +7,19 @@ option go_package = "portal/bff/internal/gen/contentgrpcv1";
 import "contracts/common/v1/content.proto";
 import "contracts/common/v1/metadata.proto";
 
+import "google/protobuf/struct.proto";
+
+// Returns the corresponding Community HTTP response shape. No mutation methods.
+message CommunityQuery {
+  rheuma.common.v1.RequestContext context = 1;
+  string action = 2;
+  string id = 3;
+  uint32 limit = 4;
+  int64 offset = 5;
+}
+
 service ContentQueryService {
+  rpc ReadCommunity(CommunityQuery) returns (google.protobuf.Struct);
   rpc ListPublishedArticles(ListPublishedArticlesRequest) returns (ListPublishedArticlesResponse);
   rpc GetPublishedArticle(GetPublishedArticleRequest) returns (rheuma.content.v1.Article);
   // editor/admin read: IAM must authorize access to unpublished revisions.

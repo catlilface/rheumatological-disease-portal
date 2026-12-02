@@ -10,6 +10,7 @@ from pg8000.exceptions import Error as DatabaseError
 from contracts.common.v1 import metadata_pb2 as meta
 from contracts.grpc.v1 import content_pb2_grpc as rpc, iam_pb2 as iam
 from .queries import QueryError, missing
+from . import community_reads
 
 
 def endpoint(method):
@@ -65,7 +66,7 @@ class Content(rpc.ContentQueryServiceServicer):
             resource_owner_subject_id=owner), timeout=self.timeout(context))
         if not decision.allowed:
             status = grpc.StatusCode.UNAUTHENTICATED if decision.reason_code == 'ACCESS_REVOKED' else (
-                grpc.StatusCode.NOT_FOUND if kind == 'content_operation' else grpc.StatusCode.PERMISSION_DENIED)
+                grpc.StatusCode.NOT_FOUND if kind in ('content_operation', 'community_operation') else grpc.StatusCode.PERMISSION_DENIED)
             raise QueryError(status, 'SESSION_REQUIRED' if status == grpc.StatusCode.UNAUTHENTICATED else status.name)
         now = datetime.now(UTC)
         if (not decision.HasField('expires_at') or not decision.HasField('evaluated_at')
@@ -86,6 +87,10 @@ class Content(rpc.ContentQueryServiceServicer):
                        revision.author_id if revision else '', version)
         if lookup: raise lookup
         return revision.to_article()
+
+    @endpoint
+    def ReadCommunity(self, request, context):
+        return community_reads.read(self, request, context)
 
     @endpoint
     def ListPublishedArticles(self, request, context):

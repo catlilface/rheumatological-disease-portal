@@ -110,6 +110,13 @@ func (a *API) identity() {
 		return nil, a.auth.WithdrawConsent(c.ctx, c.accessCookie)
 	})
 	a.on(opGetOperation, current, func(c *call) (any, error) {
+		if c.id("owner") == "community" && !a.demo {
+			c.header.Set("Cache-Control", "no-store")
+			if a.community == nil {
+				return nil, contentUnavailable()
+			}
+			return a.community.CommunityRead(c.ctx, c.login, opGetOperation, c.id("operation_id"), c.window)
+		}
 		if c.id("owner") == "content" {
 			c.header.Set("Cache-Control", "no-store")
 			if a.editorial == nil {

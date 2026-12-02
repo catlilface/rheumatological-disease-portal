@@ -74,18 +74,20 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 	}
 	api.Screening(screening)
 	if deps.demo {
+		api.Community(service.NewCommunity(runtime))
 		api.Content(content)
 		api.Editorial(nil)
 	} else if deps.contentReads != nil {
 		deps.contentReads.Commands = deps.contentCommands
+		api.RemoteCommunity(deps.contentReads)
 		api.RemoteContent(deps.contentReads)
 		api.Editorial(deps.contentReads)
 	} else {
+		api.RemoteCommunity(nil)
 		api.RemoteContent(nil)
 		api.Editorial(nil)
 	}
 	api.Cabinet(cabinets)
-	api.Community(service.NewCommunity(runtime))
 	api.Reports(service.Reports{
 		Runtime:  runtime,
 		Results:  screening,

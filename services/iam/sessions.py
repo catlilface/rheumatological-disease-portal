@@ -14,7 +14,7 @@ from pg8000.dbapi import connect, DatabaseError
 
 from contracts.common.v1.metadata_pb2 import ActorContext
 from contracts.grpc.v1 import iam_pb2 as api
-from .content_policy import COMMANDS, CONTENT_TYPES, MATERIAL_TYPES, can_access_content
+from .content_policy import COMMANDS, COMMUNITY_COMMANDS, CONTENT_TYPES, MATERIAL_TYPES, can_access_content
 
 ACCESS_TTL = timedelta(hours=168)
 FAMILY_TTL = timedelta(days=30)
@@ -377,8 +377,9 @@ class Authority:
                     principal = self.principal(cur, subject, session, row[2], at)
                     within_issue_window = (row[1] - issued_at <= CONTENT_COMMAND_CLOCK_SKEW
                                            and issued_at - at <= CONTENT_COMMAND_CLOCK_SKEW)
-                    allowed = (within_issue_window and request.action in COMMANDS
-                               and resource.resource_type in MATERIAL_TYPES
+                    command_scope = ((request.action in COMMANDS and resource.resource_type in MATERIAL_TYPES)
+                                     or (request.action in COMMUNITY_COMMANDS and resource.resource_type == 'community'))
+                    allowed = (within_issue_window and command_scope
                                and can_access_content(principal, request.action, resource.resource_type, ''))
                 except Denied:
                     live = False
