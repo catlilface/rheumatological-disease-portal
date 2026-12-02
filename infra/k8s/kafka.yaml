@@ -80,6 +80,7 @@ spec:
           - content
           - cabinet
           - reporting
+          - documents
           - screening
           - kafka
     ports:

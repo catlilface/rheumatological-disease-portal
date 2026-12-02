@@ -9,11 +9,11 @@ resources:
 - content.yaml
 - content-cache.yaml
 - files.yaml
+- documents.yaml
 - iam.yaml
 - kafka.yaml
 - postgres.yaml
 - qdrant.yaml
-- reporting.yaml
 - screening.yaml
 - seaweedfs.yaml
 configMapGenerator:

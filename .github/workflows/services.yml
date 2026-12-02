@@ -44,6 +44,7 @@ jobs:
       - run: make test-db
 
   compose-smoke:
+    env: {COMPOSE_PROFILES: legacy} # retain the old DB/network probes in this test stack
     name: Compose contracts and storage integration
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -106,7 +107,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [bff, ai, content, files, iam, reporting, screening]
+        service: [bff, ai, content, documents, files, iam, reporting, screening]
     permissions:
       contents: read
     env:
@@ -137,8 +138,22 @@ jobs:
 
       # TODO: Подключить проверки остальных доменных сервисов
       # по мере реализации. Пока собираем их образы на общем runtime, как в Compose.
+      - uses: actions/setup-go@v5
+        if: matrix.service == 'documents'
+        with:
+          go-version-file: services/bff/go.mod
+          cache-dependency-path: services/documents/go.sum
+      - name: Test report provenance, grants and PostgreSQL reads
+        if: matrix.service == 'documents'
+        run: |
+          (cd contracts/reportwire && go test -race ./...)
+          sh services/documents/tests/integration.sh
+      - name: Build Documents image
+        if: matrix.service == 'documents'
+        run: docker build -f services/documents/Dockerfile -t "rheumatology-portal-$SERVICE:ci" .
+
       - name: Build service image
-        if: matrix.service != 'bff'
+        if: matrix.service != 'bff' && matrix.service != 'documents'
         run: |
           docker build -f packages/service-runtime/Dockerfile --build-arg "SERVICE=$SERVICE" \
             -t "rheumatology-portal-$SERVICE:ci" .

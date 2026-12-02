@@ -6,7 +6,7 @@ root=${MIS_SECRET_DIR:-.secrets}
 mkdir -p "$root"
 chmod 700 "$root"
 owner=${1:-content}
-case "$owner" in content|screening|cabinet) ;; *) exit 2 ;; esac
+case "$owner" in content|screening|cabinet|report) ;; *) exit 2 ;; esac
 key=$root/$owner-command-key
 state=$root/.$owner-command-auth
 lock=$root/.$owner-command-auth.lock

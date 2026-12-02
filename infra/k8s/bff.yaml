@@ -38,6 +38,7 @@ spec:
         - containerPort: 8000
         volumeMounts:
         - {name: database, mountPath: /run/secrets, readOnly: true}
+        - {name: report-key, mountPath: /run/report-auth, readOnly: true}
         - {name: tls, mountPath: /run/iam-tls, readOnly: true}
         - {name: cabinet-auth, mountPath: /run/cabinet-auth, readOnly: true}
         - {name: screening-command-auth, mountPath: /run/screening-command-auth, readOnly: true}
@@ -52,6 +53,8 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 8
       volumes:
+      - name: report-key
+        secret: {secretName: report-command-auth}
       - name: database
         secret:
           secretName: db-app-bff

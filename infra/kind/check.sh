@@ -31,10 +31,10 @@ cleanup() {
 }
 trap cleanup EXIT
 sh infra/db/prepare.sh
-if [[ ${SKIP_BUILD:-0} != 1 ]]; then docker compose build; fi
+if [[ ${SKIP_BUILD:-0} != 1 ]]; then docker compose --profile legacy build; fi
 # kind load docker-image can encounter incomplete multi-arch indices on Docker Desktop.
 # Export only the node's platform, including infrastructure images for offline node startup.
-images=(rdp-bff:mvp rdp-iam:mvp rdp-screening:mvp rdp-content:mvp rdp-reporting:mvp rdp-files:mvp rdp-ai:mvp
+images=(rdp-documents:mvp rdp-bff:mvp rdp-iam:mvp rdp-screening:mvp rdp-content:mvp rdp-reporting:mvp rdp-files:mvp rdp-ai:mvp
   postgres:18.7-alpine3.23 apache/kafka:4.4.0 chrislusf/seaweedfs:4.54 qdrant/qdrant:v1.20.2 ghcr.io/amacneil/dbmate:2.38.2
   valkey/valkey:9.2.1-alpine cloudnativelabs/kube-router:v2.12.0)
 for image in "${images[@]}"; do docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"; done

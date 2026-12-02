@@ -36,6 +36,8 @@ config() { "${k[@]}" create configmap "$@" --dry-run=client -o yaml | "${k[@]}" 
 secret postgres-password --from-file="password=$MIS_SECRET_DIR/postgres-password"
 secret iam-key --from-file="iam-key=$MIS_SECRET_DIR/iam-key"
 secret screening-command-auth --from-file="key=$MIS_SECRET_DIR/screening-command-key"
+secret documents-tls --from-file="$MIS_SECRET_DIR/portal-tls-v2/documents"
+secret report-command-auth --from-file="key=$MIS_SECRET_DIR/report-command-key"
 secret content-command-auth --from-file="key=$MIS_SECRET_DIR/content-command-key"
 for name in iam bff screening content; do
   secret "portal-tls-v3-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v3/$name"

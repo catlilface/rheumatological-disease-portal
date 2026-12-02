@@ -64,6 +64,7 @@ services:
       - ${MIS_SECRET_DIR:-./.secrets}/cabinet-command-key:/run/cabinet-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/bff:/run/secrets/db-password:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/report-command-key:/run/report-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/screening-command-key:/run/screening-command-auth/key:ro
     environment:
       - APP_NAME
@@ -81,6 +82,7 @@ services:
       - BFF_CONTENT_COMMAND_TOPIC=${BFF_CONTENT_COMMAND_TOPIC:-dev.content.commands.v1}
       - BFF_CONTENT_COMMAND_KEY_FILE=/run/command-auth/key
       - CONTENT_GRPC_ADDRESS=content:50051
+      - REPORT_PUBLIC_ORIGIN=${NGINX_PUBLIC_ORIGIN:-}
     healthcheck:
       <<: *health
       test: [CMD, wget, -q, -T, "4", -O, /dev/null, http://127.0.0.1:8000/health]
@@ -101,7 +103,19 @@ services:
       <<: *health
       test: [CMD, python, -c, "import socket; socket.create_connection(('localhost',50051),3).close()"]
 
+  documents:
+    image: rdp-documents:mvp
+    build: {context: ., dockerfile: services/documents/Dockerfile}
+    restart: unless-stopped
+    networks: [rpc, databases, broker]
+    environment: {REPORT_BROKERS: 'kafka:19092'}
+    volumes:
+      - ${MIS_SECRET_DIR:-./.secrets}/db/apps/files:/run/secrets/db-password:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v2/documents:/run/documents-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/report-command-key:/run/report-auth/key:ro
+
   files:
+    profiles: [legacy]
     <<: *grpc
     image: rdp-files:mvp
     build: {<<: *build, args: {SERVICE: files}}
@@ -168,6 +182,7 @@ services:
       test: [CMD, python, private_health.py, content]
 
   reporting:
+    profiles: [legacy]
     <<: *worker
     image: rdp-reporting:mvp
     build: {<<: *build, args: {SERVICE: reporting}}
