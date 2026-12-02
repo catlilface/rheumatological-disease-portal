@@ -30,11 +30,13 @@ spec:
         ports:
         - containerPort: 50051
         volumeMounts:
-        - {name: cabinet-tls, mountPath: /run/cabinet-tls, readOnly: true}
         - {name: database, mountPath: /run/secrets, readOnly: true}
+        - {name: tls, mountPath: /run/reporting-tls, readOnly: true}
+        - {name: input, mountPath: /run/snapshot-auth, readOnly: true}
+        - {name: output, mountPath: /run/report-auth, readOnly: true}
+        - {name: signer, mountPath: /run/artifact-signing, readOnly: true}
         env:
-        - {name: PGHOST, value: postgres}
-        - name: KAFKA_BOOTSTRAP_SERVERS
+        - name: REPORT_BROKERS
           value: kafka:19092
         readinessProbe:
           grpc:
@@ -42,8 +44,10 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 8
       volumes:
-      - name: cabinet-tls
-        secret: {secretName: portal-tls-v4-reporting}
+      - {name: signer, secret: {secretName: artifact-signer}}
+      - {name: tls, secret: {secretName: portal-tls-v4-reporting}}
+      - {name: input, secret: {secretName: snapshot-command-auth}}
+      - {name: output, secret: {secretName: report-command-auth}}
       - name: database
         secret:
           secretName: db-app-reporting

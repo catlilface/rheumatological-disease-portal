@@ -23,10 +23,12 @@ spec:
         ports: [{containerPort: 50051}]
         readinessProbe: {tcpSocket: {port: 50051}}
         volumeMounts:
+        - {name: verifier, mountPath: /run/artifact-signing, readOnly: true}
         - {name: database, mountPath: /run/secrets, readOnly: true}
         - {name: tls, mountPath: /run/documents-tls, readOnly: true}
         - {name: key, mountPath: /run/report-auth, readOnly: true}
       volumes:
+      - {name: verifier, secret: {secretName: artifact-verifier}}
       - name: database
         secret: {secretName: db-app-files, items: [{key: password, path: db-password}]}
       - name: tls

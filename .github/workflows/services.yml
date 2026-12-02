@@ -152,8 +152,12 @@ jobs:
         if: matrix.service == 'documents'
         run: docker build -f services/documents/Dockerfile -t "rheumatology-portal-$SERVICE:ci" .
 
+      - name: Build Reporting image
+        if: matrix.service == 'reporting'
+        run: docker build -f services/documents/Dockerfile --build-arg COMMAND=reporting -t "rheumatology-portal-$SERVICE:ci" .
+
       - name: Build service image
-        if: matrix.service != 'bff' && matrix.service != 'documents'
+        if: matrix.service != 'bff' && matrix.service != 'documents' && matrix.service != 'reporting'
         run: |
           docker build -f packages/service-runtime/Dockerfile --build-arg "SERVICE=$SERVICE" \
             -t "rheumatology-portal-$SERVICE:ci" .

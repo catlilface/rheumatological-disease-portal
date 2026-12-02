@@ -66,17 +66,8 @@ with grpc.secure_channel('localhost:50051',tls_credentials(),options=[('grpc.ssl
     except grpc.RpcError as error: assert error.code() == grpc.StatusCode.PERMISSION_DENIED
     else: raise AssertionError('Survey query accepted a non-BFF certificate')
 PY
-run reporting python - <<'PY'
-import grpc
-from contracts.grpc.v1 import files_pb2,files_pb2_grpc,reporting_pb2,reporting_pb2_grpc
-for host,expected in [('files',grpc.StatusCode.PERMISSION_DENIED),('localhost',grpc.StatusCode.NOT_FOUND)]:
-    with grpc.insecure_channel(host+':50051') as channel:
-        try:
-            if host=='files': list(files_pb2_grpc.FilesQueryServiceStub(channel).DownloadFile(files_pb2.DownloadFileRequest(),timeout=5))
-            else: reporting_pb2_grpc.ReportingQueryServiceStub(channel).GetReport(reporting_pb2.GetReportRequest(),timeout=5)
-        except grpc.RpcError as error: assert error.code()==expected
-        else: raise AssertionError('Expected a private fixed denial/not-found')
-PY
+run reporting nc -z -w 3 seaweedfs 8888
+run documents nc -z -w 3 seaweedfs 8888
 run content python - <<'PY'
 import json,os,time,uuid
 from confluent_kafka import Producer,Consumer

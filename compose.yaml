@@ -64,7 +64,7 @@ services:
       - ${MIS_SECRET_DIR:-./.secrets}/cabinet-command-key:/run/cabinet-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/bff:/run/secrets/db-password:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/report-command-key:/run/report-auth/key:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/snapshot-command-key:/run/report-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/screening-command-key:/run/screening-command-auth/key:ro
     environment:
       - APP_NAME
@@ -108,11 +108,12 @@ services:
     image: rdp-documents:mvp
     build: {context: ., dockerfile: services/documents/Dockerfile}
     restart: unless-stopped
-    networks: [rpc, databases, broker]
+    networks: [rpc, databases, broker, objects]
     environment: {REPORT_BROKERS: 'kafka:19092'}
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/files:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v2/documents:/run/documents-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/artifact-signing-v1/public.pem:/run/artifact-signing/public.pem:ro
       - ${MIS_SECRET_DIR:-./.secrets}/report-command-key:/run/report-auth/key:ro
 
   files:
@@ -187,13 +188,18 @@ services:
       test: [CMD, python, private_health.py, content]
 
   reporting:
-    profiles: [legacy]
-    <<: *worker
+    restart: unless-stopped
+    environment: {REPORT_BROKERS: 'kafka:19092'}
+    networks: [rpc, databases, broker, objects]
+    healthcheck: {<<: *health, test: [CMD, nc, -z, localhost, '50051']}
     image: rdp-reporting:mvp
-    build: {<<: *build, args: {SERVICE: reporting}}
+    build: {context: ., dockerfile: services/documents/Dockerfile, args: {COMMAND: reporting}}
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/reporting:/run/secrets/db-password:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/reporting:/run/cabinet-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/reporting:/run/reporting-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/artifact-signing-v1/private.pem:/run/artifact-signing/private.pem:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/snapshot-command-key:/run/snapshot-auth/key:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/report-command-key:/run/report-auth/key:ro
 
   ai:
     image: rdp-ai:mvp

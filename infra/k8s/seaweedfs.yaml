@@ -77,6 +77,8 @@ spec:
         - key: app
           operator: In
           values:
+          - documents
+          - reporting
           - files
     ports:
     - protocol: TCP

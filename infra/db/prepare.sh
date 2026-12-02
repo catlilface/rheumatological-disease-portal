@@ -20,6 +20,8 @@ sh infra/db/prepare-command-auth.sh screening
 sh infra/db/prepare-command-auth.sh cabinet
 sh infra/db/prepare-command-auth.sh report
 sh infra/db/prepare-content-tls.sh cabinet
+sh infra/db/prepare-command-auth.sh snapshot
+sh infra/db/prepare-artifact-signing.sh
 for owner in iam screening content reporting files ai bff cabinet; do
     secret "$root/db/apps/$owner" 444
     secret "$root/db/migrators/$owner" 600

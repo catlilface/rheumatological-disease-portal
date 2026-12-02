@@ -51,6 +51,9 @@ kubectl apply -f infra/kind/network-policy.yaml
 kubectl -n kube-system rollout status daemonset/kube-router --timeout=180s
 bash infra/k8s/up.sh
 kubectl -n rdp-mvp exec -i deploy/screening -- python - --disposable-test-db < infra/tests/seed-screening.py
+# Standalone legacy probes remain test fixtures, not production deployments.
+kubectl -n rdp-mvp apply -f infra/k8s/files.yaml
+kubectl -n rdp-mvp rollout status deploy/files --timeout=180s
 bash infra/k8s/check-db.sh
 bash infra/check-transport.sh k8s
 kubectl -n rdp-mvp port-forward --address=127.0.0.1 svc/bff 0:8000 >"$work/port-forward.log" 2>&1 &

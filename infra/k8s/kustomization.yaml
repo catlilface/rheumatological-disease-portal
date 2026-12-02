@@ -10,6 +10,7 @@ resources:
 - content-cache.yaml
 - files.yaml
 - documents.yaml
+- reporting.yaml
 - iam.yaml
 - kafka.yaml
 - postgres.yaml

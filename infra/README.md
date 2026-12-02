@@ -10,7 +10,8 @@
 | Qdrant 1.20.2 | `qdrant:6333` | Коллекции и векторы; будущий клиент — AI |
 | IAM | `iam:50051` (mTLS) | Субъекты, сессии, дайджесты токенов и аудит доступа в `mis_iam` |
 | Content (Python 3.15) | `content:50051` | Версии, источники, рецензирование и публикации в `mis_content`; Kafka consumer/outbox, gRPC по mTLS |
-| Python-каркасы | `{screening,reporting,files}:50051` | gRPC-серверы по [`contracts/grpc/v1`](../contracts/grpc/v1), без бизнес-данных |
+| [Reporting](../services/reporting/README.md) / Documents | `reporting:50051` (health), `documents:50051` (mTLS) | Kafka → `mis_reporting` → private SeaweedFS → signed metadata → `mis_files` |
+| Python-каркасы | `{screening,files}:50051` | gRPC-серверы по [`contracts/grpc/v1`](../contracts/grpc/v1), без бизнес-данных |
 
 
 ## Локальный запуск
