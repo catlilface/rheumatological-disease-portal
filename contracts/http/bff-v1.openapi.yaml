@@ -146,7 +146,7 @@ paths:
       tags: [Сессии и согласие]
       operationId: setAccountRole
       summary: Назначить роль зарегистрированному пользователю (только admin)
-      parameters: [*csrf]
+      parameters: [*csrf, *sessionHint]
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/RoleAssignment'}}}}
       responses:
         '204': {description: Роль назначена; сессии пользователя отозваны}
@@ -154,6 +154,7 @@ paths:
         '400': *write400
         '403': {description: Требуется admin или отклонена CSRF-проверка, content: *errorBody}
         '404': {description: Учётная запись не найдена, content: *errorBody}
+        '409': {description: Изменилась сессия администратора, content: *errorBody}
         '422': {description: Недопустимое назначение роли, content: *errorBody}
         '503': *iam503
   /auth/registrations:

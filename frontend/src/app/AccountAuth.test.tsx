@@ -162,6 +162,38 @@ it('retries registration with the same key after a network error and an expired 
   })
 })
 
+it('allows an administrator to assign a role through IAM using the current session', async () => {
+  const requests: RequestInit[] = []
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path === '/api/v1/admin/account-role') {
+      requests.push(init!)
+      return new Response(null, { status: 204 })
+    }
+    return Response.json({ ...principal, kind: 'staff', roles: ['admin'] })
+  })
+  renderCabinet()
+  const form = within(
+    await screen.findByRole('form', { name: 'Управление ролями' }),
+  )
+  fireEvent.change(form.getByLabelText('Email пользователя'), {
+    target: { value: email },
+  })
+  fireEvent.change(form.getByLabelText('Новая роль'), {
+    target: { value: 'editor' },
+  })
+  fireEvent.click(form.getByRole('button', { name: 'Назначить роль' }))
+  expect(await screen.findByText('Роль назначена.')).toBeInTheDocument()
+  expect(requests).toHaveLength(1)
+  expect(requests[0].method).toBe('PUT')
+  expect(new Headers(requests[0].headers).get('X-Portal-Session')).toBe(
+    principal.session_id,
+  )
+  expect(JSON.parse(String(requests[0].body))).toEqual({
+    email,
+    role: 'editor',
+  })
+})
+
 it('shows invalid credentials and permits a corrected sign-in', async () => {
   let signedIn = false
   const attempts: unknown[] = []

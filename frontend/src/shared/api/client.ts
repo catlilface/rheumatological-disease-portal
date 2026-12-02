@@ -305,6 +305,20 @@ export function createBffClient(
       notifySessionChange(true)
       return principal
     },
+    async setRole(
+      session: string,
+      email: string,
+      role: string,
+      signal: AbortSignal,
+    ) {
+      const { path, init } = post(
+        '/admin/account-role',
+        { email, role },
+        undefined,
+        session,
+      )
+      await request(path, signal, { ...init, method: 'PUT' })
+    },
     async signOut(session: string, signal: AbortSignal) {
       await request(prefix + '/auth/session', signal, {
         method: 'DELETE',

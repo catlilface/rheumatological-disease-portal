@@ -68,6 +68,53 @@ function CabinetFrame({
   )
 }
 
+function RoleForm({ session }: { session: string }) {
+  const action = useBffCommand<void>()
+  return (
+    <form
+      className="cabinet-form"
+      aria-labelledby="roles-title"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const data = new FormData(event.currentTarget)
+        void action.run(
+          (signal) =>
+            bff.setRole(
+              session,
+              String(data.get('email')),
+              String(data.get('role')),
+              signal,
+            ),
+          false,
+        )
+      }}
+    >
+      <h2 id="roles-title">Управление ролями</h2>
+      <label>
+        Email пользователя
+        <input name="email" type="email" maxLength={254} required />
+      </label>
+      <label>
+        Новая роль
+        <select name="role" required defaultValue="">
+          <option value="" disabled>
+            Выберите роль
+          </option>
+          <option value="patient">Пациент</option>
+          <option value="editor">Редактор</option>
+          <option value="admin">Администратор</option>
+        </select>
+      </label>
+      <p>После назначения пользователю потребуется войти заново.</p>
+      <button disabled={action.busy}>Назначить роль</button>
+      <RequestStatus {...action.state} />
+      {action.state.status === 'success' && (
+        <p role="status">Роль назначена.</p>
+      )}
+    </form>
+  )
+}
+
 function SignedInCabinet({ principal }: { principal: Principal }) {
   const action = useBffCommand<void>()
   return (
@@ -92,6 +139,8 @@ function SignedInCabinet({ principal }: { principal: Principal }) {
           key={principal.session_id}
           session={principal.session_id}
         />
+      ) : principal.roles.includes('admin') ? (
+        <RoleForm key={principal.session_id} session={principal.session_id} />
       ) : (
         <p>{t('cabinet.patientOnly')}</p>
       )}
