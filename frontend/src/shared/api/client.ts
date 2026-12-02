@@ -398,6 +398,8 @@ export function createBffClient(
       command(screeningPath(id) + '/answers', body),
     continueScreening: (id: string, body: Revision) =>
       command(screeningPath(id) + '/continuations', body),
+    abandon: (id: string, body: Revision) =>
+      command(screeningPath(id) + '/abandonments', body),
     complete: (id: string, body: Revision) =>
       command(screeningPath(id) + '/completions', body),
     result: (ref: ResultRef, signal: AbortSignal) =>

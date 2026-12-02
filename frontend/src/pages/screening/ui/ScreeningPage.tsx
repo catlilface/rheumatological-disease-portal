@@ -142,6 +142,7 @@ function Questionnaire({
   reload: () => void
 }) {
   const [session, setSession] = useState(initial)
+  const [confirmAbandon, setConfirmAbandon] = useState(false)
   const command = useBffCommand<void>()
   const navigate = useNavigate()
   const answers = new Map(
@@ -233,6 +234,39 @@ function Questionnaire({
               : 'screening.abandoned',
           )}
         </p>
+      )}
+      {session.status === 'in_progress' && (
+        <div>
+          {confirmAbandon ? (
+            <>
+              <p>После прекращения изменить ответы будет нельзя.</p>
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() =>
+                  change(bff.abandon(session.screening_id, revision))
+                }
+              >
+                Подтвердить прекращение
+              </button>
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => setConfirmAbandon(false)}
+              >
+                Отмена
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={locked}
+              onClick={() => setConfirmAbandon(true)}
+            >
+              Прекратить прохождение
+            </button>
+          )}
+        </div>
       )}
       <RequestStatus
         {...command.state}
