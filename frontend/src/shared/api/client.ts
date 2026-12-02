@@ -3,6 +3,9 @@ import type {
   Article,
   ArticlePage,
   Explanation,
+  EditorialBody,
+  EditorialTransition,
+  MaterialRevision,
   Material,
   MedicalDataPolicy,
   Operation,
@@ -24,6 +27,8 @@ const segment = encodeURIComponent
 const resultPath = ({ result_id, version }: ResultRef) =>
   '/results/' + segment(result_id) + '/versions/' + segment(String(version))
 const screeningPath = (id: string) => '/screenings/' + segment(id)
+const materialsPath = '/content/materials'
+const materialPath = (id: string) => materialsPath + '/' + segment(id)
 
 export class BffError extends Error {
   readonly code: string
@@ -204,17 +209,37 @@ export function createBffClient(
       const { receipt } = accepted
       let { delay } = accepted
       const statusUrl = bffPath(receipt.status_url)
-      if (!statusUrl.startsWith(prefix + '/operations/')) {
+      const editorial =
+        path === materialsPath || path.startsWith(materialsPath + '/')
+      if (
+        !statusUrl.startsWith(prefix + '/operations/') ||
+        (editorial &&
+          statusUrl !==
+            prefix + '/operations/content/' + segment(receipt.operation_id))
+      ) {
         throw new BffError('INVALID_BFF_URL', 0, false)
       }
       onPending()
       for (let attempt = 0; attempt < 30; attempt += 1) {
         if (delay) await wait(Math.min(delay, 15_000), signal)
-        const operation = await json<Operation>(
-          await request(statusUrl, signal, {
+        let response: Response
+        try {
+          response = await request(statusUrl, signal, {
             headers: sessionHeaders(session),
-          }),
-        )
+          })
+        } catch (error) {
+          // Kafka ack can precede the first committed Content operation (404).
+          if (
+            !editorial ||
+            !(error instanceof BffError) ||
+            error.status !== 404 ||
+            error.code !== 'NOT_FOUND'
+          )
+            throw error
+          delay = Math.max(1000, delay)
+          continue
+        }
+        const operation = await json<Operation>(response)
         if (operation.operation_id !== receipt.operation_id)
           throw new BffError('INVALID_RESPONSE')
         switch (operation.state) {
@@ -408,6 +433,43 @@ export function createBffClient(
       get<Explanation>(resultPath(ref) + '/explanation', signal),
     requestExplanation: (ref: ResultRef) =>
       command(resultPath(ref) + '/explanation'),
+    material: (
+      session: string,
+      id: string,
+      version: number | undefined,
+      signal: AbortSignal,
+    ) =>
+      get<MaterialRevision>(
+        materialPath(id) +
+          (version === undefined ? '' : '/versions/' + version),
+        signal,
+        session,
+      ),
+    createMaterial: (session: string, content: EditorialBody) =>
+      command(materialsPath, { content }, 'POST', session),
+    updateMaterial: (
+      session: string,
+      r: MaterialRevision,
+      content: EditorialBody,
+    ) =>
+      command(
+        materialPath(r.material_id),
+        { content, expected_version: r.version },
+        'PUT',
+        session,
+      ),
+    transitionMaterial: (
+      session: string,
+      r: MaterialRevision,
+      transition: EditorialTransition,
+    ) =>
+      command(
+        materialPath(r.material_id) +
+          (transition === 'delete' ? '' : '/' + transition),
+        { expected_version: r.version },
+        transition === 'delete' ? 'DELETE' : 'POST',
+        session,
+      ),
     articles: (offset: number, signal: AbortSignal) =>
       get<ArticlePage>('/knowledge-base/articles?offset=' + offset, signal),
     article: (slug: string, signal: AbortSignal) =>

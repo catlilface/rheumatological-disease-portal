@@ -8,6 +8,7 @@ import { onSessionChange } from '@shared/api/sessionChange'
 import { RequestStatus } from '@shared/ui/RequestStatus'
 import { t } from '@shared/i18n'
 import { PatientData } from './PatientData'
+import { EditorialDesk } from './EditorialDesk'
 
 function useCabinetSession() {
   const { state, reload } = useBffQuery(bff.principal)
@@ -140,7 +141,12 @@ function SignedInCabinet({ principal }: { principal: Principal }) {
           session={principal.session_id}
         />
       ) : principal.roles.includes('admin') ? (
-        <RoleForm key={principal.session_id} session={principal.session_id} />
+        <>
+          <RoleForm session={principal.session_id} />
+          <EditorialDesk role="admin" session={principal.session_id} />
+        </>
+      ) : principal.roles.includes('editor') ? (
+        <EditorialDesk role="editor" session={principal.session_id} />
       ) : (
         <p>{t('cabinet.patientOnly')}</p>
       )}

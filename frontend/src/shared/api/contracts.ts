@@ -104,6 +104,30 @@ export type ArticlePage = {
   limit: number
 }
 
+export type EditorialBody = {
+  kind: 'article' | 'doctor_route'
+  slug: string
+  editorial_code: string
+  source_version: string
+  section: ArticleSummary['section'] | ''
+  disease_tag: string
+  title: string
+  summary: string
+  body_markdown: string
+  template_version: string
+  sources: Material['sources']
+}
+export type MaterialRevision = {
+  material_id: string
+  version: number
+  status: 'draft' | 'under_review' | 'approved' | 'published'
+  content: Omit<EditorialBody, 'source_version'> & {
+    source_version: string | null
+  }
+}
+export type EditorialTransition =
+  'submissions' | 'approvals' | 'publications' | 'unpublications' | 'delete'
+
 export type Principal = {
   kind: 'guest' | 'member' | 'staff'
   roles: string[]
