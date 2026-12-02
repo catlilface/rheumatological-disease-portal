@@ -24,15 +24,21 @@ type Server struct {
 	Service documents.Service
 }
 
-func actorFrom(ctx context.Context, request *common.RequestContext) (documents.Actor, error) {
+func requireBFF(ctx context.Context) error {
 	info, ok := peer.FromContext(ctx)
 	if !ok {
-		return documents.Actor{}, status.Error(codes.Unauthenticated, "client identity required")
+		return status.Error(codes.Unauthenticated, "client identity required")
 	}
 	tlsInfo, ok := info.AuthInfo.(credentials.TLSInfo)
 	if !ok || len(tlsInfo.State.VerifiedChains) == 0 || len(tlsInfo.State.PeerCertificates) == 0 ||
 		tlsInfo.State.PeerCertificates[0].Subject.CommonName != "bff" {
-		return documents.Actor{}, status.Error(codes.PermissionDenied, "client identity denied")
+		return status.Error(codes.PermissionDenied, "client identity denied")
+	}
+	return nil
+}
+func actorFrom(ctx context.Context, request *common.RequestContext) (documents.Actor, error) {
+	if err := requireBFF(ctx); err != nil {
+		return documents.Actor{}, err
 	}
 	tokens := metadata.ValueFromIncomingContext(ctx, "authorization")
 	actor := request.GetActor()

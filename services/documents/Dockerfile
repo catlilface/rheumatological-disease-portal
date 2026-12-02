@@ -1,6 +1,7 @@
 FROM golang:1.26-alpine AS build
 WORKDIR /src
 COPY services/documents/go.mod services/documents/go.sum ./
+COPY contracts/reportwire /contracts/reportwire
 RUN go mod download
 COPY services/documents/app ./app
 COPY services/documents/cmd ./cmd

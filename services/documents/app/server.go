@@ -6,10 +6,14 @@ import (
 	"crypto/x509"
 	"database/sql"
 	"errors"
+	"github.com/twmb/franz-go/pkg/kgo"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	reportpb "portal/documents/internal/gen/reportv1"
+	wire "portal/reportwire"
+	"strings"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -40,7 +44,7 @@ func Run(ctx context.Context, cfg config.Settings) error {
 	defer db.Close()
 	check, cancel := context.WithTimeout(ctx, shutdownTimeout)
 	var ready bool
-	err = db.QueryRowContext(check, "SELECT to_regclass('public.stored_files') IS NOT NULL AND to_regclass('public.download_grants') IS NOT NULL").Scan(&ready)
+	err = db.QueryRowContext(check, "SELECT to_regclass('public.stored_files') IS NOT NULL AND to_regclass('public.report_exports') IS NOT NULL").Scan(&ready)
 	cancel()
 	if err != nil || !ready {
 		return errors.New("Documents database unavailable or migrations missing")
@@ -73,10 +77,37 @@ func Run(ctx context.Context, cfg config.Settings) error {
 	}
 	service := documents.Service{
 		Repository: storage.Postgres{DB: db}, Authority: authority,
-		Source: screening.New(screeningConn), Objects: storage.Seaweed{Base: cfg.Filer, HTTP: httpClient},
+		Source: screening.New(screeningConn), Objects: storage.Objects{Postgres: storage.Postgres{DB: db}, Legacy: storage.Seaweed{Base: cfg.Filer, HTTP: httpClient}},
+	}
+	if addr := os.Getenv("REPORT_SOURCE_ARCHIVE_ADDR"); addr != "" {
+		_, conn, e := iam.Dial(addr, "bff", cfg.TLSDir)
+		if e != nil {
+			return e
+		}
+		defer conn.Close()
+		service.ReportSource = screening.Archive{RPC: reportpb.NewReportSourcesClient(conn)}
 	}
 	server := grpc.NewServer(grpc.Creds(creds))
 	pb.RegisterFilesQueryServiceServer(server, rpc.Server{Service: service})
+	if brokers := os.Getenv("REPORT_BROKERS"); brokers != "" {
+		key, e := wire.ReadKey("/run/report-auth/key")
+		if e != nil {
+			return e
+		}
+		k, e := kgo.NewClient(kgo.SeedBrokers(strings.Split(brokers, ",")...), kgo.ConsumerGroup("documents-reports-v1"), kgo.ConsumeTopics(wire.Topic), kgo.AllowAutoTopicCreation(), kgo.DisableAutoCommit())
+		if e != nil {
+			return e
+		}
+		defer k.Close()
+		work, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			storage.Worker{Postgres: storage.Postgres{DB: db}, Authority: authority, Key: key}.Consume(work, k)
+		}()
+		defer func() { stop(); <-done }()
+		reportpb.RegisterReportDocumentsServer(server, rpc.Reports{Service: service, DB: db, Owner: authority, Key: key})
+	}
 	healthServer := health.NewServer()
 	healthpb.RegisterHealthServer(server, healthServer)
 	healthServer.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
