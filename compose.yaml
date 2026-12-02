@@ -117,13 +117,27 @@ services:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/screening:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/screening:/run/iam-tls:ro
 
+  content-cache:
+    image: valkey/valkey:9.2.1-alpine
+    restart: unless-stopped
+    command: [valkey-server, --bind, 0.0.0.0, --protected-mode, 'no', --save, '', --appendonly, 'no', --maxmemory, 32mb, --maxmemory-policy, allkeys-lru]
+    networks: [content-cache]
+    tmpfs: [/data:size=1m]
+    mem_limit: 96m
+    cpus: 0.5
+
   content:
     <<: *worker
+    networks: [rpc, broker, databases, content-cache]
+    depends_on:
+      kafka: {condition: service_healthy}
+      content-cache: {condition: service_started, required: false}
     image: rdp-content:mvp
     build: {<<: *build, args: {SERVICE: content}}
     environment:
       PGHOST: postgres
       CONTENT_COMMANDS_ENABLED: "true"
+      CONTENT_PUBLIC_CACHE_HOST: content-cache
       KAFKA_BOOTSTRAP_SERVERS: ${BFF_CONTENT_BROKERS:-kafka:19092}
       CONTENT_COMMAND_TOPIC: ${BFF_CONTENT_COMMAND_TOPIC:-dev.content.commands.v1}
       CONTENT_COMMAND_KEY_FILE: /run/command-auth/key
@@ -216,6 +230,8 @@ secrets:
   postgres-password:
     file: ${MIS_SECRET_DIR:-./.secrets}/postgres-password
 networks:
+  content-cache:
+    internal: true
   edge:
   rpc:
     internal: true

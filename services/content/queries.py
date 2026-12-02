@@ -2,6 +2,7 @@
 import base64
 import binascii
 import json
+from hashlib import sha256
 
 import grpc
 from contracts.common.v1 import content_pb2 as content
@@ -32,8 +33,13 @@ def missing():
 
 
 class ContentQueries:
-    def __init__(self, store):
-        self.store = store
+    def __init__(self, store, cache=None):
+        self.store, self.cache = store, cache
+
+    @staticmethod
+    def _load_snapshot(cursor, revision_id):
+        cursor.execute('SELECT snapshot FROM material_versions WHERE id=%s', (revision_id,))
+        return bytes(cursor.fetchone()[0])
 
     def _published(self, kind, *, selector=None, by_id=False):
         if selector is None:
@@ -47,12 +53,19 @@ class ContentQueries:
             params = (kind, selector)
         with self.store.transaction() as tx:
             tx.cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
-            tx.cursor.execute('SELECT m.id,m.current_version,v.snapshot ' + PUBLIC_REVISIONS + selection, params)
+            tx.cursor.execute('SELECT m.id,m.current_version,v.id,v.public_snapshot_sha256 ' + PUBLIC_REVISIONS + selection, params)
             row = tx.cursor.fetchone()
-        if row is None:
-            missing()
-        mid, version, snapshot = row
-        article = content.Article.FromString(bytes(snapshot))
+            if row is None:
+                missing()
+            mid, version, revision_id, digest = row
+            key = f'content:public:v1:{mid}:{version}'
+            snapshot = self.cache.get(key) if self.cache else None
+            miss = snapshot is None or sha256(snapshot).digest() != digest
+            if miss:
+                snapshot = self._load_snapshot(tx.cursor, revision_id)
+                if sha256(snapshot).digest() != digest:
+                    raise QueryError(grpc.StatusCode.UNAVAILABLE, 'CONTENT_SNAPSHOT_UNAVAILABLE')
+        article = content.Article.FromString(snapshot)
         expected = content.MATERIAL_KIND_ARTICLE if kind == 'article' else content.MATERIAL_KIND_DOCTOR_ROUTE
         if (article.reference.article_id != str(mid) or article.reference.version != version
                 or article.status != content.REVIEW_STATUS_PUBLISHED or article.content.kind != expected):
@@ -60,6 +73,8 @@ class ContentQueries:
         if not (article.content.sources and article.reviewer.subject_id and article.reviewer.display_name
                 and article.HasField('reviewed_at') and article.HasField('published_at')):
             missing()
+        if miss and self.cache:
+            self.cache.put(key, snapshot)
         return article
 
     def list(self, request):

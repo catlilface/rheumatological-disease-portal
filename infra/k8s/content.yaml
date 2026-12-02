@@ -35,6 +35,7 @@ spec:
         - {name: command-auth, mountPath: /run/command-auth, readOnly: true}
         env:
         - {name: PGHOST, value: postgres}
+        - {name: CONTENT_PUBLIC_CACHE_HOST, value: content-cache}
         - {name: CONTENT_COMMANDS_ENABLED, value: "true"}
         - {name: CONTENT_COMMAND_KEY_FILE, value: /run/command-auth/key}
         - name: KAFKA_BOOTSTRAP_SERVERS

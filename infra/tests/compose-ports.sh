@@ -7,7 +7,13 @@ check() {
   local ports
   ports=$(TAG_NAME=port-check docker compose --env-file .env.example --profile '*' "$@" config --format json | python3 -c '
 import json,sys
-for name,config in json.load(sys.stdin)["services"].items():
+stack = json.load(sys.stdin)
+services = stack["services"]
+assert stack["networks"]["content-cache"]["internal"]
+assert set(services["content-cache"]["networks"]) == {"content-cache"}
+assert {s for s,c in services.items() if "content-cache" in c["networks"]} == {"content", "content-cache"}
+assert services["content"]["environment"]["CONTENT_PUBLIC_CACHE_HOST"] == "content-cache"
+for name,config in services.items():
     if config.get("network_mode")=="host": print(name+" uses host networking")
     for port in config.get("ports",[]):
         print("{} {}:{}/{}".format(name,port["published"],port["target"],port["protocol"]))

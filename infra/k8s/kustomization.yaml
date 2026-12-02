@@ -6,6 +6,7 @@ resources:
 - ai.yaml
 - bff.yaml
 - content.yaml
+- content-cache.yaml
 - files.yaml
 - iam.yaml
 - kafka.yaml
