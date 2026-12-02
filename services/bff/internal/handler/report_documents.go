@@ -35,7 +35,7 @@ func (a *API) ReportDocuments(s service.Reports, remote *reports.Client) {
 		if !at.Before(c.validUntil) {
 			return nil, models.Fail(models.Unavailable, "AUTHORIZATION_UNAVAILABLE")
 		}
-		data, e := s.Snapshot(c.actor, x)
+		data, e := a.reportSelection(c, x)
 		if e != nil {
 			return nil, e
 		}
@@ -46,7 +46,7 @@ func (a *API) ReportDocuments(s service.Reports, remote *reports.Client) {
 		if c.ctx.Err() != nil || !time.Now().Before(c.validUntil) {
 			return nil, models.Fail(models.Unavailable, "AUTHORIZATION_UNAVAILABLE")
 		}
-		cmd := wire.Command{At: at, Action: wire.Create, Doctor: x.Kind == models.DoctorReport, Spec: spec, PDF: data}
+		cmd := wire.Command{At: at, Action: wire.Create, Doctor: x.Kind == models.DoctorReport, Spec: spec, Lines: data}
 		if x.Result != nil {
 			cmd.Result = x.Result.ID
 			cmd.Version = uint64(x.Result.Version)

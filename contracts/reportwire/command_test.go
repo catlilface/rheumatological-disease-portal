@@ -7,16 +7,16 @@ import (
 
 func TestCommandAndGrantBindings(t *testing.T) {
 	k := Key{1}
-	c := Command{ID: "id", Subject: "subject", PDF: []byte("synthetic confidential snapshot")}
+	c := Command{ID: "id", Subject: "subject", Lines: []string{"synthetic confidential snapshot"}}
 	b, e := k.Seal(c)
 	if e != nil {
 		t.Fatal(e)
 	}
-	if bytes.Contains(b, c.PDF) {
+	if bytes.Contains(b, []byte(c.Lines[0])) {
 		t.Fatal("plaintext snapshot")
 	}
 	v, e := k.Open(c.ID, b)
-	if e != nil || !bytes.Equal(v.PDF, c.PDF) {
+	if e != nil || v.Lines[0] != c.Lines[0] {
 		t.Fatal("roundtrip")
 	}
 	if _, e = k.Open("different", b); e == nil {

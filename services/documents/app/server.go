@@ -44,7 +44,7 @@ func Run(ctx context.Context, cfg config.Settings) error {
 	defer db.Close()
 	check, cancel := context.WithTimeout(ctx, shutdownTimeout)
 	var ready bool
-	err = db.QueryRowContext(check, "SELECT to_regclass('public.stored_files') IS NOT NULL AND to_regclass('public.report_exports') IS NOT NULL").Scan(&ready)
+	err = db.QueryRowContext(check, "SELECT to_regclass('public.stored_files') IS NOT NULL AND to_regclass('public.report_exports') IS NOT NULL AND NOT EXISTS(SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='report_exports' AND column_name='pdf')").Scan(&ready)
 	cancel()
 	if err != nil || !ready {
 		return errors.New("Documents database unavailable or migrations missing")
@@ -77,7 +77,7 @@ func Run(ctx context.Context, cfg config.Settings) error {
 	}
 	service := documents.Service{
 		Repository: storage.Postgres{DB: db}, Authority: authority,
-		Source: screening.New(screeningConn), Objects: storage.Objects{Postgres: storage.Postgres{DB: db}, Legacy: storage.Seaweed{Base: cfg.Filer, HTTP: httpClient}},
+		Source: screening.New(screeningConn), Objects: storage.Seaweed{Base: cfg.Filer, HTTP: httpClient},
 	}
 	if addr := os.Getenv("REPORT_SOURCE_ARCHIVE_ADDR"); addr != "" {
 		_, conn, e := iam.Dial(addr, "bff", cfg.TLSDir)
@@ -94,7 +94,11 @@ func Run(ctx context.Context, cfg config.Settings) error {
 		if e != nil {
 			return e
 		}
-		k, e := kgo.NewClient(kgo.SeedBrokers(strings.Split(brokers, ",")...), kgo.ConsumerGroup("documents-reports-v1"), kgo.ConsumeTopics(wire.Topic), kgo.AllowAutoTopicCreation(), kgo.DisableAutoCommit())
+		verifier, e := wire.ReadVerifier("/run/artifact-signing/public.pem")
+		if e != nil {
+			return e
+		}
+		k, e := kgo.NewClient(kgo.SeedBrokers(strings.Split(brokers, ",")...), kgo.ConsumerGroup("documents-reports-v1"), kgo.ConsumeTopics(wire.DocumentsTopic), kgo.AllowAutoTopicCreation(), kgo.DisableAutoCommit())
 		if e != nil {
 			return e
 		}
@@ -103,7 +107,7 @@ func Run(ctx context.Context, cfg config.Settings) error {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			storage.Worker{Postgres: storage.Postgres{DB: db}, Authority: authority, Key: key}.Consume(work, k)
+			storage.Consume(work, k, storage.Worker{Postgres: storage.Postgres{DB: db}, Authority: authority, Key: key, Verifier: verifier}.Apply)
 		}()
 		defer func() { stop(); <-done }()
 		reportpb.RegisterReportDocumentsServer(server, rpc.Reports{Service: service, DB: db, Owner: authority, Key: key})

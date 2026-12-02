@@ -1,12 +1,15 @@
 package rpc
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"io"
 	"portal/documents/internal/documents"
 	common "portal/documents/internal/gen/commonv1"
 	pb "portal/documents/internal/gen/reportv1"
@@ -117,10 +120,12 @@ func (s Reports) Redeem(ctx context.Context, r *pb.RedeemRequest) (*pb.SharedPDF
 		return nil, rpcError(e)
 	}
 	defer tx.Rollback()
-	var owner, report string
+	var owner, report, object string
+	var size int64
+	var digest []byte
 	var expires time.Time
 	var revoked bool
-	e = tx.QueryRowContext(ctx, `SELECT f.owner_id,f.id,least(s.expires_at,g.expires_at),s.revoked_at IS NOT NULL OR g.revoked_at IS NOT NULL FROM report_doctor_shares s JOIN stored_files f ON s.file_id=f.id JOIN LATERAL(SELECT expires_at,revoked_at FROM download_grants WHERE file_id=f.id AND subject_id=f.owner_id AND issued_at<=now() ORDER BY issued_at DESC,id DESC LIMIT 1 FOR SHARE)g ON true WHERE s.id=$1 AND f.doctor FOR SHARE OF s`, id).Scan(&owner, &report, &expires, &revoked)
+	e = tx.QueryRowContext(ctx, `SELECT f.owner_id,f.id,f.object_key,f.size_bytes,f.sha256,least(s.expires_at,g.expires_at),s.revoked_at IS NOT NULL OR g.revoked_at IS NOT NULL FROM report_doctor_shares s JOIN stored_files f ON s.file_id=f.id JOIN LATERAL(SELECT expires_at,revoked_at FROM download_grants WHERE file_id=f.id AND subject_id=f.owner_id AND issued_at<=now() ORDER BY issued_at DESC,id DESC LIMIT 1 FOR SHARE)g ON true WHERE s.id=$1 AND f.doctor FOR SHARE OF s`, id).Scan(&owner, &report, &object, &size, &digest, &expires, &revoked)
 	if e != nil {
 		return nil, readError(e)
 	}
@@ -135,9 +140,18 @@ func (s Reports) Redeem(ctx context.Context, r *pb.RedeemRequest) (*pb.SharedPDF
 		return nil, rpcError(e)
 	}
 	out := &pb.SharedPDF{ReportId: report}
-	e = tx.QueryRowContext(ctx, `SELECT pdf FROM report_exports JOIN stored_files ON id=file_id WHERE id=$1 AND sha256(pdf)=sha256 AND octet_length(pdf)=size_bytes`, report).Scan(&out.Pdf)
+	if size <= 0 || size > wire.MaxPDF || object != "report/"+report {
+		return nil, rpcError(documents.ErrUnavailable)
+	}
+	body, e := s.Service.Objects.Open(ctx, object)
 	if e != nil {
-		return nil, readError(e)
+		return nil, rpcError(e)
+	}
+	defer body.Close()
+	out.Pdf, e = io.ReadAll(io.LimitReader(body, size+1))
+	hash := sha256.Sum256(out.Pdf)
+	if e != nil || int64(len(out.Pdf)) != size || !bytes.Equal(hash[:], digest) {
+		return nil, rpcError(documents.ErrChecksum)
 	}
 	if !time.Now().Before(expires) {
 		return nil, gone()

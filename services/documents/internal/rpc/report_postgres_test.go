@@ -2,6 +2,8 @@ package rpc
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -14,14 +16,22 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
+	"io"
 	"os"
 	"portal/documents/internal/documents"
 	pb "portal/documents/internal/gen/reportv1"
 	"portal/documents/internal/storage"
 	wire "portal/reportwire"
+	"strings"
 	"testing"
 	"time"
 )
+
+type testReportObject struct{}
+
+func (testReportObject) Open(context.Context, string) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader("%PDF-test")), nil
+}
 
 type reportPolicy struct {
 	allow      bool
@@ -60,14 +70,20 @@ func TestPGReportLifecycle(t *testing.T) {
 	p := &reportPolicy{allow: true}
 	var key wire.Key
 	key[0] = 1
-	w := storage.Worker{Postgres: storage.Postgres{DB: db}, Authority: p, Key: key}
-	s := Reports{DB: db, Key: key, Owner: p}
+	pub, priv, e := ed25519.GenerateKey(nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	w := storage.Worker{Postgres: storage.Postgres{DB: db}, Authority: p, Key: key, Verifier: pub}
+	s := Reports{DB: db, Key: key, Owner: p, Service: documents.Service{Objects: testReportObject{}}}
 	id := func() string { return uuid.Must(uuid.NewV7()).String() }
-	cmd := wire.Command{Subject: id(), Session: id(), Report: id(), Doctor: true, Origin: "https://localhost", At: time.Now(), PDF: []byte("%PDF-test"), Spec: []byte(`{"kind":"doctor"}`)}
+	digest := sha256.Sum256([]byte("%PDF-test"))
+	cmd := wire.Command{Subject: id(), Session: id(), Report: id(), Doctor: true, Origin: "https://localhost", At: time.Now(), Size: 9, Digest: digest[:], Spec: []byte(`{"kind":"doctor"}`)}
+	cmd.ObjectKey = "report/" + cmd.Report
 	apply := func(action string, rejected bool) {
 		t.Helper()
 		cmd.Action, cmd.ID, cmd.Operation = action, id(), id()
-		packet, e := key.Seal(cmd)
+		packet, e := key.SealArtifact(cmd, priv)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -83,7 +99,9 @@ func TestPGReportLifecycle(t *testing.T) {
 	}
 	apply(wire.Create, false)
 	cmd.Share = id()
-	cmd.PDF = nil
+	cmd.Digest = nil
+	cmd.Size = 0
+	cmd.ObjectKey = ""
 	cmd.Spec = nil
 	apply(wire.Issue, false)
 	req := &pb.RedeemRequest{Token: key.GrantToken(cmd.Share)}

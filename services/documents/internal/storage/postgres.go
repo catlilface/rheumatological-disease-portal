@@ -1,12 +1,9 @@
 package storage
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
-	"io"
-	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -14,24 +11,6 @@ import (
 )
 
 type Postgres struct{ DB *sql.DB }
-
-// Inline report objects never fall back to an external object on a database miss.
-type Objects struct {
-	Postgres
-	Legacy documents.Objects
-}
-
-func (p Objects) Open(ctx context.Context, key string) (io.ReadCloser, error) {
-	if !strings.HasPrefix(key, "report/") {
-		return p.Legacy.Open(ctx, key)
-	}
-	var data []byte
-	err := p.DB.QueryRowContext(ctx, "SELECT pdf FROM public.report_exports WHERE file_id=$1", strings.TrimPrefix(key, "report/")).Scan(&data)
-	if err != nil {
-		return nil, documents.ErrUnavailable
-	}
-	return io.NopCloser(bytes.NewReader(data)), nil
-}
 
 func (p Postgres) Lookup(ctx context.Context, id, subject string) (documents.Document, documents.Grant, error) {
 	var doc documents.Document

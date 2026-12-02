@@ -214,6 +214,10 @@ func (c *Client) Send(ctx context.Context, l *service.Login, key string, fp [32]
 		return service.OperationKey{}, e
 	}
 	if !intent.Acknowledged {
+		// Never replay an inline-PDF preview intent onto the snapshot transport.
+		if intent.Topic != wire.Topic {
+			return service.OperationKey{}, unavailable()
+		}
 		e = c.k.ProduceSync(ctx, &kgo.Record{Topic: wire.Topic, Key: []byte(intent.CommandID), Value: intent.Payload}).FirstErr()
 		if e != nil {
 			return service.OperationKey{}, unavailable()

@@ -30,7 +30,7 @@ func (s Reports) AuthorizeCreate(actor *models.Actor, request models.ReportReque
 	return nil
 }
 
-func (s Reports) Snapshot(a *models.Actor, x models.ReportRequest) ([]byte, error) {
+func (s Reports) Snapshot(a *models.Actor, x models.ReportRequest) ([]string, error) {
 	if err := s.AuthorizeCreate(a, x); err != nil {
 		return nil, err
 	}
@@ -50,15 +50,15 @@ func (s Reports) Snapshot(a *models.Actor, x models.ReportRequest) ([]byte, erro
 			return nil, err
 		}
 	}
-	lines, err := SelectedReportLines(x, result, cabinet)
-	if err != nil {
-		return nil, err
-	}
-	return renderPDF(lines)
+	return SelectedReportLines(x, result, cabinet)
 }
 
 func (s Reports) Create(a *models.Actor, x models.ReportRequest) ([]models.Resource, error) {
-	data, err := s.Snapshot(a, x)
+	lines, err := s.Snapshot(a, x)
+	if err != nil {
+		return nil, err
+	}
+	data, err := renderPDF(lines)
 	if err != nil {
 		return nil, err
 	}

@@ -1,9 +1,9 @@
 package storage
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
+	"crypto/ed25519"
+
 	"database/sql"
 	"errors"
 	"github.com/google/uuid"
@@ -20,6 +20,7 @@ type Worker struct {
 	Postgres
 	Authority ReportAuthority
 	Key       wire.Key
+	Verifier  ed25519.PublicKey
 }
 
 func validID(s string) bool {
@@ -27,13 +28,13 @@ func validID(s string) bool {
 	return e == nil && v.Version() == 7 && v.String() == s
 }
 func (w Worker) Apply(ctx context.Context, key string, value []byte) error {
-	c, e := w.Key.Open(key, value)
+	c, e := w.Key.OpenArtifact(key, value, w.Verifier)
 	if e != nil || !validID(c.ID) || !validID(c.Operation) || !validID(c.Subject) || !validID(c.Session) || !validID(c.Report) {
 		return nil
 	} // unauthenticated records have no trusted operation to reject
 	switch c.Action {
 	case wire.Create:
-		if !bytes.HasPrefix(c.PDF, []byte("%PDF-")) || len(c.PDF) > wire.MaxPDF || (!c.Doctor || c.Result != "") && (!validID(c.Result) || c.Version == 0) {
+		if len(c.Lines) != 0 || (c.Failure != "" && c.Failure != "ACCESS_DENIED" && c.Failure != "REPORT_TOO_LARGE") || (c.Failure == "" && (c.ObjectKey != "report/"+c.Report || c.Size <= 0 || c.Size > wire.MaxPDF || len(c.Digest) != 32)) || (!c.Doctor || c.Result != "") && (!validID(c.Result) || c.Version == 0) {
 			return nil
 		}
 	case wire.Issue, wire.Revoke:
@@ -61,6 +62,10 @@ func (w Worker) Apply(ctx context.Context, key string, value []byte) error {
 		return e
 	}
 	failureCode := "ACCESS_DENIED"
+	if !denied && c.Failure != "" {
+		denied = true
+		failureCode = c.Failure
+	}
 	resource := c.Report
 	if c.Action != wire.Create {
 		resource = c.Share
@@ -68,10 +73,9 @@ func (w Worker) Apply(ctx context.Context, key string, value []byte) error {
 	if !denied {
 		switch c.Action {
 		case wire.Create:
-			digest := sha256.Sum256(c.PDF)
-			_, e = tx.ExecContext(ctx, `INSERT INTO stored_files(id,owner_id,report_id,object_key,source_result_id,source_result_version,filename,media_type,size_bytes,sha256,doctor,created_at) VALUES($1::uuid,$2,$1::uuid,'report/'||($1::uuid)::text,NULLIF($3,'')::uuid,NULLIF($4,0),'report.pdf','application/pdf',$5,$6,$7,$8)`, c.Report, c.Subject, c.Result, int64(c.Version), len(c.PDF), digest[:], c.Doctor, c.At)
+			_, e = tx.ExecContext(ctx, `INSERT INTO stored_files(id,owner_id,report_id,object_key,source_result_id,source_result_version,filename,media_type,size_bytes,sha256,doctor,created_at) VALUES($1::uuid,$2,$1::uuid,$9,NULLIF($3,'')::uuid,NULLIF($4,0),'report.pdf','application/pdf',$5,$6,$7,$8)`, c.Report, c.Subject, c.Result, int64(c.Version), c.Size, c.Digest, c.Doctor, c.At, c.ObjectKey)
 			if e == nil {
-				_, e = tx.ExecContext(ctx, "INSERT INTO report_exports(file_id,specification,pdf) VALUES($1,$2,$3)", c.Report, string(c.Spec), c.PDF)
+				_, e = tx.ExecContext(ctx, "INSERT INTO report_exports(file_id,specification) VALUES($1,$2)", c.Report, string(c.Spec))
 			}
 			if e == nil {
 				_, e = tx.ExecContext(ctx, `INSERT INTO download_grants(file_id,subject_id,token_hash,expires_at) VALUES($1,$2,sha256(uuid_send(uuidv7())),now()+interval '30 days')`, c.Report, c.Subject)
@@ -117,9 +121,9 @@ func (w Worker) Apply(ctx context.Context, key string, value []byte) error {
 	return tx.Commit()
 }
 
-// Acknowledge only after the outcome and artifact commit atomically. Keep a
+// Acknowledge only after the service durably accepts the record. Keep a
 // transiently failing record in hand; do not advance to the next partition offset.
-func (w Worker) Consume(ctx context.Context, k *kgo.Client) {
+func Consume(ctx context.Context, k *kgo.Client, apply func(context.Context, string, []byte) error) {
 	for ctx.Err() == nil {
 		fs := k.PollRecords(ctx, 1)
 		records := fs.Records()
@@ -134,7 +138,7 @@ func (w Worker) Consume(ctx context.Context, k *kgo.Client) {
 		r := records[0]
 		for ctx.Err() == nil {
 			call, cancel := context.WithTimeout(ctx, 4*time.Second)
-			e := w.Apply(call, string(r.Key), r.Value)
+			e := apply(call, string(r.Key), r.Value)
 			cancel()
 			if e == nil && k.CommitRecords(ctx, r) == nil {
 				break

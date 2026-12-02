@@ -413,9 +413,9 @@ class Authority:
                         } and (principal.is_guest or principal.has_medical_consent)
                             and can_access(principal, request.action, resource.resource_type, str(target),
                                            request.resource_owner_subject_id))
-                    elif audience == 'documents':
+                    elif audience in ('reporting', 'documents'):
                         patient = list(principal.roles) == [api.USER_ROLE_PATIENT] and principal.has_medical_consent
-                        allowed = within_issue_window and (
+                        allowed = within_issue_window and (audience == 'documents' or request.action == 'requestPdf') and (
                             (resource.resource_type == 'doctor_report' and patient and request.action in
                              ('requestPdf', 'issueDoctorLink', 'revokeDoctorLink')) or
                             (resource.resource_type == 'result' and resource.version > 0 and request.action == 'requestPdf'

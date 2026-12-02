@@ -13,10 +13,14 @@ type Settings struct {
 }
 
 func Load() (Settings, error) {
+	return load("files", "DOCUMENTS_DATABASE_URL")
+}
+func Reporting() (Settings, error) { return load("reporting", "REPORTING_DATABASE_URL") }
+func load(owner, env string) (Settings, error) {
 	c := Settings{
 		Listen: ":50051", IAM: "iam:50051", IAMName: "iam", Screening: "screening:50051",
 		ScreeningName: "screening", TLSDir: "/run/documents-tls",
-		Database: os.Getenv("DOCUMENTS_DATABASE_URL"),
+		Database: os.Getenv(env),
 	}
 	for key, target := range map[string]*string{
 		"DOCUMENTS_LISTEN": &c.Listen, "DOCUMENTS_IAM_ADDR": &c.IAM, "DOCUMENTS_IAM_TLS_NAME": &c.IAMName,
@@ -32,8 +36,8 @@ func Load() (Settings, error) {
 		if err != nil || strings.TrimSpace(string(password)) == "" {
 			return c, errors.New("Documents database password unavailable")
 		}
-		dsn := url.URL{Scheme: "postgres", Host: "postgres:5432", Path: "/mis_files",
-			User: url.UserPassword("mis_files_app", strings.TrimSpace(string(password))), RawQuery: "sslmode=disable"}
+		dsn := url.URL{Scheme: "postgres", Host: "postgres:5432", Path: "/mis_" + owner,
+			User: url.UserPassword("mis_"+owner+"_app", strings.TrimSpace(string(password))), RawQuery: "sslmode=disable"}
 		c.Database = dsn.String()
 	}
 	filer := os.Getenv("DOCUMENTS_FILER_URL")

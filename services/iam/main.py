@@ -21,6 +21,7 @@ SERVICE_METHODS = {
                        'SignInStaff', 'RefreshTokens', 'Authenticate', 'CheckAccess', 'EndSession'}),
     b'screening': frozenset({'Authenticate', 'CheckAccess', 'CheckScreeningCommandAccess'}),
     b'content': frozenset({'Authenticate', 'CheckAccess', 'CheckContentCommandAccess'}),
+    b'reporting': frozenset({'CheckReportCommandAccess'}),
     b'cabinet': frozenset({'Authenticate', 'CheckAccess', 'CheckCabinetCommandAccess'}),
     b'documents': frozenset({'CheckAccess', 'CheckReportCommandAccess', 'CheckShareOwner'}),
 }
@@ -61,7 +62,7 @@ def service_authorized(method):
             if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation', 'listModerationCases'}:
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         try:
-            if method.__name__ == 'CheckAccess':
+            if method.__name__ in ('CheckAccess', 'CheckReportCommandAccess'):
                 return method(self, request, audience=identity.decode('ascii'))
             return method(self, request)
         except Denied as error:
@@ -125,8 +126,8 @@ class IAM(rpc.IamServiceServicer):
         return self.sessions.check_command(req, audience='screening')
 
     @service_authorized
-    def CheckReportCommandAccess(self, req):
-        return self.sessions.check_command(req, audience='documents')
+    def CheckReportCommandAccess(self, req, *, audience):
+        return self.sessions.check_command(req, audience=audience)
 
     @service_authorized
     def CheckShareOwner(self, req):
