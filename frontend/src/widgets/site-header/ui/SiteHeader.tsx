@@ -65,6 +65,9 @@ export default function SiteHeader() {
           <NavLink to="/library" caseSensitive>
             {t('nav.library')}
           </NavLink>
+          <NavLink to="/community" caseSensitive>
+            {t('nav.community')}
+          </NavLink>
           <NavLink to="/doctor" end caseSensitive>
             {t('nav.doctor')}
           </NavLink>

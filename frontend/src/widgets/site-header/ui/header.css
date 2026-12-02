@@ -215,7 +215,7 @@
     inset: auto max(0.625rem, env(safe-area-inset-right))
       var(--mobile-nav-inset) max(0.625rem, env(safe-area-inset-left));
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     max-width: 27rem;
     margin-inline: auto;
     padding: 0.28rem;
@@ -230,6 +230,7 @@
     justify-content: center;
     min-height: 2.75rem;
     padding: 0.3rem 0.2rem;
+    overflow-wrap: anywhere;
     line-height: 1.18;
     text-align: center;
   }

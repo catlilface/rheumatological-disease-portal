@@ -5,6 +5,9 @@ import type {
   Explanation,
   EditorialBody,
   EditorialTransition,
+  CommunityMessage,
+  CommunityPage,
+  ModerationCase,
   MaterialRevision,
   Material,
   MedicalDataPolicy,
@@ -211,11 +214,20 @@ export function createBffClient(
       const statusUrl = bffPath(receipt.status_url)
       const editorial =
         path === materialsPath || path.startsWith(materialsPath + '/')
+      const owner = editorial
+        ? 'content'
+        : path.startsWith('/community/') || path.startsWith('/moderation/')
+          ? 'community'
+          : undefined
       if (
         !statusUrl.startsWith(prefix + '/operations/') ||
-        (editorial &&
+        (owner &&
           statusUrl !==
-            prefix + '/operations/content/' + segment(receipt.operation_id))
+            prefix +
+              '/operations/' +
+              owner +
+              '/' +
+              segment(receipt.operation_id))
       ) {
         throw new BffError('INVALID_BFF_URL', 0, false)
       }
@@ -230,7 +242,7 @@ export function createBffClient(
         } catch (error) {
           // Kafka ack can precede the first committed Content operation (404).
           if (
-            !editorial ||
+            !owner ||
             !(error instanceof BffError) ||
             error.status !== 404 ||
             error.code !== 'NOT_FOUND'
@@ -285,6 +297,58 @@ export function createBffClient(
   }
 
   return {
+    communityTopic: (id: string, signal: AbortSignal) =>
+      get<CommunityMessage>('/community/topics/' + segment(id), signal),
+    messages: (
+      topic: string | undefined,
+      offset: number,
+      signal: AbortSignal,
+    ) =>
+      get<CommunityPage<CommunityMessage>>(
+        '/community/topics' +
+          (topic ? '/' + segment(topic) + '/posts' : '') +
+          '?offset=' +
+          offset,
+        signal,
+      ),
+    moderationCases: (offset: number, session: string, signal: AbortSignal) =>
+      get<CommunityPage<ModerationCase>>(
+        '/moderation/cases?offset=' + offset,
+        signal,
+        session,
+      ),
+    submitMessage: (
+      topic: string | undefined,
+      body: string,
+      title: string,
+      session: string,
+    ) =>
+      topic
+        ? command(
+            '/community/topics/' + segment(topic) + '/posts',
+            { body },
+            'POST',
+            session,
+          )
+        : command('/community/topics', { title, body }, 'POST', session),
+    flagMessage: (
+      target: { kind: 'topic' | 'post'; id: string },
+      reason: string,
+      session: string,
+    ) => command('/community/flags', { target, reason }, 'POST', session),
+    decideCase: (
+      id: string,
+      action: string,
+      reason: string,
+      expected_version: number,
+      session: string,
+    ) =>
+      command(
+        '/moderation/cases/' + segment(id) + '/decision',
+        { action, reason, expected_version },
+        'PUT',
+        session,
+      ),
     ensureSession: (): Command<Principal> => sessionResolver(true),
     principal: (signal: AbortSignal) => get<Principal>('/auth/session', signal),
     medicalDataPolicy: (signal: AbortSignal) =>

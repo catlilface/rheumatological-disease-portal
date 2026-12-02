@@ -69,6 +69,7 @@ function CurrentPath() {
 it.each([
   ['nav.screening', '/screening'],
   ['nav.library', '/library'],
+  ['nav.community', '/community'],
   ['nav.doctor', '/doctor'],
 ] as const)('opens the MVP page %s from the main navigation', (label, path) => {
   render(

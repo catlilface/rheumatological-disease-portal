@@ -14,6 +14,7 @@ import {
   ScreeningPage,
   ScreeningSessionPage,
 } from '@pages'
+import { CommunityPage } from '../pages/community/CommunityPage'
 import { SiteFooter, SiteHeader } from '@widgets'
 import { t, type MessageKey } from '@shared/i18n'
 
@@ -55,6 +56,24 @@ export default function App() {
             element={
               <PageContent title="nav.cabinet">
                 <CabinetPage />
+              </PageContent>
+            }
+          />
+          <Route
+            path="community/:topic?"
+            caseSensitive
+            element={
+              <PageContent title="nav.community">
+                <CommunityPage />
+              </PageContent>
+            }
+          />
+          <Route
+            path="moderation"
+            caseSensitive
+            element={
+              <PageContent title="community.queue">
+                <CommunityPage moderation />
               </PageContent>
             }
           />

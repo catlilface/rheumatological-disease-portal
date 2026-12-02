@@ -134,6 +134,28 @@ export type Principal = {
   session_id: string
   session_expires_at: string
 }
+export type CommunityMessage = {
+  topic_id: string
+  post_id?: string
+  title?: string
+  body: string
+  author_alias: string
+  created_at: string
+}
+export type ModerationCase = {
+  case_id: string
+  kind: 'submission' | 'complaint'
+  version: number
+  body: string
+  title?: string
+  reason?: string
+}
+export type CommunityPage<T> = {
+  items: T[]
+  limit: number
+  offset: number
+  total: number
+}
 export type Receipt = { operation_id: string; status_url: string }
 export type Operation = {
   operation_id: string
