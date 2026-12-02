@@ -26,7 +26,7 @@ def certificates(root):
     openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '1',
             '-config', 'req.cnf', '-subj', '/CN=MIS-34 temporary test CA', '-keyout', 'ca.key', '-out', 'ca.crt',
             '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign')
-    for name in ('iam', 'content', 'bff', 'screening', 'documents', 'untrusted'):
+    for name in ('iam', 'content', 'bff', 'screening', 'documents', 'reporting', 'cabinet', 'untrusted'):
         openssl('req', '-new', '-newkey', 'rsa:2048', '-nodes', '-config', 'req.cnf', '-subj', '/CN=' + name,
                 '-keyout', name + '.key', '-out', name + '.csr')
         usage = 'serverAuth' if name == 'iam' else ('serverAuth,clientAuth' if name == 'content' else 'clientAuth')
@@ -92,7 +92,7 @@ class ServiceAccess(unittest.TestCase):
         req.issued_at.FromDatetime(datetime.now(UTC))
         check = self.client('screening').CheckScreeningCommandAccess
         self.assertTrue(check(req, timeout=5).allowed)
-        for caller in ('bff', 'content', 'untrusted'):
+        for caller in ('bff', 'content', 'documents', 'reporting', 'cabinet', 'untrusted'):
             self.denied(self.client(caller).CheckScreeningCommandAccess, req)
         req.resource_owner_subject_id = str(uuid7())
         self.assertFalse(check(req, timeout=5).allowed)
@@ -102,7 +102,7 @@ class ServiceAccess(unittest.TestCase):
 
     def test_only_content_certificate_can_check_tokenless_commands(self):
         self.assertTrue(self.client('content').CheckContentCommandAccess(self.command(), timeout=5).allowed)
-        for caller in ('bff', 'screening', 'untrusted'):
+        for caller in ('bff', 'screening', 'documents', 'reporting', 'cabinet', 'untrusted'):
             with self.subTest(caller=caller):
                 self.denied(self.client(caller).CheckContentCommandAccess, self.command())
 
@@ -151,7 +151,13 @@ class ServiceAccess(unittest.TestCase):
             report_id=req.resource.resource_id, share_id=str(uuid7()))
         self.assertTrue(docs.CheckReportCommandAccess(req, timeout=5).allowed)
         self.assertTrue(docs.CheckShareOwner(grant, timeout=5).allowed)
-        for caller in ('bff', 'screening', 'content', 'untrusted'):
+        renderer = self.client('reporting')
+        self.assertFalse(renderer.CheckReportCommandAccess(req, timeout=5).allowed)
+        req.action = 'requestPdf'
+        self.assertTrue(renderer.CheckReportCommandAccess(req, timeout=5).allowed)
+        self.denied(renderer.CheckShareOwner, grant)
+        req.action = 'issueDoctorLink'
+        for caller in ('bff', 'screening', 'content', 'cabinet', 'untrusted'):
             self.denied(self.client(caller).CheckReportCommandAccess, req)
             self.denied(self.client(caller).CheckShareOwner, grant)
         self.denied(docs.CheckContentCommandAccess, self.command())

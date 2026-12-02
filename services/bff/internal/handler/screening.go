@@ -63,8 +63,27 @@ func (a *API) Screening(s Screenings) {
 }
 
 func (a *API) Explanations(s Screenings) {
+	source := func(c *call) (models.Result, error) {
+		if a.demo {
+			return s.Exact(c.actor.ID, c.result())
+		}
+		if c.exactResult == nil || c.exactResult.ResultRef != c.result() {
+			return models.Result{}, models.NotFound()
+		}
+		return *c.exactResult, nil
+	}
 	command(a, opRequestExplanation, current, service.OwnerAI, func(c *call, _ empty) ([]models.Resource, error) {
-		return s.Explain(c.actor.ID, c.result())
+		r, err := source(c)
+		if err != nil {
+			return nil, err
+		}
+		return s.Explain(c.actor.ID, r)
 	})
-	a.on(opGetExplanation, current, func(c *call) (any, error) { return s.Explanation(c.actor.ID, c.result()) })
+	a.on(opGetExplanation, current, func(c *call) (any, error) {
+		r, err := source(c)
+		if err != nil {
+			return nil, err
+		}
+		return s.Explanation(c.actor.ID, r.ResultRef)
+	})
 }

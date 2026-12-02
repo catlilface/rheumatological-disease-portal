@@ -77,7 +77,10 @@ func (a *API) resolveResource(c *call, id string) (models.Resource, error) {
 }
 
 func (a *API) resultResource(c *call, ref models.ResultRef) (models.Resource, error) {
-	_, err := a.remoteScreening.Exact(c.ctx, c.login, ref)
+	r, err := a.remoteScreening.Exact(c.ctx, c.login, ref)
+	if err == nil {
+		c.exactResult = &r
+	}
 	return models.Ref("result", ref.ID, ref.Version), err
 }
 

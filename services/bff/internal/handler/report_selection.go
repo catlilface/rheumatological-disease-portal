@@ -11,11 +11,15 @@ import (
 func (a *API) reportSelection(c *call, x models.ReportRequest) ([]string, error) {
 	var r *models.Result
 	if x.Result != nil {
-		v, e := a.remoteScreening.Exact(c.ctx, c.login, *x.Result)
-		if e != nil {
-			return nil, e
+		if c.exactResult != nil && c.exactResult.ResultRef == *x.Result {
+			r = c.exactResult
+		} else {
+			v, e := a.remoteScreening.Exact(c.ctx, c.login, *x.Result)
+			if e != nil {
+				return nil, e
+			}
+			r = &v
 		}
-		r = &v
 	}
 	var records service.ReportRecords
 	if x.Kind == models.DoctorReport {

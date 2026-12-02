@@ -47,7 +47,7 @@ type Screenings interface {
 	Abandon(service.OwnedID, service.Revision) ([]models.Resource, error)
 	Latest(service.OwnedID) (models.Result, error)
 	service.ResultReader
-	Explain(string, models.ResultRef) ([]models.Resource, error)
+	Explain(string, models.Result) ([]models.Resource, error)
 	Explanation(string, models.ResultRef) (service.Explanation, error)
 }
 

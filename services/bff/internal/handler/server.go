@@ -38,7 +38,6 @@ type API struct {
 	editorial       ContentEditor
 	cabinet         CabinetOwner
 	remoteScreening *screening.Client
-	screenings      Screenings
 	reports         service.Reports
 	demo            bool // Only the contract-test binary enables in-memory identity and demo routes.
 }
@@ -97,6 +96,7 @@ const (
 type call struct {
 	ctx                         context.Context
 	validUntil                  time.Time
+	exactResult                 *models.Result // request-scoped owner read, never shared across sessions
 	login                       *service.Login
 	actor                       *models.Actor
 	values                      map[string]string
