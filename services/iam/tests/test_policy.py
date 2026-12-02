@@ -1,6 +1,6 @@
 import unittest
 from contracts.grpc.v1 import iam_pb2 as api
-from ..sessions import can_access
+from ..sessions import can_access, can_access_document
 
 
 class Policy(unittest.TestCase):
@@ -16,3 +16,24 @@ class Policy(unittest.TestCase):
                 self.assertFalse(can_access(p, 'unknown', 'result', 'r', 'one'))
                 p.has_medical_consent = False
                 self.assertFalse(can_access(p, 'listMedications', 'cabinet', 'one', 'one'))
+
+    def test_documents_require_owner_and_current_role(self):
+        request = api.CheckAccessRequest(action='downloadFile', resource_owner_subject_id='owner')
+        request.resource.resource_type = 'result'
+        request.resource.version = 2
+        principal = api.Principal(is_guest=True)
+        principal.actor.subject_id = 'owner'
+        self.assertTrue(can_access_document(principal, request))
+        request.resource_owner_subject_id = 'another owner'
+        self.assertFalse(can_access_document(principal, request))
+        request.resource_owner_subject_id = 'owner'
+        principal.is_guest = False
+        for role in (api.USER_ROLE_ADMIN, api.USER_ROLE_EDITOR, api.USER_ROLE_PATIENT):
+            with self.subTest(role=role):
+                principal.roles[:] = [role]
+                principal.has_medical_consent = False
+                self.assertFalse(can_access_document(principal, request))
+                principal.has_medical_consent = True
+                self.assertEqual(can_access_document(principal, request), role == api.USER_ROLE_PATIENT)
+        request.resource.version = 0
+        self.assertFalse(can_access_document(principal, request))
