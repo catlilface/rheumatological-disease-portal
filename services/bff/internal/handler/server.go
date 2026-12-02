@@ -20,6 +20,7 @@ import (
 	"portal/bff/internal/handler/middleware"
 	"portal/bff/internal/models"
 	cabinetremote "portal/bff/internal/repo/cabinet"
+	"portal/bff/internal/repo/reports"
 	"portal/bff/internal/repo/screening"
 	"portal/bff/internal/service"
 	"portal/bff/pkg/idempotency"
@@ -33,6 +34,7 @@ type API struct {
 	tx              service.UnitOfWork
 	auth            Identity
 	commands        Operations
+	reportDocs      *reports.Client
 	community       CommunityPort
 	editorial       ContentEditor
 	cabinet         *cabinetremote.Client
@@ -302,7 +304,7 @@ func (a *API) authorize(c *call, id string, level access) error {
 		return models.Fail(models.Conflict, "SESSION_CHANGED")
 	}
 	c.login, c.actor = l, l.Actor
-	if !a.demo && mvpResources[id] != "" && !a.remoteOperation(c, id) {
+	if !a.demo && mvpResources[id] != "" && !a.remoteOperation(c, id) && !remoteResource(c, id) {
 		return a.checkResource(c, id)
 	}
 	if level >= registered {
@@ -365,7 +367,7 @@ func (a *API) on(id string, level access, h handler) {
 				}
 			})
 		} else if err = a.authorize(c, id, level); err == nil {
-			if resource == "" || a.remoteOperation(c, id) || (resource == "cabinet" && a.cabinet != nil && id != opListScreeningResults) {
+			if resource == "" || a.remoteOperation(c, id) || remoteResource(c, id) || id == opRequestPdf || (resource == "cabinet" && a.cabinet != nil && id != opListScreeningResults) {
 				dispatch()
 			} else {
 				checkedDispatch := func() {

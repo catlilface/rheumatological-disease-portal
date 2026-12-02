@@ -2,6 +2,8 @@ package service
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -19,6 +21,16 @@ func reportLines(x models.ReportRequest, r *models.Result, cabinet PatientCabine
 			return nil, models.NotFound()
 		}
 		lines = append(lines, "Результат: "+r.ID, fmt.Sprintf("Версия результата: %d", r.Version), "Версия весов: "+r.WeightsVersion, "Статус порогов: "+r.ThresholdsStatus, "Уровень риска: "+r.Risk)
+		lines = append(lines, "Анкета: "+r.SurveyID, "Версия оговорки: "+r.DisclaimerVersion)
+		if !r.Complete {
+			lines = append(lines, "Подсчёт не завершён")
+		}
+		if r.RedFlag {
+			lines = append(lines, "Отметки тревожных признаков: "+strings.Join(r.Flags, ", "))
+		}
+		for _, b := range slices.Sorted(maps.Keys(r.Blocks)) {
+			lines = append(lines, fmt.Sprintf("Блок %s: %d", b, r.Blocks[b]))
+		}
 		if r.Score != nil {
 			lines = append(lines, fmt.Sprintf("Баллы: %d", *r.Score))
 		}

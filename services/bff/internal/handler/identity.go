@@ -133,6 +133,12 @@ func (a *API) identity() {
 			}
 			return a.editorial.Operation(c.ctx, c.login, c.id("operation_id"))
 		}
+		if !a.demo && reportOperation(c) {
+			if a.reportDocs == nil {
+				return nil, models.Fail(models.Unavailable, "REPORTS_UNAVAILABLE")
+			}
+			return a.reportDocs.Operation(c.ctx, c.login, c.id("owner"), c.id("operation_id"))
+		}
 		return a.commands.Get(c.actor, c.id("owner"), c.id("operation_id"))
 	})
 }

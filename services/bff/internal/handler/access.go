@@ -24,8 +24,9 @@ var mvpResources = map[string]string{
 	opStartScreening: "subject", opGetScreening: "screening", opSaveAnswer: "screening",
 	"continueAfterRedFlag": "screening", "completeScreening": "screening", "abandonScreening": "screening",
 	opGetLatestResult: "screening", opGetExactResult: "result", opGetExplanation: "result", opRequestExplanation: "result",
-	opRequestPdf: "report-source",
-	opGetReport:  "report", opDownloadOwnPdf: "report", opGetOperation: "operation",
+	opRequestPdf:      "report-source",
+	opIssueDoctorLink: "", opGetDoctorLink: "", opRevokeDoctorLink: "", opRedeemDoctorLink: "",
+	opGetReport: "report", opDownloadOwnPdf: "report", opGetOperation: "operation",
 }
 
 // Resolve ownership in the BFF's synthetic stores. A URL or result reference

@@ -30,7 +30,7 @@ func (s Reports) AuthorizeCreate(actor *models.Actor, request models.ReportReque
 	return nil
 }
 
-func (s Reports) Create(a *models.Actor, x models.ReportRequest) ([]models.Resource, error) {
+func (s Reports) Snapshot(a *models.Actor, x models.ReportRequest) ([]byte, error) {
 	if err := s.AuthorizeCreate(a, x); err != nil {
 		return nil, err
 	}
@@ -54,7 +54,11 @@ func (s Reports) Create(a *models.Actor, x models.ReportRequest) ([]models.Resou
 	if err != nil {
 		return nil, err
 	}
-	data, err := renderPDF(lines)
+	return renderPDF(lines)
+}
+
+func (s Reports) Create(a *models.Actor, x models.ReportRequest) ([]models.Resource, error) {
+	data, err := s.Snapshot(a, x)
 	if err != nil {
 		return nil, err
 	}

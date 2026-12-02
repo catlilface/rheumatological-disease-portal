@@ -16,6 +16,7 @@ import (
 	cabinetremote "portal/bff/internal/repo/cabinet"
 	contentrpc "portal/bff/internal/repo/content"
 	"portal/bff/internal/repo/iam"
+	"portal/bff/internal/repo/reports"
 	screeningrpc "portal/bff/internal/repo/screening"
 	"portal/bff/pkg/credentials"
 )
@@ -69,7 +70,19 @@ func production(cfg config.Settings) (dependencies, error) {
 		db.Close()
 		return dependencies{}, err
 	}
-	return dependencies{auth: auth, archive: db, contentReads: reads, screeningOwner: screeningOwner, cabinet: cabinet}, nil
+	brokers := os.Getenv("REPORT_BROKERS")
+	if brokers == "" {
+		brokers = "kafka:19092"
+	}
+	docs, err := reports.Dial("documents:50051", "/run/iam-tls", brokers, "/run/report-auth/key", db)
+	if err != nil {
+		cabinet.Close()
+		screeningOwner.Close()
+		reads.Close()
+		db.Close()
+		return dependencies{}, err
+	}
+	return dependencies{auth: auth, archive: db, contentReads: reads, screeningOwner: screeningOwner, cabinet: cabinet, reportDocs: docs}, nil
 }
 
 func run(args []string, open func(config.Settings) (dependencies, error)) error {
@@ -102,6 +115,9 @@ func run(args []string, open func(config.Settings) (dependencies, error)) error 
 	}
 	if deps.archive != nil {
 		defer deps.archive.Close()
+	}
+	if deps.reportDocs != nil {
+		defer deps.reportDocs.Close()
 	}
 	if deps.cabinet != nil {
 		defer deps.cabinet.Close()

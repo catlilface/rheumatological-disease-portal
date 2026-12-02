@@ -16,12 +16,14 @@ import (
 	cabinetremote "portal/bff/internal/repo/cabinet"
 	contentrpc "portal/bff/internal/repo/content"
 	"portal/bff/internal/repo/fixtures"
+	"portal/bff/internal/repo/reports"
 	screeningrpc "portal/bff/internal/repo/screening"
 	"portal/bff/internal/service"
 	"portal/bff/pkg/credentials"
 )
 
 type dependencies struct {
+	reportDocs      *reports.Client
 	auth            handler.Identity
 	archive         *archive.Store
 	delivery        *deliveryRuntime
@@ -100,15 +102,20 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 	}
 	api.CabinetRemote(deps.cabinet)
 	api.Cabinet(cabinets)
-	api.Reports(service.Reports{
+	reportService := service.Reports{
 		Runtime:  runtime,
 		Results:  screening,
 		Cabinets: cabinets,
 		ShareTTL: cfg.Demo.ReportShareTTL,
-		Records:  repo.New[service.OwnedID, models.Report](),
-		Shares:   repo.New[service.ShareKey, *models.Grant](),
-		Tokens:   repo.New[string, *models.Grant](),
-	})
+	}
+	if deps.demo {
+		reportService.Records = repo.New[service.OwnedID, models.Report]()
+		reportService.Shares = repo.New[service.ShareKey, *models.Grant]()
+		reportService.Tokens = repo.New[string, *models.Grant]()
+		api.Reports(reportService)
+	} else {
+		api.ReportDocuments(reportService, deps.reportDocs)
+	}
 	if delivery := deps.delivery; delivery != nil {
 		api.Delivery(delivery.DeliveryDemo, delivery.Transport, delivery.counters)
 	}

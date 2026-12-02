@@ -11,7 +11,7 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	commonv1 "portal/bff/internal/gen/commonv1"
-	screeningmodel "portal/bff/internal/gen/screeningmodel"
+	screeningv1 "portal/bff/internal/gen/screeningv1"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -25,14 +25,14 @@ const (
 )
 
 type FileMetadata struct {
-	state        protoimpl.MessageState          `protogen:"open.v1"`
-	FileId       string                          `protobuf:"bytes,1,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"`
-	ReportId     string                          `protobuf:"bytes,2,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
-	SourceResult *screeningmodel.ResultReference `protobuf:"bytes,3,opt,name=source_result,json=sourceResult,proto3" json:"source_result,omitempty"`
-	Filename     string                          `protobuf:"bytes,4,opt,name=filename,proto3" json:"filename,omitempty"`
-	MediaType    string                          `protobuf:"bytes,5,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
-	SizeBytes    uint64                          `protobuf:"varint,6,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	CreatedAt    *timestamppb.Timestamp          `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	state        protoimpl.MessageState       `protogen:"open.v1"`
+	FileId       string                       `protobuf:"bytes,1,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"`
+	ReportId     string                       `protobuf:"bytes,2,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
+	SourceResult *screeningv1.ResultReference `protobuf:"bytes,3,opt,name=source_result,json=sourceResult,proto3" json:"source_result,omitempty"`
+	Filename     string                       `protobuf:"bytes,4,opt,name=filename,proto3" json:"filename,omitempty"`
+	MediaType    string                       `protobuf:"bytes,5,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
+	SizeBytes    uint64                       `protobuf:"varint,6,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	CreatedAt    *timestamppb.Timestamp       `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// Expiry of the access permission, not cache TTL or file deletion time.
 	// Duration for MVP screening PDFs is policy, not a hard-coded 24-hour rule
 	// (24 hours is specified for the later cabinet report-export scenario).
@@ -85,7 +85,7 @@ func (x *FileMetadata) GetReportId() string {
 	return ""
 }
 
-func (x *FileMetadata) GetSourceResult() *screeningmodel.ResultReference {
+func (x *FileMetadata) GetSourceResult() *screeningv1.ResultReference {
 	if x != nil {
 		return x.SourceResult
 	}
@@ -365,13 +365,13 @@ func file_contracts_grpc_v1_files_proto_rawDescGZIP() []byte {
 
 var file_contracts_grpc_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_contracts_grpc_v1_files_proto_goTypes = []any{
-	(*FileMetadata)(nil),                   // 0: rheuma.files.grpc.v1.FileMetadata
-	(*GetFileRequest)(nil),                 // 1: rheuma.files.grpc.v1.GetFileRequest
-	(*DownloadFileRequest)(nil),            // 2: rheuma.files.grpc.v1.DownloadFileRequest
-	(*DownloadFileResponse)(nil),           // 3: rheuma.files.grpc.v1.DownloadFileResponse
-	(*screeningmodel.ResultReference)(nil), // 4: rheuma.screening.v1.ResultReference
-	(*timestamppb.Timestamp)(nil),          // 5: google.protobuf.Timestamp
-	(*commonv1.RequestContext)(nil),        // 6: rheuma.common.v1.RequestContext
+	(*FileMetadata)(nil),                // 0: rheuma.files.grpc.v1.FileMetadata
+	(*GetFileRequest)(nil),              // 1: rheuma.files.grpc.v1.GetFileRequest
+	(*DownloadFileRequest)(nil),         // 2: rheuma.files.grpc.v1.DownloadFileRequest
+	(*DownloadFileResponse)(nil),        // 3: rheuma.files.grpc.v1.DownloadFileResponse
+	(*screeningv1.ResultReference)(nil), // 4: rheuma.screening.v1.ResultReference
+	(*timestamppb.Timestamp)(nil),       // 5: google.protobuf.Timestamp
+	(*commonv1.RequestContext)(nil),     // 6: rheuma.common.v1.RequestContext
 }
 var file_contracts_grpc_v1_files_proto_depIdxs = []int32{
 	4, // 0: rheuma.files.grpc.v1.FileMetadata.source_result:type_name -> rheuma.screening.v1.ResultReference

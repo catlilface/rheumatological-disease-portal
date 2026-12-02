@@ -1,6 +1,7 @@
 FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY services/bff/go.mod services/bff/go.sum ./
+COPY contracts/reportwire /contracts/reportwire
 RUN go mod download
 COPY services/bff/internal ./internal
 COPY services/bff/pkg ./pkg
