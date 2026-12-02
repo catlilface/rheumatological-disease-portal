@@ -71,9 +71,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: frontend/.nvmrc
-      - name: Patient journey in Chrome against the running portal
+      - name: Patient and moderation journeys in Chrome against the running portal
         working-directory: frontend
-        run: npm ci && npm run test:patient-e2e
+        run: npm ci && npm run test:patient-e2e && npm run test:community-e2e
       - name: Check gRPC contracts, Kafka commands and BFF isolation
         run: bash infra/check-transport.sh compose
       - name: Check persistence after storage restart

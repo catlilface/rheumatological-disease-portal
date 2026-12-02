@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "prepare": "cd .. && husky frontend/.husky",
     "test:patient-e2e": "node tests/integration/patient.mjs",
+    "test:community-e2e": "node tests/integration/community.mjs",
     "test:integration": "node --test tests/integration/nginx.mjs"
   },
   "dependencies": {
