@@ -23,7 +23,7 @@ function OperatorDetails() {
         {operatorFields.map((field) => (
           <div key={field}>
             <dt>{t(`about.details.${field}`)}</dt>
-            <dd>{t(`about.details.${field}Placeholder`)}</dd>
+            <dd>{t(`about.details.${field}Value`)}</dd>
           </div>
         ))}
       </dl>
