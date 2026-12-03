@@ -2,6 +2,7 @@
 # Extend an existing trust bundle without rotating or modifying its identities.
 set -eu
 umask 077
+. infra/db/openssl3.sh
 root=${MIS_SECRET_DIR:-.secrets}
 mkdir -p "$root"
 if command -v cygpath >/dev/null 2>&1; then root=$(cygpath -am "$root"); else root=$(cd "$root" && pwd -P); fi

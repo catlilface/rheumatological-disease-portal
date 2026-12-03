@@ -39,7 +39,8 @@ up-bff-delivery:
 test-bff-delivery:
 	bash infra/db/test-bff-delivery.sh
 
-CONTENT_TEST_PYTHON ?= packages/service-runtime/.venv/bin/python
+TEST_PYTHON := uv run --locked --project packages/service-runtime
+CONTENT_TEST_PYTHON ?= $(TEST_PYTHON) --group test python
 .PHONY: test-content test-content-delivery
 test-content:
 	$(CONTENT_TEST_PYTHON) services/content/tests/run_postgres.py
@@ -47,7 +48,7 @@ test-content:
 test-content-delivery:
 	$(CONTENT_TEST_PYTHON) services/content/tests/run_delivery.py
 
-AI_TEST_PYTHON ?= packages/service-runtime/.venv/bin/python
+AI_TEST_PYTHON ?= $(TEST_PYTHON) --group ai --group test python
 .PHONY: test-ai test-ai-unit test-ai-container
 test-ai:
 	$(AI_TEST_PYTHON) services/ai/tests/run.py --postgres --coverage

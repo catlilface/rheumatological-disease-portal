@@ -2,7 +2,13 @@
 # Fresh disposable cluster. Existing Compose containers and kube-contexts are untouched.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# Prefer the project's Python to the older system interpreter shipped by macOS.
+if [[ -x packages/service-runtime/.venv/bin/python3 ]]; then
+  export PATH="$PWD/packages/service-runtime/.venv/bin:$PATH"
+fi
 for tool in docker kind kubectl python3 openssl; do command -v "$tool" >/dev/null; done
+# Fail before building images or creating a cluster if the importer cannot run.
+python3 infra/content_setup.py --help >/dev/null
 mkdir -p .secrets
 work=$(mktemp -d "$PWD/.secrets/kind-check.XXXXXXXX")
 case $(uname -s) in

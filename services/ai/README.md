@@ -151,13 +151,12 @@ with grpc.secure_channel('ai:50051', credentials) as channel:
 ## Проверки
 
 ```sh
-uv sync --project packages/service-runtime --locked --group ai --group test
 make test-ai             # Все тесты + реальный временный PostgreSQL + branch coverage 100%
 make test-ai-unit        # Без PostgreSQL; DB-зависимые тесты явно skipped
 make test-ai-container   # Сборка и настоящий IAM → AI → синтетический HTTP/SSE provider
 ```
 
-Нужны Docker и OpenSSL. Контейнерные проверки создают собственные БД, временные
+Нужны Docker и OpenSSL 3. По умолчанию Make запускает Python через `uv run --locked` с группами `ai` и `test`. Контейнерные проверки создают собственные БД, временные
 сети, сертификаты и случайные тестовые пароли, затем удаляют только свои ресурсы.
 Рабочий стенд и `.secrets` не используются. Реальные анкеты и внешние LLM-ключи
 для тестов не нужны. Для Windows можно задать `AI_TEST_PYTHON` на путь Python
