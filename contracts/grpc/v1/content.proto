@@ -20,6 +20,10 @@ message CommunityQuery {
 
 service ContentQueryService {
   // Admin-only summaries of current revisions awaiting approval or publication.
+  rpc GetSiteSettings(SiteRead) returns (SiteCatalog);
+  rpc GetSiteFile(SiteRead) returns (SiteFile);
+  // Immutable blob staging, not publication; signed SiteChange selects the active revision.
+  rpc StageSiteFile(SiteUpload) returns (SiteDigest);
   rpc ListAuthorContent(AuthorContentRequest) returns (google.protobuf.Struct);
   rpc ListReviewQueue(ReviewQueueRequest) returns (ReviewQueuePage);
   rpc ReadCommunity(CommunityQuery) returns (google.protobuf.Struct);
@@ -35,6 +39,12 @@ service ContentQueryService {
   rpc GetOperation(rheuma.common.v1.GetOperationRequest) returns (rheuma.common.v1.Operation);
 }
 
+message SiteSetting { string id = 1; uint64 version = 2; string value = 3; }
+message SiteCatalog { map<string, SiteSetting> settings = 1; }
+message SiteRead { string revision_id = 1; }
+message SiteUpload { rheuma.common.v1.RequestContext context = 1; string field = 2; bytes data = 3; }
+message SiteDigest { string sha256 = 1; }
+message SiteFile { string field = 1; bytes data = 2; }
 message AuthorContentRequest {
   rheuma.common.v1.RequestContext context = 1;
   string author_id = 2;

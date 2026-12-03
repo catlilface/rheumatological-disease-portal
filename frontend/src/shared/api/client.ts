@@ -17,6 +17,8 @@ import type {
   MaterialRevision,
   Material,
   MedicalDataPolicy,
+  SiteCatalog,
+  SiteChange,
   ReportSpec,
   ReportInfo,
   ShareInfo,
@@ -601,6 +603,16 @@ export function createBffClient(
       get<Explanation>(resultPath(ref) + '/explanation', signal),
     requestExplanation: (ref: ResultRef) =>
       command(resultPath(ref) + '/explanation'),
+    site: async (signal: AbortSignal) =>
+      (
+        await json<{ settings: SiteCatalog }>(
+          await send(prefix + '/content/site-settings', signal, {
+            credentials: 'omit',
+          }),
+        )
+      ).settings,
+    publishSetting: (session: string, setting: SiteChange) =>
+      command('/content/site-settings', setting, 'POST', session),
     accounts: (
       session: string,
       email: string,

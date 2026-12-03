@@ -23,7 +23,8 @@ try {
     await p.getByLabel('Электронная почта').fill(account.email)
     await p.getByLabel('Пароль', { exact: true }).fill(account.password)
     await p.getByRole('button', { name: 'Войти в кабинет' }).click()
-    if (account === creds.admin) await p.getByRole('link', {name:'Администрирование'}).click()
+    if (account === creds.admin)
+      await p.getByRole('link', { name: 'Администрирование' }).click()
     await p.getByRole('heading', { name: 'Редакция библиотеки' }).waitFor()
   }
   await Promise.all([login(editor, creds.editor), login(admin, creds.admin)])

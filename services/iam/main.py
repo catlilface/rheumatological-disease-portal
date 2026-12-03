@@ -60,7 +60,7 @@ def service_authorized(method):
                     or (request.resource.resource_type == 'cabinet_operation' and request.action == 'getOperation')):
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         if identity == b'content' and method.__name__ == 'CheckAccess':
-            if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation', 'listModerationCases', 'listReviewQueue', 'listAuthorContent'}:
+            if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation', 'listModerationCases', 'listReviewQueue', 'listAuthorContent', 'stageSiteFile'}:
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         if identity == b'ai' and method.__name__ == 'CheckAccess':
             if (request.resource.resource_type != 'result' or request.resource.version < 1

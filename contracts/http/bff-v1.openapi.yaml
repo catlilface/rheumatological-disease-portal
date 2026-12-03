@@ -469,6 +469,49 @@ paths:
         '404': {description: 'Результат или версия не найдены у владельца (`NOT_FOUND`) либо версия существует, но пояснение для неё ещё не готово (`EXPLANATION_NOT_READY`).', content: *errorBody}
         '422': *result422
         '500': *internal500
+  /site/legal/{slug}:
+    get:
+      tags: [Редакция Content]
+      operationId: getSiteLegal
+      summary: Перейти на действующую неизменяемую редакцию юридического документа
+      parameters: [{in: path, name: slug, required: true, schema: {enum: [personal-info, personal-info-agreement, user-agreement, medical-advices, ai, account-deletion, cookies]}}]
+      security: []
+      responses:
+        '307': {description: Переадресация на файл этой версии}
+        '503': *iam503
+  /content/site-settings:
+    get:
+      tags: [Редакция Content]
+      operationId: getSiteSettings
+      summary: Опубликованное оформление, реквизиты и ссылки на версии файлов
+      security: []
+      responses:
+        '200': {description: Только опубликованные значения, content: {application/json: {schema: {type: object, required: [settings], properties: {settings: {type: object}}}}}}
+        '503': *iam503
+    post:
+      tags: [Редакция Content]
+      operationId: publishSiteSetting
+      summary: Опубликовать настройку сайта или новую версию публичного файла (admin)
+      parameters: [*csrf, *key, *formSession]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/SiteChange'}}}}
+      responses:
+        '202': *accepted
+        '401': *session401
+        '403': *browser403
+        '409': *key409
+        '422': *key422
+        '503': *command503
+  /site/files/{file_id}:
+    get:
+      tags: [Редакция Content]
+      operationId: getSiteFile
+      summary: Неизменяемый опубликованный юридический PDF или PNG-логотип
+      parameters: [{in: path, name: file_id, required: true, schema: *id}]
+      security: []
+      responses:
+        '200': {description: 'Публичный файл, не принимает ID медицинских отчётов.', content: {application/pdf: {schema: {type: string, format: binary}}, image/png: {schema: {type: string, format: binary}}}}
+        '404': *notOwned404
+        '503': *iam503
   /admin/accounts:
     get:
       tags: [Сессии и согласие]

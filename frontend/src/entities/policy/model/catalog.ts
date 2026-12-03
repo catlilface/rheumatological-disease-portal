@@ -11,7 +11,7 @@ const policySlugs = [
 type PolicySlug = (typeof policySlugs)[number]
 
 export function policyHref(slug: PolicySlug) {
-  return `/policy/${slug}`
+  return `/api/v1/site/legal/${slug}`
 }
 
 export const policyLinks = policySlugs.map((slug) => ({

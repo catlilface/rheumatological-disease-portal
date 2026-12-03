@@ -22,10 +22,17 @@ message ContentCommand {
     UnpublishArticle unpublish = 7;
     DeleteArticle delete = 8;
     CommunityMutation community = 9;
+    SiteChange site_change = 10;
   }
 }
 
 // Routes are OpenAPI operation IDs. Target is the path or flag target, never an actor.
+message SiteChange {
+  string field = 1;
+  string value = 2; // plain text or SHA-256 of a staged public asset; never file bytes
+  uint64 expected_version = 3;
+}
+
 message CommunityMutation {
   string action = 1;
   string target_id = 2;

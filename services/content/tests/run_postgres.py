@@ -80,7 +80,7 @@ def worker(unit):
                                         database='mis_content', user='mis_content_app',
                                         password=os.environ['CONTENT_TEST_PASSWORD'], timeout=5)
         modules.append(module.__name__)
-        modules.append('services.content.tests.test_queries')
+        modules.extend(['services.content.tests.test_queries', 'services.content.tests.test_site_settings'])
     suite = unittest.TestSuite()
     for name in modules:
         suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(importlib.import_module(name)))

@@ -22,6 +22,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	ContentQueryService_GetSiteSettings_FullMethodName       = "/rheuma.content.grpc.v1.ContentQueryService/GetSiteSettings"
+	ContentQueryService_GetSiteFile_FullMethodName           = "/rheuma.content.grpc.v1.ContentQueryService/GetSiteFile"
+	ContentQueryService_StageSiteFile_FullMethodName         = "/rheuma.content.grpc.v1.ContentQueryService/StageSiteFile"
 	ContentQueryService_ListAuthorContent_FullMethodName     = "/rheuma.content.grpc.v1.ContentQueryService/ListAuthorContent"
 	ContentQueryService_ListReviewQueue_FullMethodName       = "/rheuma.content.grpc.v1.ContentQueryService/ListReviewQueue"
 	ContentQueryService_ReadCommunity_FullMethodName         = "/rheuma.content.grpc.v1.ContentQueryService/ReadCommunity"
@@ -38,6 +41,10 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type ContentQueryServiceClient interface {
 	// Admin-only summaries of current revisions awaiting approval or publication.
+	GetSiteSettings(ctx context.Context, in *SiteRead, opts ...grpc.CallOption) (*SiteCatalog, error)
+	GetSiteFile(ctx context.Context, in *SiteRead, opts ...grpc.CallOption) (*SiteFile, error)
+	// Immutable blob staging, not publication; signed SiteChange selects the active revision.
+	StageSiteFile(ctx context.Context, in *SiteUpload, opts ...grpc.CallOption) (*SiteDigest, error)
 	ListAuthorContent(ctx context.Context, in *AuthorContentRequest, opts ...grpc.CallOption) (*structpb.Struct, error)
 	ListReviewQueue(ctx context.Context, in *ReviewQueueRequest, opts ...grpc.CallOption) (*ReviewQueuePage, error)
 	ReadCommunity(ctx context.Context, in *CommunityQuery, opts ...grpc.CallOption) (*structpb.Struct, error)
@@ -59,6 +66,36 @@ type contentQueryServiceClient struct {
 
 func NewContentQueryServiceClient(cc grpc.ClientConnInterface) ContentQueryServiceClient {
 	return &contentQueryServiceClient{cc}
+}
+
+func (c *contentQueryServiceClient) GetSiteSettings(ctx context.Context, in *SiteRead, opts ...grpc.CallOption) (*SiteCatalog, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SiteCatalog)
+	err := c.cc.Invoke(ctx, ContentQueryService_GetSiteSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *contentQueryServiceClient) GetSiteFile(ctx context.Context, in *SiteRead, opts ...grpc.CallOption) (*SiteFile, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SiteFile)
+	err := c.cc.Invoke(ctx, ContentQueryService_GetSiteFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *contentQueryServiceClient) StageSiteFile(ctx context.Context, in *SiteUpload, opts ...grpc.CallOption) (*SiteDigest, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SiteDigest)
+	err := c.cc.Invoke(ctx, ContentQueryService_StageSiteFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *contentQueryServiceClient) ListAuthorContent(ctx context.Context, in *AuthorContentRequest, opts ...grpc.CallOption) (*structpb.Struct, error) {
@@ -156,6 +193,10 @@ func (c *contentQueryServiceClient) GetOperation(ctx context.Context, in *common
 // for forward compatibility.
 type ContentQueryServiceServer interface {
 	// Admin-only summaries of current revisions awaiting approval or publication.
+	GetSiteSettings(context.Context, *SiteRead) (*SiteCatalog, error)
+	GetSiteFile(context.Context, *SiteRead) (*SiteFile, error)
+	// Immutable blob staging, not publication; signed SiteChange selects the active revision.
+	StageSiteFile(context.Context, *SiteUpload) (*SiteDigest, error)
 	ListAuthorContent(context.Context, *AuthorContentRequest) (*structpb.Struct, error)
 	ListReviewQueue(context.Context, *ReviewQueueRequest) (*ReviewQueuePage, error)
 	ReadCommunity(context.Context, *CommunityQuery) (*structpb.Struct, error)
@@ -179,6 +220,15 @@ type ContentQueryServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedContentQueryServiceServer struct{}
 
+func (UnimplementedContentQueryServiceServer) GetSiteSettings(context.Context, *SiteRead) (*SiteCatalog, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSiteSettings not implemented")
+}
+func (UnimplementedContentQueryServiceServer) GetSiteFile(context.Context, *SiteRead) (*SiteFile, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSiteFile not implemented")
+}
+func (UnimplementedContentQueryServiceServer) StageSiteFile(context.Context, *SiteUpload) (*SiteDigest, error) {
+	return nil, status.Error(codes.Unimplemented, "method StageSiteFile not implemented")
+}
 func (UnimplementedContentQueryServiceServer) ListAuthorContent(context.Context, *AuthorContentRequest) (*structpb.Struct, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAuthorContent not implemented")
 }
@@ -225,6 +275,60 @@ func RegisterContentQueryServiceServer(s grpc.ServiceRegistrar, srv ContentQuery
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&ContentQueryService_ServiceDesc, srv)
+}
+
+func _ContentQueryService_GetSiteSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SiteRead)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ContentQueryServiceServer).GetSiteSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ContentQueryService_GetSiteSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ContentQueryServiceServer).GetSiteSettings(ctx, req.(*SiteRead))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ContentQueryService_GetSiteFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SiteRead)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ContentQueryServiceServer).GetSiteFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ContentQueryService_GetSiteFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ContentQueryServiceServer).GetSiteFile(ctx, req.(*SiteRead))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ContentQueryService_StageSiteFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SiteUpload)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ContentQueryServiceServer).StageSiteFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ContentQueryService_StageSiteFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ContentQueryServiceServer).StageSiteFile(ctx, req.(*SiteUpload))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _ContentQueryService_ListAuthorContent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -396,6 +500,18 @@ var ContentQueryService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "rheuma.content.grpc.v1.ContentQueryService",
 	HandlerType: (*ContentQueryServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetSiteSettings",
+			Handler:    _ContentQueryService_GetSiteSettings_Handler,
+		},
+		{
+			MethodName: "GetSiteFile",
+			Handler:    _ContentQueryService_GetSiteFile_Handler,
+		},
+		{
+			MethodName: "StageSiteFile",
+			Handler:    _ContentQueryService_StageSiteFile_Handler,
+		},
 		{
 			MethodName: "ListAuthorContent",
 			Handler:    _ContentQueryService_ListAuthorContent_Handler,

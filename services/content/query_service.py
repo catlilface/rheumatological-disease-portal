@@ -93,6 +93,23 @@ class Content(rpc.ContentQueryServiceServicer):
         return community_reads.read(self, request, context)
 
     @endpoint
+    def GetSiteSettings(self, request, context):
+        from .site_settings import current
+        return current(self.queries.store)
+
+    @endpoint
+    def GetSiteFile(self, request, context):
+        from .site_settings import file_revision
+        return file_revision(self.queries.store, request.revision_id)
+
+    @endpoint
+    def StageSiteFile(self, request, context):
+        from .site_settings import stage
+        token = self.authenticate(request, context)
+        self.authorize(request, context, token, 'stageSiteFile', 'site_settings', request.context.actor.subject_id)
+        return stage(request.field, request.data)
+
+    @endpoint
     def ListAuthorContent(self, request, context):
         token = self.authenticate(request, context)
         from .workflow import uuid7_string

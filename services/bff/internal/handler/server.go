@@ -111,6 +111,8 @@ type call struct {
 }
 
 type handler func(*call) (any, error)
+type sitePNG []byte
+
 type pdf struct {
 	filename string
 	data     []byte
@@ -352,6 +354,9 @@ func (a *API) on(id string, level access, h handler) {
 				return
 			}
 			switch v := out.(type) {
+			case sitePNG:
+				contentType = "image/png"
+				data = v
 			case pdf:
 				contentType = "application/pdf"
 				c.header.Set("Content-Disposition", `attachment; filename="`+v.filename+`"`)

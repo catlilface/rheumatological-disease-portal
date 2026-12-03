@@ -48,6 +48,15 @@ class PublicQueries(unittest.TestCase):
         req.page.page_size = size
         return req
 
+    def test_author_directory_filters_and_returns_only_content_fields(self):
+        from .test_workflow import EDITOR
+        mid, _ = self.material(published=False)
+        page = self.queries.author_content(EDITOR, 100, 0)
+        entry = next(r for r in page['items'] if r['id'] == mid)
+        self.assertEqual(set(entry), {'id', 'kind', 'title', 'body', 'status'})
+        self.assertEqual((entry['kind'], entry['status']), ('article', 'draft'))
+        self.assertNotIn(mid, [r['id'] for r in self.queries.author_content(ADMIN, 100, 0)['items']])
+
     def test_review_queue_only_contains_current_revisions_awaiting_admin_action(self):
         article, _ = self.material(published=False)
         route, _ = self.material(published=False, kind=content.MATERIAL_KIND_DOCTOR_ROUTE, section='')

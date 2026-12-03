@@ -185,6 +185,14 @@ export type Notice = {
   read: boolean
 }
 export type DiaryEntry = { entry_id: string; data: DiaryData }
+export type SiteCatalog = Record<
+  string,
+  { id: string; version: number; value: string }
+>
+export type SiteChange = { field: string; expected_version: number } & (
+  { value: string } | { file: string }
+)
+
 export type Principal = {
   kind: 'guest' | 'member' | 'staff'
   roles: string[]

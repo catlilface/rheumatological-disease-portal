@@ -63,6 +63,9 @@ type ContentReader interface {
 	ReadDoctorRoute(context.Context) (models.DoctorRoute, error)
 }
 type ContentEditor interface {
+	Site(context.Context) (models.SiteSettings, error)
+	SiteFile(context.Context, string) (string, []byte, error)
+	PublishSetting(context.Context, *service.Login, string, models.SiteChange) (service.OperationKey, error)
 	AuthorContent(context.Context, *service.Login, string, models.Window) (any, error)
 	ReviewQueue(context.Context, *service.Login, models.Window) (models.Page[models.ReviewQueueItem], error)
 	Current(context.Context, *service.Login, string) (models.MaterialRevision, error)

@@ -40,6 +40,7 @@ type ContentCommand struct {
 	//	*ContentCommand_Unpublish
 	//	*ContentCommand_Delete
 	//	*ContentCommand_Community
+	//	*ContentCommand_SiteChange
 	Payload       isContentCommand_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -161,6 +162,15 @@ func (x *ContentCommand) GetCommunity() *CommunityMutation {
 	return nil
 }
 
+func (x *ContentCommand) GetSiteChange() *SiteChange {
+	if x != nil {
+		if x, ok := x.Payload.(*ContentCommand_SiteChange); ok {
+			return x.SiteChange
+		}
+	}
+	return nil
+}
+
 type isContentCommand_Payload interface {
 	isContentCommand_Payload()
 }
@@ -197,6 +207,10 @@ type ContentCommand_Community struct {
 	Community *CommunityMutation `protobuf:"bytes,9,opt,name=community,proto3,oneof"`
 }
 
+type ContentCommand_SiteChange struct {
+	SiteChange *SiteChange `protobuf:"bytes,10,opt,name=site_change,json=siteChange,proto3,oneof"`
+}
+
 func (*ContentCommand_Create) isContentCommand_Payload() {}
 
 func (*ContentCommand_Update) isContentCommand_Payload() {}
@@ -213,7 +227,69 @@ func (*ContentCommand_Delete) isContentCommand_Payload() {}
 
 func (*ContentCommand_Community) isContentCommand_Payload() {}
 
+func (*ContentCommand_SiteChange) isContentCommand_Payload() {}
+
 // Routes are OpenAPI operation IDs. Target is the path or flag target, never an actor.
+type SiteChange struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Field           string                 `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
+	Value           string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"` // plain text or SHA-256 of a staged public asset; never file bytes
+	ExpectedVersion uint64                 `protobuf:"varint,3,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *SiteChange) Reset() {
+	*x = SiteChange{}
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SiteChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SiteChange) ProtoMessage() {}
+
+func (x *SiteChange) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SiteChange.ProtoReflect.Descriptor instead.
+func (*SiteChange) Descriptor() ([]byte, []int) {
+	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *SiteChange) GetField() string {
+	if x != nil {
+		return x.Field
+	}
+	return ""
+}
+
+func (x *SiteChange) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *SiteChange) GetExpectedVersion() uint64 {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return 0
+}
+
 type CommunityMutation struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Action          string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
@@ -230,7 +306,7 @@ type CommunityMutation struct {
 
 func (x *CommunityMutation) Reset() {
 	*x = CommunityMutation{}
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[1]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -242,7 +318,7 @@ func (x *CommunityMutation) String() string {
 func (*CommunityMutation) ProtoMessage() {}
 
 func (x *CommunityMutation) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[1]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -255,7 +331,7 @@ func (x *CommunityMutation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommunityMutation.ProtoReflect.Descriptor instead.
 func (*CommunityMutation) Descriptor() ([]byte, []int) {
-	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{1}
+	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *CommunityMutation) GetAction() string {
@@ -327,7 +403,7 @@ type CreateArticle struct {
 
 func (x *CreateArticle) Reset() {
 	*x = CreateArticle{}
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[2]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -339,7 +415,7 @@ func (x *CreateArticle) String() string {
 func (*CreateArticle) ProtoMessage() {}
 
 func (x *CreateArticle) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[2]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -352,7 +428,7 @@ func (x *CreateArticle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateArticle.ProtoReflect.Descriptor instead.
 func (*CreateArticle) Descriptor() ([]byte, []int) {
-	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{2}
+	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CreateArticle) GetContent() *contentv1.ArticleBody {
@@ -381,7 +457,7 @@ type UpdateArticle struct {
 
 func (x *UpdateArticle) Reset() {
 	*x = UpdateArticle{}
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[3]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -393,7 +469,7 @@ func (x *UpdateArticle) String() string {
 func (*UpdateArticle) ProtoMessage() {}
 
 func (x *UpdateArticle) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[3]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -406,7 +482,7 @@ func (x *UpdateArticle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateArticle.ProtoReflect.Descriptor instead.
 func (*UpdateArticle) Descriptor() ([]byte, []int) {
-	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{3}
+	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *UpdateArticle) GetExpectedArticle() *contentv1.ArticleReference {
@@ -432,7 +508,7 @@ type SubmitArticleForReview struct {
 
 func (x *SubmitArticleForReview) Reset() {
 	*x = SubmitArticleForReview{}
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[4]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -444,7 +520,7 @@ func (x *SubmitArticleForReview) String() string {
 func (*SubmitArticleForReview) ProtoMessage() {}
 
 func (x *SubmitArticleForReview) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[4]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -457,7 +533,7 @@ func (x *SubmitArticleForReview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitArticleForReview.ProtoReflect.Descriptor instead.
 func (*SubmitArticleForReview) Descriptor() ([]byte, []int) {
-	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{4}
+	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SubmitArticleForReview) GetExpectedArticle() *contentv1.ArticleReference {
@@ -478,7 +554,7 @@ type ApproveArticle struct {
 
 func (x *ApproveArticle) Reset() {
 	*x = ApproveArticle{}
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[5]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -490,7 +566,7 @@ func (x *ApproveArticle) String() string {
 func (*ApproveArticle) ProtoMessage() {}
 
 func (x *ApproveArticle) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[5]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -503,7 +579,7 @@ func (x *ApproveArticle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveArticle.ProtoReflect.Descriptor instead.
 func (*ApproveArticle) Descriptor() ([]byte, []int) {
-	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{5}
+	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ApproveArticle) GetExpectedArticle() *contentv1.ArticleReference {
@@ -523,7 +599,7 @@ type PublishArticle struct {
 
 func (x *PublishArticle) Reset() {
 	*x = PublishArticle{}
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[6]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -535,7 +611,7 @@ func (x *PublishArticle) String() string {
 func (*PublishArticle) ProtoMessage() {}
 
 func (x *PublishArticle) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[6]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -548,7 +624,7 @@ func (x *PublishArticle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishArticle.ProtoReflect.Descriptor instead.
 func (*PublishArticle) Descriptor() ([]byte, []int) {
-	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{6}
+	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PublishArticle) GetExpectedArticle() *contentv1.ArticleReference {
@@ -569,7 +645,7 @@ type UnpublishArticle struct {
 
 func (x *UnpublishArticle) Reset() {
 	*x = UnpublishArticle{}
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[7]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -581,7 +657,7 @@ func (x *UnpublishArticle) String() string {
 func (*UnpublishArticle) ProtoMessage() {}
 
 func (x *UnpublishArticle) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[7]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -594,7 +670,7 @@ func (x *UnpublishArticle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnpublishArticle.ProtoReflect.Descriptor instead.
 func (*UnpublishArticle) Descriptor() ([]byte, []int) {
-	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{7}
+	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *UnpublishArticle) GetExpectedArticle() *contentv1.ArticleReference {
@@ -613,7 +689,7 @@ type DeleteArticle struct {
 
 func (x *DeleteArticle) Reset() {
 	*x = DeleteArticle{}
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[8]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -625,7 +701,7 @@ func (x *DeleteArticle) String() string {
 func (*DeleteArticle) ProtoMessage() {}
 
 func (x *DeleteArticle) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_commands_v1_content_proto_msgTypes[8]
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -638,7 +714,7 @@ func (x *DeleteArticle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteArticle.ProtoReflect.Descriptor instead.
 func (*DeleteArticle) Descriptor() ([]byte, []int) {
-	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{8}
+	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DeleteArticle) GetExpectedArticle() *contentv1.ArticleReference {
@@ -652,7 +728,7 @@ var File_contracts_commands_v1_content_proto protoreflect.FileDescriptor
 
 const file_contracts_commands_v1_content_proto_rawDesc = "" +
 	"\n" +
-	"#contracts/commands/v1/content.proto\x12\x1arheuma.content.commands.v1\x1a!contracts/common/v1/content.proto\x1a\"contracts/common/v1/metadata.proto\"\xb8\x05\n" +
+	"#contracts/commands/v1/content.proto\x12\x1arheuma.content.commands.v1\x1a!contracts/common/v1/content.proto\x1a\"contracts/common/v1/metadata.proto\"\x83\x06\n" +
 	"\x0eContentCommand\x12=\n" +
 	"\bmetadata\x18\x01 \x01(\v2!.rheuma.common.v1.CommandMetadataR\bmetadata\x12C\n" +
 	"\x06create\x18\x02 \x01(\v2).rheuma.content.commands.v1.CreateArticleH\x00R\x06create\x12C\n" +
@@ -662,8 +738,16 @@ const file_contracts_commands_v1_content_proto_rawDesc = "" +
 	"\apublish\x18\x06 \x01(\v2*.rheuma.content.commands.v1.PublishArticleH\x00R\apublish\x12L\n" +
 	"\tunpublish\x18\a \x01(\v2,.rheuma.content.commands.v1.UnpublishArticleH\x00R\tunpublish\x12C\n" +
 	"\x06delete\x18\b \x01(\v2).rheuma.content.commands.v1.DeleteArticleH\x00R\x06delete\x12M\n" +
-	"\tcommunity\x18\t \x01(\v2-.rheuma.content.commands.v1.CommunityMutationH\x00R\tcommunityB\t\n" +
-	"\apayload\"\xf2\x01\n" +
+	"\tcommunity\x18\t \x01(\v2-.rheuma.content.commands.v1.CommunityMutationH\x00R\tcommunity\x12I\n" +
+	"\vsite_change\x18\n" +
+	" \x01(\v2&.rheuma.content.commands.v1.SiteChangeH\x00R\n" +
+	"siteChangeB\t\n" +
+	"\apayload\"c\n" +
+	"\n" +
+	"SiteChange\x12\x14\n" +
+	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\x12)\n" +
+	"\x10expected_version\x18\x03 \x01(\x04R\x0fexpectedVersion\"\xf2\x01\n" +
 	"\x11CommunityMutation\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x1b\n" +
 	"\ttarget_id\x18\x02 \x01(\tR\btargetId\x12\x1f\n" +
@@ -705,44 +789,46 @@ func file_contracts_commands_v1_content_proto_rawDescGZIP() []byte {
 	return file_contracts_commands_v1_content_proto_rawDescData
 }
 
-var file_contracts_commands_v1_content_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_contracts_commands_v1_content_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_contracts_commands_v1_content_proto_goTypes = []any{
 	(*ContentCommand)(nil),             // 0: rheuma.content.commands.v1.ContentCommand
-	(*CommunityMutation)(nil),          // 1: rheuma.content.commands.v1.CommunityMutation
-	(*CreateArticle)(nil),              // 2: rheuma.content.commands.v1.CreateArticle
-	(*UpdateArticle)(nil),              // 3: rheuma.content.commands.v1.UpdateArticle
-	(*SubmitArticleForReview)(nil),     // 4: rheuma.content.commands.v1.SubmitArticleForReview
-	(*ApproveArticle)(nil),             // 5: rheuma.content.commands.v1.ApproveArticle
-	(*PublishArticle)(nil),             // 6: rheuma.content.commands.v1.PublishArticle
-	(*UnpublishArticle)(nil),           // 7: rheuma.content.commands.v1.UnpublishArticle
-	(*DeleteArticle)(nil),              // 8: rheuma.content.commands.v1.DeleteArticle
-	(*commonv1.CommandMetadata)(nil),   // 9: rheuma.common.v1.CommandMetadata
-	(*contentv1.ArticleBody)(nil),      // 10: rheuma.content.v1.ArticleBody
-	(*contentv1.ArticleReference)(nil), // 11: rheuma.content.v1.ArticleReference
+	(*SiteChange)(nil),                 // 1: rheuma.content.commands.v1.SiteChange
+	(*CommunityMutation)(nil),          // 2: rheuma.content.commands.v1.CommunityMutation
+	(*CreateArticle)(nil),              // 3: rheuma.content.commands.v1.CreateArticle
+	(*UpdateArticle)(nil),              // 4: rheuma.content.commands.v1.UpdateArticle
+	(*SubmitArticleForReview)(nil),     // 5: rheuma.content.commands.v1.SubmitArticleForReview
+	(*ApproveArticle)(nil),             // 6: rheuma.content.commands.v1.ApproveArticle
+	(*PublishArticle)(nil),             // 7: rheuma.content.commands.v1.PublishArticle
+	(*UnpublishArticle)(nil),           // 8: rheuma.content.commands.v1.UnpublishArticle
+	(*DeleteArticle)(nil),              // 9: rheuma.content.commands.v1.DeleteArticle
+	(*commonv1.CommandMetadata)(nil),   // 10: rheuma.common.v1.CommandMetadata
+	(*contentv1.ArticleBody)(nil),      // 11: rheuma.content.v1.ArticleBody
+	(*contentv1.ArticleReference)(nil), // 12: rheuma.content.v1.ArticleReference
 }
 var file_contracts_commands_v1_content_proto_depIdxs = []int32{
-	9,  // 0: rheuma.content.commands.v1.ContentCommand.metadata:type_name -> rheuma.common.v1.CommandMetadata
-	2,  // 1: rheuma.content.commands.v1.ContentCommand.create:type_name -> rheuma.content.commands.v1.CreateArticle
-	3,  // 2: rheuma.content.commands.v1.ContentCommand.update:type_name -> rheuma.content.commands.v1.UpdateArticle
-	4,  // 3: rheuma.content.commands.v1.ContentCommand.submit_for_review:type_name -> rheuma.content.commands.v1.SubmitArticleForReview
-	5,  // 4: rheuma.content.commands.v1.ContentCommand.approve:type_name -> rheuma.content.commands.v1.ApproveArticle
-	6,  // 5: rheuma.content.commands.v1.ContentCommand.publish:type_name -> rheuma.content.commands.v1.PublishArticle
-	7,  // 6: rheuma.content.commands.v1.ContentCommand.unpublish:type_name -> rheuma.content.commands.v1.UnpublishArticle
-	8,  // 7: rheuma.content.commands.v1.ContentCommand.delete:type_name -> rheuma.content.commands.v1.DeleteArticle
-	1,  // 8: rheuma.content.commands.v1.ContentCommand.community:type_name -> rheuma.content.commands.v1.CommunityMutation
-	10, // 9: rheuma.content.commands.v1.CreateArticle.content:type_name -> rheuma.content.v1.ArticleBody
-	11, // 10: rheuma.content.commands.v1.UpdateArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
-	10, // 11: rheuma.content.commands.v1.UpdateArticle.content:type_name -> rheuma.content.v1.ArticleBody
-	11, // 12: rheuma.content.commands.v1.SubmitArticleForReview.expected_article:type_name -> rheuma.content.v1.ArticleReference
-	11, // 13: rheuma.content.commands.v1.ApproveArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
-	11, // 14: rheuma.content.commands.v1.PublishArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
-	11, // 15: rheuma.content.commands.v1.UnpublishArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
-	11, // 16: rheuma.content.commands.v1.DeleteArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
-	17, // [17:17] is the sub-list for method output_type
-	17, // [17:17] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	10, // 0: rheuma.content.commands.v1.ContentCommand.metadata:type_name -> rheuma.common.v1.CommandMetadata
+	3,  // 1: rheuma.content.commands.v1.ContentCommand.create:type_name -> rheuma.content.commands.v1.CreateArticle
+	4,  // 2: rheuma.content.commands.v1.ContentCommand.update:type_name -> rheuma.content.commands.v1.UpdateArticle
+	5,  // 3: rheuma.content.commands.v1.ContentCommand.submit_for_review:type_name -> rheuma.content.commands.v1.SubmitArticleForReview
+	6,  // 4: rheuma.content.commands.v1.ContentCommand.approve:type_name -> rheuma.content.commands.v1.ApproveArticle
+	7,  // 5: rheuma.content.commands.v1.ContentCommand.publish:type_name -> rheuma.content.commands.v1.PublishArticle
+	8,  // 6: rheuma.content.commands.v1.ContentCommand.unpublish:type_name -> rheuma.content.commands.v1.UnpublishArticle
+	9,  // 7: rheuma.content.commands.v1.ContentCommand.delete:type_name -> rheuma.content.commands.v1.DeleteArticle
+	2,  // 8: rheuma.content.commands.v1.ContentCommand.community:type_name -> rheuma.content.commands.v1.CommunityMutation
+	1,  // 9: rheuma.content.commands.v1.ContentCommand.site_change:type_name -> rheuma.content.commands.v1.SiteChange
+	11, // 10: rheuma.content.commands.v1.CreateArticle.content:type_name -> rheuma.content.v1.ArticleBody
+	12, // 11: rheuma.content.commands.v1.UpdateArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	11, // 12: rheuma.content.commands.v1.UpdateArticle.content:type_name -> rheuma.content.v1.ArticleBody
+	12, // 13: rheuma.content.commands.v1.SubmitArticleForReview.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	12, // 14: rheuma.content.commands.v1.ApproveArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	12, // 15: rheuma.content.commands.v1.PublishArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	12, // 16: rheuma.content.commands.v1.UnpublishArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	12, // 17: rheuma.content.commands.v1.DeleteArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_contracts_commands_v1_content_proto_init() }
@@ -759,15 +845,16 @@ func file_contracts_commands_v1_content_proto_init() {
 		(*ContentCommand_Unpublish)(nil),
 		(*ContentCommand_Delete)(nil),
 		(*ContentCommand_Community)(nil),
+		(*ContentCommand_SiteChange)(nil),
 	}
-	file_contracts_commands_v1_content_proto_msgTypes[2].OneofWrappers = []any{}
+	file_contracts_commands_v1_content_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_commands_v1_content_proto_rawDesc), len(file_contracts_commands_v1_content_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

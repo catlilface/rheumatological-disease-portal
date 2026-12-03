@@ -21,8 +21,11 @@ function get(path) {
 
 describe('nginx', () => {
   for (const slug of policySlugs) {
-    it(`serves /policy/${slug} as a PDF`, async () => {
-      const response = await get(`/policy/${slug}`)
+    it(`resolves /policy/${slug} through the current catalog and preserves the baseline PDF`, async () => {
+      const alias = await get(`/policy/${slug}`)
+      assert.equal(alias.status, 307)
+      assert.equal(alias.headers.get('location'), `/api/v1/site/legal/${slug}`)
+      const response = await get(`/policy/${slug}.pdf`)
       assert.equal(response.status, 200)
       assert.match(
         response.headers.get('content-type') ?? '',
@@ -35,11 +38,8 @@ describe('nginx', () => {
 
   it('serves a policy URL with a trailing slash and a query', async () => {
     const response = await get('/policy/cookies/?source=footer')
-    assert.equal(response.status, 200)
-    assert.match(
-      response.headers.get('content-type') ?? '',
-      /^application\/pdf\b/,
-    )
+    assert.equal(response.status, 307)
+    assert.equal(response.headers.get('location'), '/api/v1/site/legal/cookies')
     await response.body.cancel()
   })
 

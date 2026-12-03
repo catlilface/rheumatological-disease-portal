@@ -67,7 +67,7 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 	invalid := func() (Receipt, error) { return Receipt{}, models.Fail(models.Invalid, "VALIDATION_ERROR") }
 	id, err := uuid.Parse(key)
 	if err != nil || id == uuid.Nil || !validID(actor.SubjectID) || !validID(actor.SessionID) || input == nil || input.Metadata != nil ||
-		(entityType != "knowledge_article" && entityType != "doctor_route" && entityType != "community") || (entityType == "community") != (input.GetCommunity() != nil) {
+		(entityType != "knowledge_article" && entityType != "doctor_route" && entityType != "community" && entityType != "site_settings") || (entityType == "community") != (input.GetCommunity() != nil) || (entityType == "site_settings") != (input.GetSiteChange() != nil) {
 		return invalid()
 	}
 	if proto.Size(input) > CommandBatchMaxBytes {
@@ -77,6 +77,8 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 	var reference *c.ArticleReference
 	var body *c.ArticleBody
 	switch payload := command.Payload.(type) {
+	case *pb.ContentCommand_SiteChange:
+		// The metadata references an already staged public file; no file bytes go on Kafka.
 	case *pb.ContentCommand_Community:
 		// The owner validates the moderation target; the record key is the command ID.
 	case *pb.ContentCommand_Create:
@@ -114,7 +116,7 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 	if proto.Size(body) > articleBodyMaxBytes {
 		return invalid()
 	}
-	if command.GetCreate() == nil && command.GetCommunity() == nil && (reference == nil || !validID(reference.ArticleId) || reference.Version < 1 || reference.Version >= (1<<63)-1) {
+	if command.GetCreate() == nil && command.GetCommunity() == nil && command.GetSiteChange() == nil && (reference == nil || !validID(reference.ArticleId) || reference.Version < 1 || reference.Version >= (1<<63)-1) {
 		return invalid()
 	}
 	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(command)

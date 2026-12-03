@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import App from './App'
+import { validateAdminPath } from '@shared/adminPath'
 
 afterEach(() => {
   document.querySelector('meta[name=portal-admin-path]')?.remove()
@@ -52,6 +53,18 @@ it('does not leave an alias at /admin when the route changes', async () => {
     screen.queryByRole('heading', { name: 'Администрирование' }),
   ).toBeNull()
   expect(calls).not.toContain('/api/v1/auth/session')
+})
+it.each([
+  '/',
+  '/api/v1/admin',
+  '/cabinet/staff',
+  'https://admin.example',
+  '/staff/:user',
+  '/staff//admin',
+  '/staff/',
+  '/' + 'a'.repeat(200),
+])('rejects conflicting or invalid paths: %s', (path) => {
+  expect(() => validateAdminPath(path)).toThrow('PORTAL_ADMIN_PATH')
 })
 it.each(['patient', 'editor'])(
   'does not request admin data for %s',

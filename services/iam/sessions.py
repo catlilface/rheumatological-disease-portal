@@ -465,7 +465,8 @@ class Authority:
                                    and can_access(principal, request.action, 'cabinet', str(target), str(subject)))
                     elif audience == 'content':
                         scope = ((request.action in COMMANDS and resource.resource_type in MATERIAL_TYPES)
-                                 or (request.action in COMMUNITY_COMMANDS and resource.resource_type == 'community'))
+                                 or (request.action in COMMUNITY_COMMANDS and resource.resource_type == 'community')
+                                 or (request.action == 'publishSiteSetting' and resource.resource_type == 'site_settings' and target == command_id))
                         allowed = within_issue_window and scope and can_access_content(principal, request.action, resource.resource_type, '')
                 except Denied:
                     live = False

@@ -166,8 +166,20 @@ $defs:
     required: [slug, section, summary]
     properties: {slug: *text, section: *section, summary: *text, disease_tag: {type: string, examples: [RA, GOUT, SLE, SPA]}}
   ScreeningResultPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/Result'}}}}]}
+  SiteChange:
+    type: object
+    additionalProperties: false
+    required: [field, expected_version]
+    properties:
+      field: {enum: [title, fullName, shortName, taxId, registrationId, address, postalAddress, domain, email, privacyEmail, phone, logo, personal-info, user-agreement, medical-advices, ai, account-deletion, cookies]}
+      value: {type: string, minLength: 1, maxLength: 500}
+      file: {type: string, format: byte, minLength: 1, maxLength: 955736}
+      expected_version: {type: integer, minimum: 0}
+    if: {properties: {field: {enum: [logo, personal-info, user-agreement, medical-advices, ai, account-deletion, cookies]}}}
+    then: {required: [file], not: {required: [value]}}
+    else: {required: [value], not: {required: [file]}}
   AccountsPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, role], properties: {id: *id, role: {type: string}}}}}}]}
-  AuthorContentPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, required: [id, kind, title, body, status], properties: {id: *id, kind: {enum: [article, doctor_route, topic, comment]}, title: {type: string}, body: {type: string}, status: {type: string}}}}}}]}
+  AuthorContentPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, kind, title, body, status], properties: {id: *id, kind: {enum: [article, doctor_route, topic, comment]}, title: {type: string}, body: {type: string}, status: {type: string}}}}}}]}
   ReviewQueueEntry:
     type: object
     required: [material_id, title, status]

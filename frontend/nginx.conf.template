@@ -66,8 +66,12 @@ server {
     proxy_request_buffering off;
   }
 
-  location ~ ^/policy/[a-z-]+/?$ {
-    rewrite ^(/policy/[a-z-]+)/?$ $1.pdf last;
+  # Old bookmarks must resolve to the current edition too. The shipped .pdf
+  # URLs stay immutable, including the consent edition recorded at registration.
+  location ~ ^/policy/(personal-info|personal-info-agreement|user-agreement|medical-advices|ai|account-deletion|cookies)/?$ {
+    absolute_redirect off;
+    add_header Cache-Control "no-store";
+    return 307 /api/v1/site/legal/$1;
   }
 
   location /policy/ {

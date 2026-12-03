@@ -11,7 +11,7 @@ import (
 // Empty means a public or session-lifecycle operation (no domain resource).
 var mvpResources = map[string]string{
 	opListTopics: "", opGetTopic: "", opListPosts: "", opListModerationCases: "", opFlagContent: "", opModerateContent: "", "submitTopic": "", "submitPost": "",
-	"listAccounts": "", "listAuthorContent": "", "listReviewQueue": "", "getCurrentMaterial": "", "getMaterialVersion": "", "createMaterial": "", "updateMaterial": "",
+	"getSiteLegal": "", "getSiteSettings": "", "getSiteFile": "", "publishSiteSetting": "", "listAccounts": "", "listAuthorContent": "", "listReviewQueue": "", "getCurrentMaterial": "", "getMaterialVersion": "", "createMaterial": "", "updateMaterial": "",
 	"submitMaterial": "", "approveMaterial": "", "publishMaterial": "", "unpublishMaterial": "", "deleteMaterial": "",
 	opSetAccountRole: "", opRegisterPatient: "", opWithdrawMedicalConsent: "",
 	opGetOnboarding: "cabinet", opFinishOnboarding: "cabinet", opListScreeningResults: "cabinet",

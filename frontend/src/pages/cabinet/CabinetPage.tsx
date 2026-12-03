@@ -2,6 +2,7 @@ import './cabinet.css'
 import { Link } from 'react-router'
 import { adminPath } from '@shared/adminRoute'
 import { AccountDirectory } from './AccountDirectory'
+import { SiteSettings } from './SiteSettings'
 import { SurveyPublication } from './SurveyPublication'
 import { useEffect, type ReactNode } from 'react'
 import { AccountAuth, AccountAuthSkeleton } from '@features'
@@ -175,6 +176,7 @@ export function AdminPage() {
       <Link to="/cabinet">В личный кабинет</Link>
       <Link to="/moderation">Очередь модерации сообщества</Link>
       <AccountDirectory session={session} />
+      <SiteSettings session={session} />
       <SurveyPublication session={session} />
       <RoleForm session={session} />
       <EditorialDesk role="admin" session={session} />

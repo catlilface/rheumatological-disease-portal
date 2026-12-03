@@ -23,6 +23,7 @@ COPY packages/service-runtime/private_health.py ./
 
 COPY services/${SERVICE}/ ./service/
 
+RUN if [ "$SERVICE" = content ]; then install -d -o 10001 -g 10001 -m 0750 /var/lib/portal-site; fi
 USER 10001
 
 CMD ["python", "-m", "service.main"]

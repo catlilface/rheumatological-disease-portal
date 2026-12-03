@@ -114,6 +114,23 @@ class ServiceAccess(unittest.TestCase):
         req.access_token = self.login.access_token
         self.denied(call, req)
 
+    def test_settings_publication_requires_live_admin_and_scoped_command(self):
+        email = f'{uuid4()}@example.test'
+        staff_fixture(self.iam, email, 'settings-test-password', 'admin')
+        admin = self.iam.sign_in(email, 'settings-test-password')
+        check = self.client('content').CheckContentCommandAccess
+        req = self.command()
+        req.action = 'publishSiteSetting'
+        req.resource.resource_type, req.resource.resource_id = 'site_settings', req.command_id
+        self.assertFalse(check(req, timeout=5).allowed)  # editor
+        req.context.actor.CopyFrom(admin.principal.actor)
+        self.assertTrue(check(req, timeout=5).allowed)
+        req.resource.resource_id = str(uuid7())
+        self.assertFalse(check(req, timeout=5).allowed)
+        req.resource.resource_id = req.command_id
+        self.iam.end(admin.access_token)
+        self.assertFalse(check(req, timeout=5).allowed)
+
     def test_only_live_admin_can_publish_a_questionnaire(self):
         email = f'{uuid4()}@example.test'
         staff_fixture(self.iam, email, 'survey-operator-password', 'admin')

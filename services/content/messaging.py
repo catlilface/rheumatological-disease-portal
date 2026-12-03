@@ -47,7 +47,7 @@ def envelope_for(command: ContentCommand, entity_type: str) -> dict:
     action = command.WhichOneof('payload')
     if action == 'create':
         mid, version = command.create.material_id or command.metadata.command_id, 1
-    elif action == 'community':
+    elif action in ('community', 'site_change'):
         mid, version = command.metadata.command_id, 1
     elif action:
         reference = getattr(command, action).expected_article
@@ -88,7 +88,7 @@ def decode_command(record: Record):
                                                  info.correlation_id or info.operation_id))
             or envelope['id'] != info.command_id or envelope['operation_id'] != info.operation_id):
         raise WireError()
-    streams = {'community'} if command.WhichOneof('payload') == 'community' else TYPES
+    streams = {'community': {'community'}, 'site_change': {'site_settings'}}.get(command.WhichOneof('payload'), TYPES)
     if (envelope['stream'] not in streams or envelope['kind'] != 'command'
             or record.key != envelope['stream'] + ':' + envelope['entity_id']
             or envelope != {**envelope, **envelope_for(command, envelope['stream'])}):

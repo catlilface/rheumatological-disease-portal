@@ -181,6 +181,7 @@ services:
       CONTENT_COMMAND_TOPIC: ${BFF_CONTENT_COMMAND_TOPIC:-dev.content.commands.v1}
       CONTENT_COMMAND_KEY_FILE: /run/command-auth/key
     volumes:
+      - site-assets:/var/lib/portal-site
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/content:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/content:/run/iam-tls:ro
       - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
@@ -303,6 +304,7 @@ networks:
   vectors:
     internal: true
 volumes:
+  site-assets:
   kafka-data:
   postgres-data:
   objects-data:

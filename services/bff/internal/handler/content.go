@@ -40,7 +40,9 @@ func (a *API) RemoteContent(reader ContentReader) {
 
 func (a *API) Editorial(editor ContentEditor) {
 	a.editorial = editor
+	a.siteRoutes(editor)
 	a.on("listAccounts", administrator, func(c *call) (any, error) {
+		c.header.Set("Cache-Control", "no-store")
 		directory, ok := a.auth.(interface {
 			Accounts(context.Context, string, string, string, models.Window) (any, error)
 		})
@@ -50,6 +52,7 @@ func (a *API) Editorial(editor ContentEditor) {
 		return directory.Accounts(c.ctx, c.accessCookie, c.id("email"), c.id("role"), c.window)
 	})
 	a.on("listAuthorContent", administrator, func(c *call) (any, error) {
+		c.header.Set("Cache-Control", "no-store")
 		if editor == nil {
 			return nil, contentUnavailable()
 		}

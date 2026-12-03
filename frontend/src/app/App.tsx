@@ -14,6 +14,7 @@ import {
   ScreeningPage,
   ScreeningSessionPage,
 } from '@pages'
+import { useSite } from '@shared/siteSettings'
 import { adminPath } from '@shared/adminRoute'
 import { AdminPage } from '../pages/cabinet/CabinetPage'
 import { CommunityPage } from '../pages/community/CommunityPage'
@@ -28,12 +29,12 @@ function PageContent({
   title?: MessageKey
   children: ReactNode
 }) {
+  const portal = useSite().settings.title?.value ?? t('portal.title')
   useEffect(() => {
-    const portal = t('portal.title')
     document.title = title
       ? t('portal.pageTitle', { page: t(title), portal })
       : portal
-  }, [title])
+  }, [title, portal])
 
   return children
 }
@@ -54,9 +55,30 @@ export default function App() {
               </PageContent>
             }
           />
-          <Route path="reports/:id" element={<ReportPage />} />
-          <Route path="reports/:id/shares/:share" element={<ReportPage />} />
-          <Route path="shared-report" element={<SharedReport />} />
+          <Route
+            path="reports/:id"
+            element={
+              <PageContent>
+                <ReportPage />
+              </PageContent>
+            }
+          />
+          <Route
+            path="reports/:id/shares/:share"
+            element={
+              <PageContent>
+                <ReportPage />
+              </PageContent>
+            }
+          />
+          <Route
+            path="shared-report"
+            element={
+              <PageContent>
+                <SharedReport />
+              </PageContent>
+            }
+          />
           <Route
             index
             element={

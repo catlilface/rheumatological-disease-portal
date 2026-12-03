@@ -2,20 +2,18 @@ import './about.css'
 import { policyHref } from '@entities'
 import { t } from '@shared/i18n'
 
-const operatorFields = [
-  'fullName',
-  'shortName',
-  'taxId',
-  'registrationId',
-  'address',
-  'postalAddress',
-  'domain',
-  'email',
-  'privacyEmail',
-  'phone',
-] as const
+import { operatorFields, useSite } from '@shared/siteSettings'
 
 function OperatorDetails() {
+  const { settings, failed, ready, reload } = useSite()
+  if (failed)
+    return (
+      <p role="alert">
+        Не удалось загрузить актуальные реквизиты.{' '}
+        <button onClick={reload}>Повторить</button>
+      </p>
+    )
+  if (!ready) return <p role="status">Загрузка реквизитов…</p>
   return (
     <section>
       <h2>{t('about.details.title')}</h2>
@@ -23,7 +21,9 @@ function OperatorDetails() {
         {operatorFields.map((field) => (
           <div key={field}>
             <dt>{t(`about.details.${field}`)}</dt>
-            <dd>{t(`about.details.${field}Value`)}</dd>
+            <dd>
+              {settings[field]?.value ?? t(`about.details.${field}Value`)}
+            </dd>
           </div>
         ))}
       </dl>
