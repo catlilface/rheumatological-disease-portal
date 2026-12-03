@@ -48,7 +48,7 @@ spec:
           - secret: {name: db-app-iam, items: [{key: password, path: db-password}]}
           - secret: {name: iam-key}
       - name: tls
-        secret: {secretName: portal-tls-v3-iam}
+        secret: {secretName: portal-tls-v4-iam}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -63,7 +63,7 @@ spec:
   ingress:
   - from:
     - podSelector:
-        matchExpressions: [{key: app, operator: In, values: [bff, screening, content]}]
+        matchExpressions: [{key: app, operator: In, values: [bff, screening, content, ai]}]
     ports:
     - protocol: TCP
       port: 50051

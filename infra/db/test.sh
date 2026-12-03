@@ -14,7 +14,7 @@ tables=(
   'questionnaire_versions screening_sessions screening_answers screening_results'
   'materials material_versions material_sources material_slug_history content_operations content_dead_letters' 'report_jobs report_snapshots'
   'stored_files download_grants'
-  'result_projection article_projection article_chunks chunk_embeddings generations generation_sources'
+  'result_projection article_projection article_chunks chunk_embeddings generations generation_sources ai_conversations ai_turns'
 )
 app() { # $1 = role owner, $2 = target database owner; always real TCP/password auth.
     local owner=$1 target=$2; shift 2

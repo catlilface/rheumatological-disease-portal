@@ -317,7 +317,7 @@ class Authority:
         raise Denied()
 
     def check(self, request, *, audience='bff'):
-        if audience not in ('bff', 'content', 'documents'):
+        if audience not in ('bff', 'content', 'documents', 'ai'):
             raise Denied(StatusCode.PERMISSION_DENIED)
         actor, resource = request.context.actor, request.resource
         subject, session = identifier(actor.subject_id, 7), identifier(actor.session_id, 7)
@@ -333,6 +333,12 @@ class Authority:
                     p = self.principal(cur, subject, session, row[1], at)
                     if audience == 'documents':
                         allowed = can_access_document(p, request)
+                    elif audience == 'ai':
+                        allowed = (request.resource.resource_type == 'result' and request.resource.version > 0
+                                   and request.action in ('getExplanation', 'requestExplanation')
+                                   and (p.is_guest or p.has_medical_consent)
+                                   and can_access(p, request.action, resource.resource_type, str(target),
+                                                  request.resource_owner_subject_id))
                     else:
                         allowed = can_access(p, request.action, resource.resource_type, str(target), request.resource_owner_subject_id)
                 except Denied:
