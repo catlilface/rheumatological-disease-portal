@@ -22,6 +22,13 @@ export const ru = {
   'nav.cabinet': 'Личный кабинет',
   'cabinet.name': 'Имя',
   'cabinet.diagnosis': 'Диагноз (необязательно)',
+  'cabinet.snils': 'СНИЛС (необязательно)',
+  'cabinet.snilsHelp':
+    'Реквизит для интеграций. Можно вставить 11 цифр или номер в формате XXX-XXX-XXX XX.',
+  'cabinet.snilsFormat': 'Введите 11 цифр в формате XXX-XXX-XXX XX.',
+  'cabinet.snilsTaken':
+    'Этот СНИЛС уже используется. Проверьте введённый номер.',
+  'cabinet.saveSnils': 'Сохранить СНИЛС',
   'cabinet.save': 'Сохранить профиль',
   'cabinet.addMedication': 'Добавить препарат',
   'cabinet.drugName': 'Название препарата',

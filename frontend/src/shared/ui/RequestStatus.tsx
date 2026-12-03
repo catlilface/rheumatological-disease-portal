@@ -17,17 +17,21 @@ export function RequestStatus({
   if (status !== 'error') return null
   const code = error instanceof BffError ? error.code : undefined
   const message =
-    code === 'SESSION_REQUIRED'
-      ? t('api.sessionRequired')
-      : code === 'CONSENT_REQUIRED'
-        ? t('api.consentRequired')
-        : code === 'NOT_FOUND'
-          ? t('api.notFound')
-          : code === 'SESSION_VERSION_CONFLICT'
-            ? t('api.versionConflict')
-            : code === 'DISCLAIMER_VERSION_MISMATCH'
-              ? t('api.disclaimerChanged')
-              : (errorMessage ?? t('api.error'))
+    code === 'SNILS_ALREADY_EXISTS'
+      ? t('cabinet.snilsTaken')
+      : code === 'INVALID_SNILS'
+        ? t('cabinet.snilsFormat')
+        : code === 'SESSION_REQUIRED'
+          ? t('api.sessionRequired')
+          : code === 'CONSENT_REQUIRED'
+            ? t('api.consentRequired')
+            : code === 'NOT_FOUND'
+              ? t('api.notFound')
+              : code === 'SESSION_VERSION_CONFLICT'
+                ? t('api.versionConflict')
+                : code === 'DISCLAIMER_VERSION_MISMATCH'
+                  ? t('api.disclaimerChanged')
+                  : (errorMessage ?? t('api.error'))
   return (
     <div>
       <p role="alert">{message}</p>

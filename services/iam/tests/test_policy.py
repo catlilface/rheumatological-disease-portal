@@ -37,3 +37,14 @@ class Policy(unittest.TestCase):
                 self.assertEqual(can_access_document(principal, request), role == api.USER_ROLE_PATIENT)
         request.resource.version = 0
         self.assertFalse(can_access_document(principal, request))
+
+    def test_only_patient_with_consent_can_update_own_snils(self):
+        principal = api.Principal(roles=[api.USER_ROLE_PATIENT], has_medical_consent=True)
+        principal.actor.subject_id = 'patient'
+        self.assertTrue(can_access(principal, 'updateSnils', 'cabinet', 'patient', 'patient'))
+        self.assertFalse(can_access(principal, 'updateSnils', 'cabinet', 'other', 'other'))
+        principal.has_medical_consent = False
+        self.assertFalse(can_access(principal, 'updateSnils', 'cabinet', 'patient', 'patient'))
+        principal.is_guest = True
+        principal.roles[:] = []
+        self.assertFalse(can_access(principal, 'updateSnils', 'cabinet', 'patient', 'patient'))

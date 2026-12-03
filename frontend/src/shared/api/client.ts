@@ -455,6 +455,8 @@ export function createBffClient(
       })
       notifySessionChange(true)
     },
+    updateSnils: (session: string, snils: string | null) =>
+      command('/me/snils', { snils }, 'PUT', session),
     finishProfile: (
       session: string,
       name: string,
@@ -552,6 +554,7 @@ export function createBffClient(
         completed: boolean
         reminders: { enabled: boolean; timezone: string; channels: string[] }
         diagnosis: string | null
+        snils: string | null
         medications: {
           medication_id: string
           regimen: Regimen

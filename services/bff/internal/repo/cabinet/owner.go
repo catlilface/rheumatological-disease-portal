@@ -34,6 +34,8 @@ func decode[T any](body []byte, apply func(T) ([]models.Resource, error)) ([]mod
 }
 func apply(c *models.Cabinet, m Command, now time.Time) ([]models.Resource, error) {
 	switch m.Action {
+	case "updateSnils":
+		return decode(m.Body, func(x models.SNILSInput) ([]models.Resource, error) { return nil, c.SetSNILS(x) })
 	case "finishOnboarding":
 		return decode(m.Body, func(x models.OnboardingInput) ([]models.Resource, error) { return c.Finish(x, now, uid) })
 	case "updateReminderSettings":
@@ -125,8 +127,12 @@ func (o *Owner) execute(ctx context.Context, m Command) error {
 				if e != nil {
 					return e
 				}
-				if _, e = tx.Exec(ctx, "INSERT INTO cabinet_records(subject,snapshot) VALUES($1,$2) ON CONFLICT(subject) DO UPDATE SET snapshot=EXCLUDED.snapshot", m.Subject, raw); e != nil {
-					return e
+				if e = saveSnapshot(ctx, tx, m.Subject, raw); e != nil {
+					var problem *models.Problem
+					if !errors.As(e, &problem) {
+						return e
+					}
+					op.State, op.Error, op.Resources = "rejected", problem, []models.Resource{}
 				}
 			}
 		}

@@ -56,3 +56,11 @@ func TestRemoteAuthorizationOutsideStoreTransaction(t *testing.T) {
 		t.Fatalf("unexpected status %d", w.Code)
 	}
 }
+
+func TestSNILSResolvesToAuthenticatedPatientsCabinet(t *testing.T) {
+	api := &API{}
+	ref, err := api.resolveResource(&call{actor: &models.Actor{ID: "patient", Kind: "member", Consent: true}}, opUpdateSNILS)
+	if err != nil || ref.Type != "cabinet" || ref.ID != "patient" {
+		t.Fatal("SNILS update must authorize the current patient's cabinet")
+	}
+}

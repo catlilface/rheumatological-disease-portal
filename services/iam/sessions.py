@@ -21,12 +21,12 @@ FAMILY_TTL = timedelta(days=30)
 CONTENT_COMMAND_CLOCK_SKEW = timedelta(seconds=5)
 POLICY = 'demo-medical-v1'
 CABINET_ACTIONS = {
-    'getOnboarding', 'finishOnboarding', 'listMedications', 'addMedication', 'updateMedication',
+    'getOnboarding', 'finishOnboarding', 'updateSnils', 'listMedications', 'addMedication', 'updateMedication',
     'stopMedication', 'listDoses', 'markIntake', 'getReminderSettings', 'updateReminderSettings',
     'listNotifications', 'readNotification', 'listDiaryEntries', 'getDiaryEntry', 'createDiaryEntry',
     'replaceDiaryEntry', 'deleteDiaryEntry', 'listScreeningResults', 'requestPdf',
 }
-CABINET_COMMANDS = {'finishOnboarding', 'addMedication', 'updateMedication', 'stopMedication', 'markIntake',
+CABINET_COMMANDS = {'finishOnboarding', 'updateSnils', 'addMedication', 'updateMedication', 'stopMedication', 'markIntake',
                     'updateReminderSettings', 'readNotification', 'createDiaryEntry', 'replaceDiaryEntry', 'deleteDiaryEntry'}
 CABINET_READS = {'getOnboarding', 'listMedications', 'listDoses', 'getReminderSettings', 'listNotifications',
                  'listDiaryEntries', 'getDiaryEntry', 'requestPdf'}

@@ -46,6 +46,46 @@ try {
     await page.getByRole('button', { name, exact: true }).click()
     assert.equal((await profile).status(), 200)
   }
+  const snils = page.getByLabel('СНИЛС (необязательно)')
+  await page.getByLabel('Имя').fill('Draft patient')
+  await page.getByLabel('Диагноз (необязательно)').fill('Draft diagnosis')
+  await snils.fill('00100200304')
+  await submit('Сохранить СНИЛС')
+  assert.equal(await snils.inputValue(), '001-002-003 04')
+  assert.equal(await page.getByLabel('Имя').inputValue(), 'Draft patient')
+  assert.equal(
+    await page.getByLabel('Диагноз (необязательно)').inputValue(),
+    'Draft diagnosis',
+  )
+  assert.equal(
+    await page.getByLabel('Уведомления в кабинете').isChecked(),
+    true,
+  )
+  await snils.fill('00200300405')
+  await submit('Сохранить СНИЛС')
+  await page.reload()
+  await snils.waitFor()
+  assert.equal(await snils.inputValue(), '002-003-004 05')
+  await snils.fill('')
+  await snils.pressSequentially('001-002-003 045')
+  assert.equal(
+    await snils.inputValue(),
+    '001-002-003 045',
+    'SNILS must not be silently truncated',
+  )
+  await page
+    .getByRole('button', { name: 'Сохранить СНИЛС', exact: true })
+    .click()
+  await page.getByRole('alert').filter({ hasText: 'XXX-XXX-XXX XX' }).waitFor()
+  await snils.fill('123')
+  await page
+    .getByRole('button', { name: 'Сохранить СНИЛС', exact: true })
+    .click()
+  await page.getByRole('alert').filter({ hasText: 'XXX-XXX-XXX XX' }).waitFor()
+  await snils.fill('')
+  await submit('Сохранить СНИЛС')
+  assert.equal(await snils.inputValue(), '')
+  await page.getByLabel('Уведомления в кабинете').check()
   await submit('Сохранить настройки')
   await page.getByText('Добавить препарат', { exact: true }).click()
   await page.getByLabel('Название препарата').fill('UI fixture')
@@ -87,7 +127,7 @@ try {
   await page.getByText('Новая запись', { exact: true }).waitFor()
   assert.equal(await page.getByText(day, { exact: true }).count(), 0)
   console.log(
-    'PASS: Chrome medication edit/stop, mark, settings, notice read and diary CRUD',
+    'PASS: Chrome optional SNILS edit/validation/clear, preserved drafts, medication edit/stop, mark, settings, notice read and diary CRUD',
   )
 } finally {
   await browser.close()

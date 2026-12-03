@@ -39,9 +39,14 @@ func (s *Store) RunCabinet(actor, key string, fp idempotency.Fingerprint, execut
 			if err != nil {
 				return err
 			}
-			if _, err = tx.Exec("INSERT INTO patient_cabinets(actor_id,snapshot) VALUES($1,$2) ON CONFLICT(actor_id) DO UPDATE SET snapshot=excluded.snapshot", actor, snapshot); err != nil {
+			var saved bool
+			if err = tx.QueryRow("SELECT public.save_patient_cabinet_snapshot($1,$2)", actor, snapshot).Scan(&saved); err != nil {
 				return err
 			}
+			if !saved {
+				op.State, op.Error, op.Resources = "rejected", models.Fail(models.Conflict, "SNILS_ALREADY_EXISTS"), []models.Resource{}
+			}
+
 		}
 		outcome, err := json.Marshal(op)
 		if err != nil {

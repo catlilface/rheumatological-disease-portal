@@ -47,6 +47,7 @@ const (
 	opSignOut                = "signOut"
 	opStartScreening         = "startScreening"
 	opStopMedication         = "stopMedication"
+	opUpdateSNILS            = "updateSnils"
 	opUpdateReminderSettings = "updateReminderSettings"
 	opWithdrawMedicalConsent = "withdrawMedicalConsent"
 )

@@ -283,6 +283,16 @@ $defs:
     properties: {enabled: {type: boolean}, timezone: {type: string, description: Зона IANA}, channels: {type: array, uniqueItems: true, items: {enum: [in_app, push, email]}}}
     if: {properties: {enabled: {const: true}}}
     then: {properties: {channels: {minItems: 1}}}
+  SNILSInput:
+    type: object
+    additionalProperties: false
+    required: [snils]
+    properties:
+      snils:
+        type: [string, 'null']
+        maxLength: 14
+        pattern: '^([0-9]{11}|[0-9]{3}-[0-9]{3}-[0-9]{3} [0-9]{2})?$'
+        description: Необязательный уникальный реквизит для интеграций; null или пустая строка очищает значение.
   OnboardingInput:
     type: object
     additionalProperties: false
@@ -290,8 +300,8 @@ $defs:
     properties: {name: &patientName {type: string, minLength: 1, maxLength: 120}, diagnosis: &diagnosis {type: [string, 'null'], minLength: 1, maxLength: 500}, medications: {type: array, items: {$ref: '#/$defs/MedicationInput'}}, reminders: {$ref: '#/$defs/ReminderSettings'}}
   Onboarding:
     type: object
-    required: [completed, diagnosis, medications, reminders]
-    properties: {name: *patientName, completed: {type: boolean}, diagnosis: *diagnosis, medications: {type: array, items: {$ref: '#/$defs/Medication'}}, reminders: {$ref: '#/$defs/ReminderSettings'}}
+    required: [completed, diagnosis, medications, reminders, snils]
+    properties: {snils: {type: [string, 'null'], pattern: '^[0-9]{3}-[0-9]{3}-[0-9]{3} [0-9]{2}$'}, name: *patientName, completed: {type: boolean}, diagnosis: *diagnosis, medications: {type: array, items: {$ref: '#/$defs/Medication'}}, reminders: {$ref: '#/$defs/ReminderSettings'}}
   DiaryInput:
     type: object
     additionalProperties: false

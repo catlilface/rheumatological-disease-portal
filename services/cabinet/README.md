@@ -25,3 +25,33 @@ Reporting can use its dedicated client certificate (`/run/cabinet-tls`) and a li
 - From the root: `bash services/cabinet/test-stack.sh` (Docker Compose with `!override`, Python 3 and OpenSSL 3). Set `CABINET_TEST_BROWSER=1` to also run Chrome/Playwright after installing frontend dependencies. The script uses an isolated random project, fresh synthetic credentials, private networks, ephemeral loopback ports and temporary image tags/volumes. It does not use a real `.env` or existing database. It checks live IAM, Kafka, PostgreSQL, mTLS report reads, consent withdrawal, isolation, replay and restart.
 
 The store deliberately keeps one JSONB aggregate per patient. Writes serialize within a patient, and long histories cost more to project. This is a simple initial owner, not a load-tested mass notification service.
+
+## Optional SNILS integration requisite
+
+The patient can add, edit or clear SNILS in the cabinet before or after onboarding.
+It is optional and is used only as an integration requisite, never for sign-in,
+medical decisions or as the patient's primary identifier. It is not included in
+`doctorSnapshot` report sections. Validation checks the requested 11-digit format,
+not the official checksum. Leading zeros are preserved.
+
+`GET /api/v1/me/onboarding` returns `snils` as `null` or `XXX-XXX-XXX XX`.
+`PUT /api/v1/me/snils` accepts `{ "snils": "123-456-789 01" }`, eleven ASCII digits
+without separators, or `null`/an empty string to clear the value. The `snils`
+property is required in the command body. The command uses the existing browser
+session guard, encrypted Kafka transport, current IAM consent/ownership checks,
+receipt, operation status and idempotency rules.
+
+Nonempty values are unique across patients. Migration `003_snils.sql` adds the
+nullable stored generated `cabinet_records.snils` column from the JSON aggregate,
+a format check and the `cabinet_records_snils_unique` UNIQUE constraint. Multiple
+NULL values are allowed. The legacy BFF archive has an equivalent migration.
+Apply migrations before starting the updated services (`make up` does this).
+Old snapshots without SNILS remain readable as `null`.
+
+The snapshot write functions catch expected uniqueness conflicts inside PostgreSQL,
+so normal duplicate submissions do not emit the identifier in server error logs.
+A duplicate produces a terminal rejected operation with code `SNILS_ALREADY_EXISTS`;
+the consumer commits that outcome and continues. The conflicting snapshot is not
+saved, and the number is not included in errors or logs. Clearing a value releases
+it for another patient. Integration tests exercise normalized duplicates,
+concurrent claims, clear/reuse, stale sessions, consent withdrawal and restart.

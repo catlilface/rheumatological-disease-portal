@@ -7,6 +7,7 @@ import { resultRoute } from '@shared/routes'
 import { RequestStatus } from '@shared/ui/RequestStatus'
 
 import { PatientJournal } from './PatientJournal'
+import { PatientSNILS } from './PatientSNILS'
 
 export type Profile = Awaited<ReturnType<typeof bff.profile>>
 
@@ -267,10 +268,18 @@ export function PatientData({ session }: { session: string }) {
     ),
   )
   const change = useBffCommand<void>()
+  const [refreshClinical, setRefreshClinical] = useState(false)
+  const currentProfile =
+    profile.state.status === 'success'
+      ? profile.state.data
+      : profile.state.status === 'loading'
+        ? profile.previousData
+        : undefined
   const [confirmWithdrawal, setConfirmWithdrawal] = useState(false)
-  function save(task: Command<unknown>) {
+  function save(task: Command<unknown>, refresh = true) {
     void change.run(async (signal, pending) => {
       await task(signal, pending)
+      setRefreshClinical(refresh)
       profile.reload()
     })
   }
@@ -278,29 +287,38 @@ export function PatientData({ session }: { session: string }) {
 
   return (
     <>
-      {profile.state.status === 'success' ? (
+      {currentProfile ? (
         <div className="cabinet-sections">
           <section
             className="cabinet-section"
             aria-labelledby="cabinet-profile"
           >
             <h2 id="cabinet-profile">{t('cabinet.profile')}</h2>
-            {profile.state.data.completed ? (
+            {currentProfile.completed ? (
               <div className="cabinet-profile">
-                <strong>{profile.state.data.name}</strong>
-                {profile.state.data.diagnosis && (
-                  <p>{profile.state.data.diagnosis}</p>
-                )}
+                <strong>{currentProfile.name}</strong>
+                {currentProfile.diagnosis && <p>{currentProfile.diagnosis}</p>}
               </div>
             ) : (
-              <ProfileForm profile={profile.state.data} {...action} />
+              <ProfileForm profile={currentProfile} {...action} />
             )}
           </section>
-          <Medications
-            medications={profile.state.data.medications}
+          <PatientSNILS
+            snils={currentProfile.snils}
             {...action}
+            save={(task) => save(task, false)}
           />
-          <PatientJournal {...action} profile={profile.state.data} />
+          {refreshClinical && profile.state.status === 'loading' ? (
+            <RequestStatus {...profile.state} />
+          ) : (
+            <>
+              <Medications
+                medications={currentProfile.medications}
+                {...action}
+              />
+              <PatientJournal {...action} profile={currentProfile} />
+            </>
+          )}
           <section aria-label="Медицинское согласие">
             <p>
               После отзыва во всех ваших сессиях закроется доступ к медицинским

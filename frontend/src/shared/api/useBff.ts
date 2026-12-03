@@ -22,17 +22,29 @@ export function useBffQuery<T>(load: (signal: AbortSignal) => Promise<T>) {
     void load(controller.signal).then(
       (data) => {
         if (!controller.signal.aborted)
-          setSettled({ load, attempt, state: { status: 'success', data } })
+          setSettled({
+            load,
+            attempt,
+            state: { status: 'success', data },
+          })
       },
       (error: unknown) => {
         if (!controller.signal.aborted)
-          setSettled({ load, attempt, state: { status: 'error', error } })
+          setSettled({
+            load,
+            attempt,
+            state: { status: 'error', error },
+          })
       },
     )
     return () => controller.abort()
   }, [load, attempt])
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
-  return { state, reload }
+  const previousData =
+    settled?.load === load && settled.state.status === 'success'
+      ? settled.state.data
+      : undefined
+  return { state, reload, previousData }
 }
 
 export function useBffCommand<T>() {
