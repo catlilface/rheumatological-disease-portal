@@ -24,7 +24,15 @@ message ScreeningCommand {
     CompleteScreening complete = 4;
     ContinueAfterRedFlag continue_after_red_flag = 5;
     AbandonScreening abandon = 6;
+    PublishSurvey publish_survey = 7;
   }
+}
+
+// Immutable operator-supplied definition, not an assertion of clinical approval.
+message PublishSurvey {
+  string definition_json = 1;
+  string disclaimer_version = 2;
+  string disclaimer = 3;
 }
 
 message StartScreening {

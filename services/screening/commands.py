@@ -15,7 +15,7 @@ from .workflow import InvalidCommand
 
 TOPIC = 'dev.screening.commands.v1'
 ACTIONS = {'start': 'startScreening', 'save_answer': 'saveAnswer', 'continue_after_red_flag': 'continueAfterRedFlag',
-           'complete': 'completeScreening', 'abandon': 'abandonScreening'}
+           'complete': 'completeScreening', 'abandon': 'abandonScreening', 'publish_survey': 'publishSurvey'}
 
 
 def verified(record, key):
@@ -39,8 +39,11 @@ def authorize(stub, command, owner):
     req = iam_pb2.CheckScreeningCommandAccessRequest(action=ACTIONS[action], command_id=info.command_id,
         issued_at=info.issued_at, operation_id=info.operation_id, resource_owner_subject_id=owner)
     req.context.actor.CopyFrom(info.actor)
-    req.resource.resource_type = 'subject' if action == 'start' else 'screening'
-    req.resource.resource_id = info.actor.subject_id if action == 'start' else getattr(command, action).session_id
+    if action == 'publish_survey':
+        req.resource.resource_type, req.resource.resource_id = 'survey_publication', info.operation_id
+    else:
+        req.resource.resource_type = 'subject' if action == 'start' else 'screening'
+        req.resource.resource_id = info.actor.subject_id if action == 'start' else getattr(command, action).session_id
     try:
         decision = stub.CheckScreeningCommandAccess(req, timeout=3)
     except grpc.RpcError as error:

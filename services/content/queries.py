@@ -77,6 +77,20 @@ class ContentQueries:
             self.cache.put(key, snapshot)
         return article
 
+    def review_queue(self, limit, offset):
+        if not 1 <= limit <= 100 or not 0 <= offset <= MAX_VERSION:
+            invalid()
+        current = '''FROM materials m JOIN material_versions v ON v.material_id=m.id AND v.version=m.current_version
+                     WHERE m.deleted_at IS NULL AND v.status IN ('under_review', 'approved')'''
+        with self.store.transaction() as tx:
+            tx.cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+            tx.cursor.execute('SELECT count(*) ' + current)
+            result = api.ReviewQueuePage(total=tx.cursor.fetchone()[0])
+            tx.cursor.execute('SELECT m.id,v.title,v.status ' + current + ' ORDER BY v.id,m.id LIMIT %s OFFSET %s', (limit, offset))
+            for mid, title, status in tx.cursor.fetchall():
+                result.items.add(material_id=str(mid), title=title, status=status)
+            return result
+
     def list(self, request):
         size = request.page.page_size or 20
         tag = request.disease_tag if request.HasField('disease_tag') else None

@@ -12,6 +12,8 @@ from contracts.events.v1.screening_pb2 import ScreeningEvent
 
 from .domain.calculation import ScreeningCalculation
 from .domain.session import SavedAnswer, StoredResult, StoredSession
+from .rules import RuleConfigError
+from .publication import parse_publication
 from .scoring import AnswerError, calculate_result
 from .storage import (
     OperationReservation, ResultSnapshotUnavailable, ScreeningStore, ScreeningTransaction, StoredOperation,
@@ -189,30 +191,32 @@ class ScreeningWorkflow:
                     return _reject(operation, "COMMAND_ID_CONFLICT", "Command ID is already in use.")
                 return _reject(operation, "OPERATION_ID_CONFLICT", "Operation ID is already in use.")
 
-            session = None
+            session = result = None
             try:
                 if transaction.has_command(info.command_id):
                     raise _Rejected("COMMAND_ID_CONFLICT", "Command ID is already in use.")
+                if action == 'publish_survey' and authorize is None:
+                    raise _Rejected('ACCESS_DENIED', 'Administrator authorization required.')
                 if authorize is not None:
                     owner = subject
-                    if action != 'start':
+                    if action not in ('start', 'publish_survey'):
                         target = transaction.get_session(getattr(command, action).session_id, for_update=True)
                         owner = target.subject_id if target else ''
                     if not authorize(command, owner):
                         raise _Rejected('ACCESS_DENIED', 'Screening access denied.')
-                session, result = self._apply(transaction, action, command, now)
+                if action == 'publish_survey':
+                    self._publish(transaction, command, now, operation)
+                else:
+                    session, result = self._apply(transaction, action, command, now)
             except _Rejected as exc:
                 _reject(operation, exc.code, str(exc))
             except ResultSnapshotUnavailable as exc:
                 _reject(operation, "RESULT_SNAPSHOT_UNAVAILABLE", str(exc))
             else:
-                transaction.append_event(_event_for_session(session, info, now))
                 operation.state = metadata.OPERATION_STATE_SUCCEEDED
-                operation.resources.add(
-                    resource_type="screening_session",
-                    resource_id=session.session_id,
-                    version=session.version,
-                )
+                if session is not None:
+                    transaction.append_event(_event_for_session(session, info, now))
+                    operation.resources.add(resource_type='screening_session', resource_id=session.session_id, version=session.version)
                 if result is not None:
                     transaction.append_event(_event_for_result(result, info, now))
                     operation.resources.add(
@@ -221,9 +225,26 @@ class ScreeningWorkflow:
                         version=result.version,
                     )
             transaction.put_operation(StoredOperation(
-                info.operation_id, info.command_id, subject, fingerprint, operation.SerializeToString(),
+                info.operation_id, info.command_id, subject, fingerprint, operation.SerializeToString(), action == 'publish_survey',
             ), session=session)
         return operation
+
+    @staticmethod
+    def _publish(tx, command, now, op):
+        request = command.publish_survey
+        try:
+            rules = parse_publication(request, LEVELS)
+            identifier, created = tx.publish_questionnaire(rules, request.disclaimer_version, request.disclaimer)
+        except (ValueError, RecursionError, OverflowError, TypeError) as err:
+            field = err.field[:120].encode('utf-8', 'backslashreplace').decode() if isinstance(err, RuleConfigError) else 'definition'
+            raise _Rejected('INVALID_SURVEY_PUBLICATION', f'Invalid or conflicting questionnaire version: {field}') from err
+        if created:
+            event = _new_event('questionnaire_version', identifier, 1, command.metadata, now)
+            event.survey_published.survey.survey_id = rules['id']
+            event.survey_published.survey.weights_version = rules['weights_version']
+            event.survey_published.disclaimer_version = request.disclaimer_version
+            tx.append_event(event.SerializeToString(deterministic=True))
+        op.resources.add(resource_type='questionnaire_version', resource_id=identifier, version=1)
 
     def _apply(self, transaction: ScreeningTransaction, action, command, now):
         info = command.metadata

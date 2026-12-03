@@ -1,4 +1,6 @@
 import './cabinet.css'
+import { Link } from 'react-router'
+import { SurveyPublication } from './SurveyPublication'
 import { useEffect, type ReactNode } from 'react'
 import { AccountAuth, AccountAuthSkeleton } from '@features'
 import { bff, BffError } from '@shared/api/client'
@@ -146,6 +148,8 @@ function SignedInCabinet({ principal }: { principal: Principal }) {
         </>
       ) : principal.roles.includes('admin') ? (
         <>
+          <Link to="/moderation">Очередь модерации сообщества</Link>
+          <SurveyPublication session={principal.session_id} />
           <RoleForm session={principal.session_id} />
           <EditorialDesk role="admin" session={principal.session_id} />
         </>

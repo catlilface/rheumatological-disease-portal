@@ -341,7 +341,10 @@ class Authority:
             if live:
                 try:
                     p = self.principal(cur, subject, session, row[1], at)
-                    if audience == 'documents':
+                    if audience == 'screening' and resource.resource_type == 'survey_publication':
+                        allowed = (list(p.roles) == [api.USER_ROLE_ADMIN] and request.action == 'getOperation'
+                                   and str(subject) == request.resource_owner_subject_id)
+                    elif audience == 'documents':
                         allowed = can_access_document(p, request)
                     else:
                         allowed = can_access(p, request.action, resource.resource_type, str(target), request.resource_owner_subject_id)
@@ -407,7 +410,11 @@ class Authority:
                     principal = self.principal(cur, subject, session, row[2], at)
                     within_issue_window = (row[1] - issued_at <= CONTENT_COMMAND_CLOCK_SKEW
                                            and issued_at - at <= CONTENT_COMMAND_CLOCK_SKEW)
-                    if audience == 'screening':
+                    if audience == 'screening' and request.action == 'publishSurvey':
+                        allowed = (within_issue_window and list(principal.roles) == [api.USER_ROLE_ADMIN]
+                                   and resource.resource_type == 'survey_publication' and target == operation_id
+                                   and not resource.HasField('version') and request.resource_owner_subject_id == str(subject))
+                    elif audience == 'screening':
                         allowed = (within_issue_window and request.action in {
                             'startScreening', 'saveAnswer', 'continueAfterRedFlag', 'completeScreening', 'abandonScreening'
                         } and (principal.is_guest or principal.has_medical_consent)

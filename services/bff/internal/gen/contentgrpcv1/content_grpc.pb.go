@@ -22,6 +22,7 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	ContentQueryService_ListReviewQueue_FullMethodName       = "/rheuma.content.grpc.v1.ContentQueryService/ListReviewQueue"
 	ContentQueryService_ReadCommunity_FullMethodName         = "/rheuma.content.grpc.v1.ContentQueryService/ReadCommunity"
 	ContentQueryService_ListPublishedArticles_FullMethodName = "/rheuma.content.grpc.v1.ContentQueryService/ListPublishedArticles"
 	ContentQueryService_GetPublishedArticle_FullMethodName   = "/rheuma.content.grpc.v1.ContentQueryService/GetPublishedArticle"
@@ -35,6 +36,8 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type ContentQueryServiceClient interface {
+	// Admin-only summaries of current revisions awaiting approval or publication.
+	ListReviewQueue(ctx context.Context, in *ReviewQueueRequest, opts ...grpc.CallOption) (*ReviewQueuePage, error)
 	ReadCommunity(ctx context.Context, in *CommunityQuery, opts ...grpc.CallOption) (*structpb.Struct, error)
 	ListPublishedArticles(ctx context.Context, in *ListPublishedArticlesRequest, opts ...grpc.CallOption) (*ListPublishedArticlesResponse, error)
 	GetPublishedArticle(ctx context.Context, in *GetPublishedArticleRequest, opts ...grpc.CallOption) (*contentv1.Article, error)
@@ -54,6 +57,16 @@ type contentQueryServiceClient struct {
 
 func NewContentQueryServiceClient(cc grpc.ClientConnInterface) ContentQueryServiceClient {
 	return &contentQueryServiceClient{cc}
+}
+
+func (c *contentQueryServiceClient) ListReviewQueue(ctx context.Context, in *ReviewQueueRequest, opts ...grpc.CallOption) (*ReviewQueuePage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReviewQueuePage)
+	err := c.cc.Invoke(ctx, ContentQueryService_ListReviewQueue_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *contentQueryServiceClient) ReadCommunity(ctx context.Context, in *CommunityQuery, opts ...grpc.CallOption) (*structpb.Struct, error) {
@@ -130,6 +143,8 @@ func (c *contentQueryServiceClient) GetOperation(ctx context.Context, in *common
 // All implementations must embed UnimplementedContentQueryServiceServer
 // for forward compatibility.
 type ContentQueryServiceServer interface {
+	// Admin-only summaries of current revisions awaiting approval or publication.
+	ListReviewQueue(context.Context, *ReviewQueueRequest) (*ReviewQueuePage, error)
 	ReadCommunity(context.Context, *CommunityQuery) (*structpb.Struct, error)
 	ListPublishedArticles(context.Context, *ListPublishedArticlesRequest) (*ListPublishedArticlesResponse, error)
 	GetPublishedArticle(context.Context, *GetPublishedArticleRequest) (*contentv1.Article, error)
@@ -151,6 +166,9 @@ type ContentQueryServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedContentQueryServiceServer struct{}
 
+func (UnimplementedContentQueryServiceServer) ListReviewQueue(context.Context, *ReviewQueueRequest) (*ReviewQueuePage, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListReviewQueue not implemented")
+}
 func (UnimplementedContentQueryServiceServer) ReadCommunity(context.Context, *CommunityQuery) (*structpb.Struct, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReadCommunity not implemented")
 }
@@ -191,6 +209,24 @@ func RegisterContentQueryServiceServer(s grpc.ServiceRegistrar, srv ContentQuery
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&ContentQueryService_ServiceDesc, srv)
+}
+
+func _ContentQueryService_ListReviewQueue_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReviewQueueRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ContentQueryServiceServer).ListReviewQueue(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ContentQueryService_ListReviewQueue_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ContentQueryServiceServer).ListReviewQueue(ctx, req.(*ReviewQueueRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _ContentQueryService_ReadCommunity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -326,6 +362,10 @@ var ContentQueryService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "rheuma.content.grpc.v1.ContentQueryService",
 	HandlerType: (*ContentQueryServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ListReviewQueue",
+			Handler:    _ContentQueryService_ListReviewQueue_Handler,
+		},
 		{
 			MethodName: "ReadCommunity",
 			Handler:    _ContentQueryService_ReadCommunity_Handler,

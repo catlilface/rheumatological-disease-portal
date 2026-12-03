@@ -91,6 +91,14 @@ $defs:
           sum_blocks: {type: array, items: *text, uniqueItems: true}
           red_flag_overrides: {const: true}
           thresholds: {type: object, required: [low, medium, high], properties: {low: &range {type: array, prefixItems: [{type: integer}, {type: [integer, 'null']}], minItems: 2, maxItems: 2}, medium: *range, high: *range}}
+  SurveyPublication:
+    type: object
+    additionalProperties: false
+    required: [definition_json, disclaimer_version, disclaimer]
+    properties:
+      definition_json: {type: string, minLength: 1, maxLength: 131072, description: Полный исходный JSON в UTF-8 (до 128 КиБ).}
+      disclaimer_version: {type: string, minLength: 1, maxLength: 128}
+      disclaimer: {type: string, minLength: 1, maxLength: 8192}
   Start:
     type: object
     additionalProperties: false
@@ -158,6 +166,11 @@ $defs:
     required: [slug, section, summary]
     properties: {slug: *text, section: *section, summary: *text, disease_tag: {type: string, examples: [RA, GOUT, SLE, SPA]}}
   ScreeningResultPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/Result'}}}}]}
+  ReviewQueueEntry:
+    type: object
+    required: [material_id, title, status]
+    properties: {material_id: *id, title: *text, status: {enum: [under_review, approved]}}
+  ReviewQueuePage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/ReviewQueueEntry'}}}}]}
   ArticlePage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/ArticleSummary'}}}}]}
   Sources: &sources {type: array, minItems: 1, items: {type: object, required: [title, url], properties: {title: *text, url: {type: string, format: uri}}}}
   Article:

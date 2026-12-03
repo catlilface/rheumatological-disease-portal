@@ -30,6 +30,7 @@ class StoredOperation:
     subject_id: str
     fingerprint: bytes
     response: bytes
+    publication: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +41,8 @@ class OperationReservation:
 
 
 class ScreeningTransaction(Protocol):
+    def publish_questionnaire(self, definition: dict, disclaimer_version: str, disclaimer: str) -> tuple[str, bool]: ...
+
     def get_questionnaire(
         self, survey_id: str, version: str | None = None, disclaimer_version: str | None = None,
     ) -> QuestionnaireVersion:

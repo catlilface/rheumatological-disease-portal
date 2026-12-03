@@ -101,6 +101,178 @@ func (x *CommunityQuery) GetOffset() int64 {
 	return 0
 }
 
+type ReviewQueueRequest struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Context       *commonv1.RequestContext `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	Limit         uint32                   `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        uint64                   `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReviewQueueRequest) Reset() {
+	*x = ReviewQueueRequest{}
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReviewQueueRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReviewQueueRequest) ProtoMessage() {}
+
+func (x *ReviewQueueRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReviewQueueRequest.ProtoReflect.Descriptor instead.
+func (*ReviewQueueRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ReviewQueueRequest) GetContext() *commonv1.RequestContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *ReviewQueueRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ReviewQueueRequest) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+type ReviewQueueEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MaterialId    string                 `protobuf:"bytes,1,opt,name=material_id,json=materialId,proto3" json:"material_id,omitempty"`
+	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"` // under_review or approved
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReviewQueueEntry) Reset() {
+	*x = ReviewQueueEntry{}
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReviewQueueEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReviewQueueEntry) ProtoMessage() {}
+
+func (x *ReviewQueueEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReviewQueueEntry.ProtoReflect.Descriptor instead.
+func (*ReviewQueueEntry) Descriptor() ([]byte, []int) {
+	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ReviewQueueEntry) GetMaterialId() string {
+	if x != nil {
+		return x.MaterialId
+	}
+	return ""
+}
+
+func (x *ReviewQueueEntry) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *ReviewQueueEntry) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+type ReviewQueuePage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*ReviewQueueEntry    `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	Total         uint64                 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReviewQueuePage) Reset() {
+	*x = ReviewQueuePage{}
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReviewQueuePage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReviewQueuePage) ProtoMessage() {}
+
+func (x *ReviewQueuePage) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReviewQueuePage.ProtoReflect.Descriptor instead.
+func (*ReviewQueuePage) Descriptor() ([]byte, []int) {
+	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ReviewQueuePage) GetItems() []*ReviewQueueEntry {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *ReviewQueuePage) GetTotal() uint64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
 // Only kind=ARTICLE. Order by published_at DESC, then UUIDv7 material ID ASC.
 type ListPublishedArticlesRequest struct {
 	state      protoimpl.MessageState   `protogen:"open.v1"`
@@ -115,7 +287,7 @@ type ListPublishedArticlesRequest struct {
 
 func (x *ListPublishedArticlesRequest) Reset() {
 	*x = ListPublishedArticlesRequest{}
-	mi := &file_contracts_grpc_v1_content_proto_msgTypes[1]
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -127,7 +299,7 @@ func (x *ListPublishedArticlesRequest) String() string {
 func (*ListPublishedArticlesRequest) ProtoMessage() {}
 
 func (x *ListPublishedArticlesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_content_proto_msgTypes[1]
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -140,7 +312,7 @@ func (x *ListPublishedArticlesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPublishedArticlesRequest.ProtoReflect.Descriptor instead.
 func (*ListPublishedArticlesRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{1}
+	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ListPublishedArticlesRequest) GetContext() *commonv1.RequestContext {
@@ -185,7 +357,7 @@ type ListPublishedArticlesResponse struct {
 
 func (x *ListPublishedArticlesResponse) Reset() {
 	*x = ListPublishedArticlesResponse{}
-	mi := &file_contracts_grpc_v1_content_proto_msgTypes[2]
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -197,7 +369,7 @@ func (x *ListPublishedArticlesResponse) String() string {
 func (*ListPublishedArticlesResponse) ProtoMessage() {}
 
 func (x *ListPublishedArticlesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_content_proto_msgTypes[2]
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -210,7 +382,7 @@ func (x *ListPublishedArticlesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPublishedArticlesResponse.ProtoReflect.Descriptor instead.
 func (*ListPublishedArticlesResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{2}
+	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListPublishedArticlesResponse) GetArticles() []*contentv1.ArticleSummary {
@@ -245,7 +417,7 @@ type GetPublishedArticleRequest struct {
 
 func (x *GetPublishedArticleRequest) Reset() {
 	*x = GetPublishedArticleRequest{}
-	mi := &file_contracts_grpc_v1_content_proto_msgTypes[3]
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -257,7 +429,7 @@ func (x *GetPublishedArticleRequest) String() string {
 func (*GetPublishedArticleRequest) ProtoMessage() {}
 
 func (x *GetPublishedArticleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_content_proto_msgTypes[3]
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -270,7 +442,7 @@ func (x *GetPublishedArticleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPublishedArticleRequest.ProtoReflect.Descriptor instead.
 func (*GetPublishedArticleRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{3}
+	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetPublishedArticleRequest) GetContext() *commonv1.RequestContext {
@@ -297,7 +469,7 @@ type GetArticleRequest struct {
 
 func (x *GetArticleRequest) Reset() {
 	*x = GetArticleRequest{}
-	mi := &file_contracts_grpc_v1_content_proto_msgTypes[4]
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -309,7 +481,7 @@ func (x *GetArticleRequest) String() string {
 func (*GetArticleRequest) ProtoMessage() {}
 
 func (x *GetArticleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_content_proto_msgTypes[4]
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -322,7 +494,7 @@ func (x *GetArticleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetArticleRequest.ProtoReflect.Descriptor instead.
 func (*GetArticleRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{4}
+	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetArticleRequest) GetContext() *commonv1.RequestContext {
@@ -349,7 +521,7 @@ type GetCurrentArticleRequest struct {
 
 func (x *GetCurrentArticleRequest) Reset() {
 	*x = GetCurrentArticleRequest{}
-	mi := &file_contracts_grpc_v1_content_proto_msgTypes[5]
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -361,7 +533,7 @@ func (x *GetCurrentArticleRequest) String() string {
 func (*GetCurrentArticleRequest) ProtoMessage() {}
 
 func (x *GetCurrentArticleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_content_proto_msgTypes[5]
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -374,7 +546,7 @@ func (x *GetCurrentArticleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCurrentArticleRequest.ProtoReflect.Descriptor instead.
 func (*GetCurrentArticleRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{5}
+	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetCurrentArticleRequest) GetContext() *commonv1.RequestContext {
@@ -401,7 +573,7 @@ type GetDoctorRouteRequest struct {
 
 func (x *GetDoctorRouteRequest) Reset() {
 	*x = GetDoctorRouteRequest{}
-	mi := &file_contracts_grpc_v1_content_proto_msgTypes[6]
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -413,7 +585,7 @@ func (x *GetDoctorRouteRequest) String() string {
 func (*GetDoctorRouteRequest) ProtoMessage() {}
 
 func (x *GetDoctorRouteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_content_proto_msgTypes[6]
+	mi := &file_contracts_grpc_v1_content_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -426,7 +598,7 @@ func (x *GetDoctorRouteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDoctorRouteRequest.ProtoReflect.Descriptor instead.
 func (*GetDoctorRouteRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{6}
+	return file_contracts_grpc_v1_content_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetDoctorRouteRequest) GetContext() *commonv1.RequestContext {
@@ -453,7 +625,19 @@ const file_contracts_grpc_v1_content_proto_rawDesc = "" +
 	"\x06action\x18\x02 \x01(\tR\x06action\x12\x0e\n" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x12\x14\n" +
 	"\x05limit\x18\x04 \x01(\rR\x05limit\x12\x16\n" +
-	"\x06offset\x18\x05 \x01(\x03R\x06offset\"\xee\x01\n" +
+	"\x06offset\x18\x05 \x01(\x03R\x06offset\"~\n" +
+	"\x12ReviewQueueRequest\x12:\n" +
+	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\rR\x05limit\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x04R\x06offset\"a\n" +
+	"\x10ReviewQueueEntry\x12\x1f\n" +
+	"\vmaterial_id\x18\x01 \x01(\tR\n" +
+	"materialId\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\"g\n" +
+	"\x0fReviewQueuePage\x12>\n" +
+	"\x05items\x18\x01 \x03(\v2(.rheuma.content.grpc.v1.ReviewQueueEntryR\x05items\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x04R\x05total\"\xee\x01\n" +
 	"\x1cListPublishedArticlesRequest\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x121\n" +
 	"\x04page\x18\x02 \x01(\v2\x1d.rheuma.common.v1.PageRequestR\x04page\x12$\n" +
@@ -480,8 +664,9 @@ const file_contracts_grpc_v1_content_proto_rawDesc = "" +
 	"article_id\x18\x02 \x01(\tR\tarticleId\"n\n" +
 	"\x15GetDoctorRouteRequest\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x12\x19\n" +
-	"\broute_id\x18\x02 \x01(\tR\arouteId2\xc2\x05\n" +
-	"\x13ContentQueryService\x12P\n" +
+	"\broute_id\x18\x02 \x01(\tR\arouteId2\xaa\x06\n" +
+	"\x13ContentQueryService\x12f\n" +
+	"\x0fListReviewQueue\x12*.rheuma.content.grpc.v1.ReviewQueueRequest\x1a'.rheuma.content.grpc.v1.ReviewQueuePage\x12P\n" +
 	"\rReadCommunity\x12&.rheuma.content.grpc.v1.CommunityQuery\x1a\x17.google.protobuf.Struct\x12\x84\x01\n" +
 	"\x15ListPublishedArticles\x124.rheuma.content.grpc.v1.ListPublishedArticlesRequest\x1a5.rheuma.content.grpc.v1.ListPublishedArticlesResponse\x12e\n" +
 	"\x13GetPublishedArticle\x122.rheuma.content.grpc.v1.GetPublishedArticleRequest\x1a\x1a.rheuma.content.v1.Article\x12S\n" +
@@ -503,54 +688,61 @@ func file_contracts_grpc_v1_content_proto_rawDescGZIP() []byte {
 	return file_contracts_grpc_v1_content_proto_rawDescData
 }
 
-var file_contracts_grpc_v1_content_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_contracts_grpc_v1_content_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_contracts_grpc_v1_content_proto_goTypes = []any{
 	(*CommunityQuery)(nil),                // 0: rheuma.content.grpc.v1.CommunityQuery
-	(*ListPublishedArticlesRequest)(nil),  // 1: rheuma.content.grpc.v1.ListPublishedArticlesRequest
-	(*ListPublishedArticlesResponse)(nil), // 2: rheuma.content.grpc.v1.ListPublishedArticlesResponse
-	(*GetPublishedArticleRequest)(nil),    // 3: rheuma.content.grpc.v1.GetPublishedArticleRequest
-	(*GetArticleRequest)(nil),             // 4: rheuma.content.grpc.v1.GetArticleRequest
-	(*GetCurrentArticleRequest)(nil),      // 5: rheuma.content.grpc.v1.GetCurrentArticleRequest
-	(*GetDoctorRouteRequest)(nil),         // 6: rheuma.content.grpc.v1.GetDoctorRouteRequest
-	(*commonv1.RequestContext)(nil),       // 7: rheuma.common.v1.RequestContext
-	(*commonv1.PageRequest)(nil),          // 8: rheuma.common.v1.PageRequest
-	(*contentv1.ArticleSummary)(nil),      // 9: rheuma.content.v1.ArticleSummary
-	(*contentv1.ArticleReference)(nil),    // 10: rheuma.content.v1.ArticleReference
-	(*commonv1.GetOperationRequest)(nil),  // 11: rheuma.common.v1.GetOperationRequest
-	(*structpb.Struct)(nil),               // 12: google.protobuf.Struct
-	(*contentv1.Article)(nil),             // 13: rheuma.content.v1.Article
-	(*contentv1.DoctorRoute)(nil),         // 14: rheuma.content.v1.DoctorRoute
-	(*commonv1.Operation)(nil),            // 15: rheuma.common.v1.Operation
+	(*ReviewQueueRequest)(nil),            // 1: rheuma.content.grpc.v1.ReviewQueueRequest
+	(*ReviewQueueEntry)(nil),              // 2: rheuma.content.grpc.v1.ReviewQueueEntry
+	(*ReviewQueuePage)(nil),               // 3: rheuma.content.grpc.v1.ReviewQueuePage
+	(*ListPublishedArticlesRequest)(nil),  // 4: rheuma.content.grpc.v1.ListPublishedArticlesRequest
+	(*ListPublishedArticlesResponse)(nil), // 5: rheuma.content.grpc.v1.ListPublishedArticlesResponse
+	(*GetPublishedArticleRequest)(nil),    // 6: rheuma.content.grpc.v1.GetPublishedArticleRequest
+	(*GetArticleRequest)(nil),             // 7: rheuma.content.grpc.v1.GetArticleRequest
+	(*GetCurrentArticleRequest)(nil),      // 8: rheuma.content.grpc.v1.GetCurrentArticleRequest
+	(*GetDoctorRouteRequest)(nil),         // 9: rheuma.content.grpc.v1.GetDoctorRouteRequest
+	(*commonv1.RequestContext)(nil),       // 10: rheuma.common.v1.RequestContext
+	(*commonv1.PageRequest)(nil),          // 11: rheuma.common.v1.PageRequest
+	(*contentv1.ArticleSummary)(nil),      // 12: rheuma.content.v1.ArticleSummary
+	(*contentv1.ArticleReference)(nil),    // 13: rheuma.content.v1.ArticleReference
+	(*commonv1.GetOperationRequest)(nil),  // 14: rheuma.common.v1.GetOperationRequest
+	(*structpb.Struct)(nil),               // 15: google.protobuf.Struct
+	(*contentv1.Article)(nil),             // 16: rheuma.content.v1.Article
+	(*contentv1.DoctorRoute)(nil),         // 17: rheuma.content.v1.DoctorRoute
+	(*commonv1.Operation)(nil),            // 18: rheuma.common.v1.Operation
 }
 var file_contracts_grpc_v1_content_proto_depIdxs = []int32{
-	7,  // 0: rheuma.content.grpc.v1.CommunityQuery.context:type_name -> rheuma.common.v1.RequestContext
-	7,  // 1: rheuma.content.grpc.v1.ListPublishedArticlesRequest.context:type_name -> rheuma.common.v1.RequestContext
-	8,  // 2: rheuma.content.grpc.v1.ListPublishedArticlesRequest.page:type_name -> rheuma.common.v1.PageRequest
-	9,  // 3: rheuma.content.grpc.v1.ListPublishedArticlesResponse.articles:type_name -> rheuma.content.v1.ArticleSummary
-	7,  // 4: rheuma.content.grpc.v1.GetPublishedArticleRequest.context:type_name -> rheuma.common.v1.RequestContext
-	7,  // 5: rheuma.content.grpc.v1.GetArticleRequest.context:type_name -> rheuma.common.v1.RequestContext
-	10, // 6: rheuma.content.grpc.v1.GetArticleRequest.article:type_name -> rheuma.content.v1.ArticleReference
-	7,  // 7: rheuma.content.grpc.v1.GetCurrentArticleRequest.context:type_name -> rheuma.common.v1.RequestContext
-	7,  // 8: rheuma.content.grpc.v1.GetDoctorRouteRequest.context:type_name -> rheuma.common.v1.RequestContext
-	0,  // 9: rheuma.content.grpc.v1.ContentQueryService.ReadCommunity:input_type -> rheuma.content.grpc.v1.CommunityQuery
-	1,  // 10: rheuma.content.grpc.v1.ContentQueryService.ListPublishedArticles:input_type -> rheuma.content.grpc.v1.ListPublishedArticlesRequest
-	3,  // 11: rheuma.content.grpc.v1.ContentQueryService.GetPublishedArticle:input_type -> rheuma.content.grpc.v1.GetPublishedArticleRequest
-	4,  // 12: rheuma.content.grpc.v1.ContentQueryService.GetArticle:input_type -> rheuma.content.grpc.v1.GetArticleRequest
-	5,  // 13: rheuma.content.grpc.v1.ContentQueryService.GetCurrentArticle:input_type -> rheuma.content.grpc.v1.GetCurrentArticleRequest
-	6,  // 14: rheuma.content.grpc.v1.ContentQueryService.GetDoctorRoute:input_type -> rheuma.content.grpc.v1.GetDoctorRouteRequest
-	11, // 15: rheuma.content.grpc.v1.ContentQueryService.GetOperation:input_type -> rheuma.common.v1.GetOperationRequest
-	12, // 16: rheuma.content.grpc.v1.ContentQueryService.ReadCommunity:output_type -> google.protobuf.Struct
-	2,  // 17: rheuma.content.grpc.v1.ContentQueryService.ListPublishedArticles:output_type -> rheuma.content.grpc.v1.ListPublishedArticlesResponse
-	13, // 18: rheuma.content.grpc.v1.ContentQueryService.GetPublishedArticle:output_type -> rheuma.content.v1.Article
-	13, // 19: rheuma.content.grpc.v1.ContentQueryService.GetArticle:output_type -> rheuma.content.v1.Article
-	13, // 20: rheuma.content.grpc.v1.ContentQueryService.GetCurrentArticle:output_type -> rheuma.content.v1.Article
-	14, // 21: rheuma.content.grpc.v1.ContentQueryService.GetDoctorRoute:output_type -> rheuma.content.v1.DoctorRoute
-	15, // 22: rheuma.content.grpc.v1.ContentQueryService.GetOperation:output_type -> rheuma.common.v1.Operation
-	16, // [16:23] is the sub-list for method output_type
-	9,  // [9:16] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	10, // 0: rheuma.content.grpc.v1.CommunityQuery.context:type_name -> rheuma.common.v1.RequestContext
+	10, // 1: rheuma.content.grpc.v1.ReviewQueueRequest.context:type_name -> rheuma.common.v1.RequestContext
+	2,  // 2: rheuma.content.grpc.v1.ReviewQueuePage.items:type_name -> rheuma.content.grpc.v1.ReviewQueueEntry
+	10, // 3: rheuma.content.grpc.v1.ListPublishedArticlesRequest.context:type_name -> rheuma.common.v1.RequestContext
+	11, // 4: rheuma.content.grpc.v1.ListPublishedArticlesRequest.page:type_name -> rheuma.common.v1.PageRequest
+	12, // 5: rheuma.content.grpc.v1.ListPublishedArticlesResponse.articles:type_name -> rheuma.content.v1.ArticleSummary
+	10, // 6: rheuma.content.grpc.v1.GetPublishedArticleRequest.context:type_name -> rheuma.common.v1.RequestContext
+	10, // 7: rheuma.content.grpc.v1.GetArticleRequest.context:type_name -> rheuma.common.v1.RequestContext
+	13, // 8: rheuma.content.grpc.v1.GetArticleRequest.article:type_name -> rheuma.content.v1.ArticleReference
+	10, // 9: rheuma.content.grpc.v1.GetCurrentArticleRequest.context:type_name -> rheuma.common.v1.RequestContext
+	10, // 10: rheuma.content.grpc.v1.GetDoctorRouteRequest.context:type_name -> rheuma.common.v1.RequestContext
+	1,  // 11: rheuma.content.grpc.v1.ContentQueryService.ListReviewQueue:input_type -> rheuma.content.grpc.v1.ReviewQueueRequest
+	0,  // 12: rheuma.content.grpc.v1.ContentQueryService.ReadCommunity:input_type -> rheuma.content.grpc.v1.CommunityQuery
+	4,  // 13: rheuma.content.grpc.v1.ContentQueryService.ListPublishedArticles:input_type -> rheuma.content.grpc.v1.ListPublishedArticlesRequest
+	6,  // 14: rheuma.content.grpc.v1.ContentQueryService.GetPublishedArticle:input_type -> rheuma.content.grpc.v1.GetPublishedArticleRequest
+	7,  // 15: rheuma.content.grpc.v1.ContentQueryService.GetArticle:input_type -> rheuma.content.grpc.v1.GetArticleRequest
+	8,  // 16: rheuma.content.grpc.v1.ContentQueryService.GetCurrentArticle:input_type -> rheuma.content.grpc.v1.GetCurrentArticleRequest
+	9,  // 17: rheuma.content.grpc.v1.ContentQueryService.GetDoctorRoute:input_type -> rheuma.content.grpc.v1.GetDoctorRouteRequest
+	14, // 18: rheuma.content.grpc.v1.ContentQueryService.GetOperation:input_type -> rheuma.common.v1.GetOperationRequest
+	3,  // 19: rheuma.content.grpc.v1.ContentQueryService.ListReviewQueue:output_type -> rheuma.content.grpc.v1.ReviewQueuePage
+	15, // 20: rheuma.content.grpc.v1.ContentQueryService.ReadCommunity:output_type -> google.protobuf.Struct
+	5,  // 21: rheuma.content.grpc.v1.ContentQueryService.ListPublishedArticles:output_type -> rheuma.content.grpc.v1.ListPublishedArticlesResponse
+	16, // 22: rheuma.content.grpc.v1.ContentQueryService.GetPublishedArticle:output_type -> rheuma.content.v1.Article
+	16, // 23: rheuma.content.grpc.v1.ContentQueryService.GetArticle:output_type -> rheuma.content.v1.Article
+	16, // 24: rheuma.content.grpc.v1.ContentQueryService.GetCurrentArticle:output_type -> rheuma.content.v1.Article
+	17, // 25: rheuma.content.grpc.v1.ContentQueryService.GetDoctorRoute:output_type -> rheuma.content.v1.DoctorRoute
+	18, // 26: rheuma.content.grpc.v1.ContentQueryService.GetOperation:output_type -> rheuma.common.v1.Operation
+	19, // [19:27] is the sub-list for method output_type
+	11, // [11:19] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_contracts_grpc_v1_content_proto_init() }
@@ -558,15 +750,15 @@ func file_contracts_grpc_v1_content_proto_init() {
 	if File_contracts_grpc_v1_content_proto != nil {
 		return
 	}
-	file_contracts_grpc_v1_content_proto_msgTypes[1].OneofWrappers = []any{}
-	file_contracts_grpc_v1_content_proto_msgTypes[2].OneofWrappers = []any{}
+	file_contracts_grpc_v1_content_proto_msgTypes[4].OneofWrappers = []any{}
+	file_contracts_grpc_v1_content_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_grpc_v1_content_proto_rawDesc), len(file_contracts_grpc_v1_content_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

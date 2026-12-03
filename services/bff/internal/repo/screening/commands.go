@@ -37,6 +37,16 @@ func payload(action, id string, body []byte) (*pb.ScreeningCommand, int, error) 
 	}
 	v := uint64(revision.Version)
 	switch action {
+	case "publishSurvey":
+		var x struct {
+			Definition string `json:"definition_json"`
+			Version    string `json:"disclaimer_version"`
+			Disclaimer string `json:"disclaimer"`
+		}
+		if err := json.Unmarshal(body, &x); err != nil || len(x.Definition) > 128<<10 {
+			return nil, 0, errors.New("invalid publication")
+		}
+		cmd.Payload = &pb.ScreeningCommand_PublishSurvey{PublishSurvey: &pb.PublishSurvey{DefinitionJson: x.Definition, DisclaimerVersion: x.Version, Disclaimer: x.Disclaimer}}
 	case "startScreening":
 		var x models.Start
 		if err := json.Unmarshal(body, &x); err != nil {
@@ -95,8 +105,10 @@ func (c *Client) Send(ctx context.Context, l *models.Login, key, action, id stri
 		}
 		at := timestamppb.Now()
 		cmd.Metadata = &common.CommandMetadata{Actor: &common.ActorContext{SessionId: l.SessionID, SubjectId: l.Actor.ID}, IssuedAt: at, CommandId: cid.String(), OperationId: op.String(), CorrelationId: op.String(), SchemaVersion: 1}
-		entity := cid
-		if x := cmd.GetStart(); x != nil {
+		entity, stream := cid, "screening_session"
+		if cmd.GetPublishSurvey() != nil {
+			stream = "questionnaire_version"
+		} else if x := cmd.GetStart(); x != nil {
 			x.DisclaimerAcceptedAt = at
 		} else {
 			entity, err = uuid.Parse(id)
@@ -104,7 +116,7 @@ func (c *Client) Send(ctx context.Context, l *models.Login, key, action, id stri
 				return models.ContentIntent{}, err
 			}
 		}
-		meta := delivery.Metadata{ID: cid, OperationID: op, EntityID: entity, Version: int64(version) + 1, Kind: delivery.Command, Stream: "screening_session"}
+		meta := delivery.Metadata{ID: cid, OperationID: op, EntityID: entity, Version: int64(version) + 1, Kind: delivery.Command, Stream: stream}
 		header, err := json.Marshal(meta)
 		if err != nil {
 			return models.ContentIntent{}, err

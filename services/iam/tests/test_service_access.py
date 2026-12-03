@@ -100,6 +100,22 @@ class ServiceAccess(unittest.TestCase):
         self.iam.end(login.access_token)
         self.assertFalse(check(req, timeout=5).allowed)
 
+    def test_only_live_admin_can_publish_a_questionnaire(self):
+        email = f'{uuid4()}@example.test'
+        staff_fixture(self.iam, email, 'survey-operator-password', 'admin')
+        admin = self.iam.sign_in(email, 'survey-operator-password')
+        req = api.CheckScreeningCommandAccessRequest(action='publishSurvey', command_id=str(uuid7()), operation_id=str(uuid7()))
+        req.resource.resource_type, req.resource.resource_id = 'survey_publication', req.operation_id
+        req.issued_at.FromDatetime(datetime.now(UTC))
+        check = self.client('screening').CheckScreeningCommandAccess
+        for login, allowed in ((self.login, False), (self.iam.guest(str(uuid4()), ''), False), (admin, True)):
+            req.context.actor.CopyFrom(login.principal.actor)
+            req.resource_owner_subject_id = login.principal.actor.subject_id
+            self.assertEqual(check(req, timeout=5).allowed, allowed)
+        self.denied(self.client('bff').CheckScreeningCommandAccess, req)
+        self.iam.end(admin.access_token)
+        self.assertFalse(check(req, timeout=5).allowed)
+
     def test_only_content_certificate_can_check_tokenless_commands(self):
         self.assertTrue(self.client('content').CheckContentCommandAccess(self.command(), timeout=5).allowed)
         for caller in ('bff', 'screening', 'documents', 'reporting', 'cabinet', 'untrusted'):

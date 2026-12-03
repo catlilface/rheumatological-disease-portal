@@ -241,7 +241,7 @@ func (c *Client) Operation(ctx context.Context, l *models.Login, id string) (mod
 	}
 	op = models.Operation{ID: p.OperationId, State: strings.ToLower(strings.TrimPrefix(p.State.String(), "OPERATION_STATE_")), UpdatedAt: p.UpdatedAt.AsTime(), Resources: []models.Resource{}}
 	for _, r := range p.Resources {
-		kind := map[string]string{"screening_session": "screening", "screening_result": "result"}[r.ResourceType]
+		kind := map[string]string{"screening_session": "screening", "screening_result": "result", "questionnaire_version": "questionnaire_version"}[r.ResourceType]
 		if kind == "" {
 			return op, unavailable()
 		}

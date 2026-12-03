@@ -19,6 +19,8 @@ message CommunityQuery {
 }
 
 service ContentQueryService {
+  // Admin-only summaries of current revisions awaiting approval or publication.
+  rpc ListReviewQueue(ReviewQueueRequest) returns (ReviewQueuePage);
   rpc ReadCommunity(CommunityQuery) returns (google.protobuf.Struct);
   rpc ListPublishedArticles(ListPublishedArticlesRequest) returns (ListPublishedArticlesResponse);
   rpc GetPublishedArticle(GetPublishedArticleRequest) returns (rheuma.content.v1.Article);
@@ -30,6 +32,21 @@ service ContentQueryService {
   rpc GetCurrentArticle(GetCurrentArticleRequest) returns (rheuma.content.v1.Article);
   rpc GetDoctorRoute(GetDoctorRouteRequest) returns (rheuma.content.v1.DoctorRoute);
   rpc GetOperation(rheuma.common.v1.GetOperationRequest) returns (rheuma.common.v1.Operation);
+}
+
+message ReviewQueueRequest {
+  rheuma.common.v1.RequestContext context = 1;
+  uint32 limit = 2;
+  uint64 offset = 3;
+}
+message ReviewQueueEntry {
+  string material_id = 1;
+  string title = 2;
+  string status = 3; // under_review or approved
+}
+message ReviewQueuePage {
+  repeated ReviewQueueEntry items = 1;
+  uint64 total = 2;
 }
 
 // Only kind=ARTICLE. Order by published_at DESC, then UUIDv7 material ID ASC.

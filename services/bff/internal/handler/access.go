@@ -11,7 +11,7 @@ import (
 // Empty means a public or session-lifecycle operation (no domain resource).
 var mvpResources = map[string]string{
 	opListTopics: "", opGetTopic: "", opListPosts: "", opListModerationCases: "", opFlagContent: "", opModerateContent: "", "submitTopic": "", "submitPost": "",
-	"getCurrentMaterial": "", "getMaterialVersion": "", "createMaterial": "", "updateMaterial": "",
+	"listReviewQueue": "", "getCurrentMaterial": "", "getMaterialVersion": "", "createMaterial": "", "updateMaterial": "",
 	"submitMaterial": "", "approveMaterial": "", "publishMaterial": "", "unpublishMaterial": "", "deleteMaterial": "",
 	opSetAccountRole: "", opRegisterPatient: "", opWithdrawMedicalConsent: "",
 	opGetOnboarding: "cabinet", opFinishOnboarding: "cabinet", opListScreeningResults: "cabinet",
@@ -20,7 +20,7 @@ var mvpResources = map[string]string{
 	opListNotifications: "cabinet", opReadNotification: "cabinet", opListDiaryEntries: "cabinet", opGetDiaryEntry: "cabinet",
 	"createDiaryEntry": "cabinet", "replaceDiaryEntry": "cabinet", opDeleteDiaryEntry: "cabinet",
 	opCreateGuestSession: "", opGetPrincipal: "", opSignIn: "", opSignOut: "", opRefreshSession: "",
-	opGetMedicalDataPolicy: "", opGetSurvey: "", opListArticles: "", opGetArticle: "", opGetDoctorRoute: "",
+	opGetMedicalDataPolicy: "", opGetSurvey: "", "publishSurvey": "", opListArticles: "", opGetArticle: "", opGetDoctorRoute: "",
 	opStartScreening: "subject", opGetScreening: "screening", opSaveAnswer: "screening",
 	"continueAfterRedFlag": "screening", "completeScreening": "screening", "abandonScreening": "screening",
 	opGetLatestResult: "screening", opGetExactResult: "result", opGetExplanation: "result", opRequestExplanation: "result",

@@ -11,7 +11,7 @@ def tls_credentials():
     return grpc.ssl_channel_credentials((TLS/'ca.crt').read_bytes(), (TLS/'tls.key').read_bytes(), (TLS/'tls.crt').read_bytes())
 
 
-async def principal_for(context, *, exact_result=False, patient_only=False):
+async def principal_for(context, *, exact_result=False, patient_only=False, operation=False):
     caller = context.auth_context().get('x509_common_name')
     if caller != [b'bff'] and not (exact_result and caller in ([b'documents'], [b'reporting'])):
         await context.abort(grpc.StatusCode.UNAUTHENTICATED, 'Trusted client certificate required')
@@ -26,6 +26,8 @@ async def principal_for(context, *, exact_result=False, patient_only=False):
         except grpc.aio.AioRpcError as exc:
             code = grpc.StatusCode.UNAUTHENTICATED if exc.code() == grpc.StatusCode.UNAUTHENTICATED else grpc.StatusCode.UNAVAILABLE
             await context.abort(code, 'Session verification failed')
+    if operation and not principal.is_guest and list(principal.roles) == [iam_pb2.USER_ROLE_ADMIN]:
+        return principal.actor  # the operation-specific IAM check still follows
     if (principal.is_guest and patient_only) or (not principal.is_guest and (
             list(principal.roles) != [iam_pb2.USER_ROLE_PATIENT] or not principal.has_medical_consent)):
         await context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Patient or guest required')

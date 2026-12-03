@@ -226,6 +226,7 @@ export function createBffClient(
         community: 'community',
         moderation: 'community',
         screenings: 'screening',
+        surveys: 'screening',
         me: 'cabinet',
         results: 'ai',
         reports: path === '/reports' ? 'reporting' : 'files',
@@ -569,6 +570,22 @@ export function createBffClient(
       ),
     screening: (id: string, signal: AbortSignal) =>
       get<Screening>(screeningPath(id), signal),
+    publishSurvey: (
+      session: string,
+      definition: string,
+      version: string,
+      disclaimer: string,
+    ) =>
+      command(
+        '/surveys/publications',
+        {
+          definition_json: definition,
+          disclaimer_version: version,
+          disclaimer,
+        },
+        'POST',
+        session,
+      ),
     start: (body: Start) => command('/screenings', body),
     answer: (id: string, body: Answer) =>
       command(screeningPath(id) + '/answers', body),
@@ -584,6 +601,15 @@ export function createBffClient(
       get<Explanation>(resultPath(ref) + '/explanation', signal),
     requestExplanation: (ref: ResultRef) =>
       command(resultPath(ref) + '/explanation'),
+    reviewQueue: (session: string, offset: number, signal: AbortSignal) =>
+      get<{
+        items: {
+          material_id: string
+          title: string
+          status: 'approved' | 'under_review'
+        }[]
+        total: number
+      }>('/content/review-queue?limit=20&offset=' + offset, signal, session),
     material: (
       session: string,
       id: string,

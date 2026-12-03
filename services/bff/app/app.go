@@ -86,6 +86,7 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 	} else {
 		api.RemoteScreening(deps.screeningOwner)
 	}
+	api.SurveyPublication(deps.screeningOwner)
 	api.Explanations(screening)
 	if deps.demo {
 		api.Community(service.NewCommunity(runtime))

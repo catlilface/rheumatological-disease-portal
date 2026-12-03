@@ -50,7 +50,7 @@ def service_authorized(method):
                 )
         if identity == b'screening' and method.__name__ == 'CheckAccess':
             reads = {'cabinet': {'listScreeningResults'}, 'screening': {'getScreening', 'getLatestResult'},
-                     'result': {'getExactResult'}, 'operation': {'getOperation'}}
+                     'result': {'getExactResult'}, 'operation': {'getOperation'}, 'survey_publication': {'getOperation'}}
             if (request.action not in reads.get(request.resource.resource_type, ()) or
                     (request.resource.resource_type == 'result' and request.resource.version < 1)):
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
@@ -59,7 +59,7 @@ def service_authorized(method):
                     or (request.resource.resource_type == 'cabinet_operation' and request.action == 'getOperation')):
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         if identity == b'content' and method.__name__ == 'CheckAccess':
-            if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation', 'listModerationCases'}:
+            if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation', 'listModerationCases', 'listReviewQueue'}:
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         try:
             if method.__name__ in ('CheckAccess', 'CheckReportCommandAccess'):

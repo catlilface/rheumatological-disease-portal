@@ -37,6 +37,13 @@ func (a *API) RemoteContent(reader ContentReader) {
 
 func (a *API) Editorial(editor ContentEditor) {
 	a.editorial = editor
+	a.on("listReviewQueue", current, func(c *call) (any, error) {
+		c.header.Set("Cache-Control", "no-store")
+		if editor == nil {
+			return nil, contentUnavailable()
+		}
+		return editor.ReviewQueue(c.ctx, c.login, c.window)
+	})
 	a.on("getCurrentMaterial", current, func(c *call) (any, error) {
 		c.header.Set("Cache-Control", "no-store")
 		if editor == nil {

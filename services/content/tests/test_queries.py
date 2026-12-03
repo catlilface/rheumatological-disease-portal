@@ -48,6 +48,24 @@ class PublicQueries(unittest.TestCase):
         req.page.page_size = size
         return req
 
+    def test_review_queue_only_contains_current_revisions_awaiting_admin_action(self):
+        article, _ = self.material(published=False)
+        route, _ = self.material(published=False, kind=content.MATERIAL_KIND_DOCTOR_ROUTE, section='')
+        def entries():
+            page = self.queries.review_queue(100, 0)
+            beyond = self.queries.review_queue(1, page.total)
+            self.assertEqual((len(beyond.items), beyond.total), (0, page.total))
+            return {r.material_id: r.status for r in page.items}
+        self.assertNotIn(article, entries())
+        for mid in (article, route):
+            self.workflow.execute(command('submit_for_review', mid, 1))
+        self.workflow.execute(command('approve', article, 2, actor=ADMIN))
+        current = entries()
+        self.assertEqual((current[article], current[route]), ('approved', 'under_review'))
+        self.workflow.execute(command('publish', article, 3, actor=ADMIN))
+        self.workflow.execute(command('delete', route, 2, actor=ADMIN))
+        self.assertTrue({article, route}.isdisjoint(entries()))
+
     def test_default_doctor_route_selects_latest_current_publication_without_canonical_slug(self):
         older, older_slug = self.material(kind=content.MATERIAL_KIND_DOCTOR_ROUTE, section='')
         self.addCleanup(self.workflow.execute, command('unpublish', older, 4, actor=ADMIN))

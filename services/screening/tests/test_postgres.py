@@ -145,6 +145,35 @@ class PostgresWorkflowTests(unittest.TestCase):
             return [(str(event_id), str(entity_id), version, ScreeningEvent.FromString(payload))
                     for event_id, entity_id, version, payload in cursor.fetchall()]
 
+    def test_publish_command_validates_before_replacing_current_version(self):
+        def publication(definition):
+            msg = self.identify(command())
+            msg.publish_survey.definition_json = json.dumps(definition, ensure_ascii=False)
+            msg.publish_survey.disclaimer_version = 'd2'
+            msg.publish_survey.disclaimer = 'Synthetic test only.'
+            return msg
+        rules = {**self.rules, 'weights_version': 'v2'}
+        denied = self.workflow.execute(publication(rules), authorize=lambda *_: False)
+        self.assertEqual(denied.error.code, 'ACCESS_DENIED')
+        execute = lambda msg: self.workflow.execute(msg, authorize=lambda *_: True)
+        msg = publication(rules)
+        op = execute(msg)
+        self.assertEqual(op.state, metadata.OPERATION_STATE_SUCCEEDED, op.error)
+        self.assertEqual(execute(msg), op)
+        self.assertEqual(len(self.events(op.operation_id)), 1)
+        same = execute(publication(rules))
+        self.assertEqual(same.resources, op.resources)
+        self.assertFalse(self.events(same.operation_id))
+        for bad in ({**rules, 'blocks': []}, {**rules, 'extra': 'changed'},
+                    {**rules, 'weights_version': 'v3', 'urgent_notice': {}}, {**rules, 'id': '..'}):
+            failure = execute(publication(bad))
+            self.assertEqual(failure.error.code, 'INVALID_SURVEY_PUBLICATION')
+            self.assertFalse(self.events(failure.operation_id))
+        with self.storage.transaction() as tx:
+            self.assertEqual(tx.get_questionnaire(self.survey).rules, rules)
+            self.assertEqual(tx.get_questionnaire(self.survey, self.rules['weights_version']).rules, self.rules)
+            self.assertTrue(tx.get_operation(op.operation_id).publication)
+
     def test_history_is_paged_by_subject_and_includes_exact_revisions(self):
         session = self.start()
         self.save(session, 1, 'В1', True)

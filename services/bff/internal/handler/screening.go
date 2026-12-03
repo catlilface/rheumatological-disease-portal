@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"slices"
+
 	"portal/bff/internal/models"
 	"portal/bff/internal/repo/screening"
 	"portal/bff/internal/service"
@@ -21,6 +23,15 @@ func screeningEndpoint(id string) bool {
 		return true
 	}
 	return false
+}
+
+func (a *API) SurveyPublication(client *screening.Client) {
+	a.on("publishSurvey", current, func(c *call) (any, error) {
+		if !slices.Contains(c.login.Roles, "admin") {
+			return nil, models.Fail(models.Forbidden, "ADMIN_REQUIRED")
+		}
+		return c.receipt(client.Send(c.ctx, c.login, c.id(idempotencyHeader), "publishSurvey", "", c.body))
+	})
 }
 
 // RemoteScreening is the sole production transport for Screening data.

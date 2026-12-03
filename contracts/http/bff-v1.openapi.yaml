@@ -270,6 +270,22 @@ paths:
         '422': {description: 'Неизвестное значение `owner` или `operation_id` не является UUID (`VALIDATION_ERROR`).', content: *errorBody}
         '500': *internal500
         '503': *iam503
+  /surveys/publications:
+    post:
+      tags: [Анкета и скрининг]
+      operationId: publishSurvey
+      summary: Опубликовать готовую версию анкеты (admin)
+      description: Screening проверяет правила, версию дисклеймера и действующую роль. Публикация не присваивает статус клинического утверждения.
+      parameters: [*csrf, *key, *formSession]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/SurveyPublication'}}}}
+      responses:
+        '202': *accepted
+        '400': *write400
+        '401': *session401
+        '403': {description: Только администратор., content: *errorBody}
+        '409': *key409
+        '422': {description: Некорректное тело или заголовок., content: *errorBody}
+        '503': *command503
   /surveys/{survey_id}:
     parameters: [{in: path, name: survey_id, required: true, description: 'current выбирает настроенную текущую анкету; ответ содержит фактический survey_id.', schema: {type: string}}]
     get:
@@ -453,6 +469,21 @@ paths:
         '404': {description: 'Результат или версия не найдены у владельца (`NOT_FOUND`) либо версия существует, но пояснение для неё ещё не готово (`EXPLANATION_NOT_READY`).', content: *errorBody}
         '422': *result422
         '500': *internal500
+  /content/review-queue:
+    get:
+      tags: [Редакция Content]
+      operationId: listReviewQueue
+      summary: Материалы на проверке и одобренные к публикации (admin)
+      parameters: [*sessionHint, {$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}]
+      responses:
+        '200': {description: Только текущие редакции статей и маршрутов, без удалённых., content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/ReviewQueuePage'}}}}
+        '400': *host400
+        '401': *session401
+        '403': {description: Требуется роль admin., content: *errorBody}
+        '409': *changed409
+        '422': *page422
+        '500': *internal500
+        '503': *iam503
   /content/materials:
     post:
       tags: [Редакция Content]

@@ -44,6 +44,29 @@ function cabinet(
     </MemoryRouter>,
   )
 }
+it('opens a pending revision from the admin queue without typing an ID', async () => {
+  cabinet('admin', (path) => {
+    if (path === '/api/v1/content/review-queue?limit=20&offset=0')
+      return Response.json({
+        items: [{ material_id: id, title: body.title, status: 'under_review' }],
+        total: 1,
+        limit: 20,
+        offset: 0,
+      })
+    if (path === base + '/' + id)
+      return Response.json({
+        material_id: id,
+        version: 2,
+        status: 'under_review',
+        content: body,
+      })
+    throw new Error('Unexpected ' + path)
+  })
+  fireEvent.click(await screen.findByRole('button', { name: body.title }))
+  expect(await screen.findByRole('button', { name: 'Одобрить' })).toBeEnabled()
+  expect(screen.getByLabelText('ID материала')).toHaveValue('')
+})
+
 async function openMaterial() {
   fireEvent.change(await screen.findByLabelText('ID материала'), {
     target: { value: id },

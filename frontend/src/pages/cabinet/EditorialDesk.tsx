@@ -106,6 +106,64 @@ function ExistingMaterial({
   )
 }
 
+function ReviewQueue({
+  session,
+  open,
+}: {
+  session: string
+  open: (id: string) => void
+}) {
+  const [offset, setOffset] = useState(0)
+  const { state, reload } = useBffQuery(
+    useCallback(
+      (signal: AbortSignal) => bff.reviewQueue(session, offset, signal),
+      [session, offset],
+    ),
+  )
+  return (
+    <section aria-label="К публикации в библиотеке">
+      <h3>К публикации в библиотеке</h3>
+      <button type="button" onClick={reload}>
+        Обновить список
+      </button>
+      {state.status === 'success' ? (
+        <>
+          {state.data.items.length ? (
+            <ul>
+              {state.data.items.map((row) => (
+                <li key={row.material_id}>
+                  <button type="button" onClick={() => open(row.material_id)}>
+                    {row.title}
+                  </button>{' '}
+                  — {states[row.status]}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>
+              {offset
+                ? 'На этой странице материалов нет.'
+                : 'Материалов на проверке или к публикации пока нет.'}
+            </p>
+          )}
+          {offset > 0 && (
+            <button type="button" onClick={() => setOffset(offset - 20)}>
+              Предыдущие материалы
+            </button>
+          )}
+          {offset + 20 < state.data.total && (
+            <button type="button" onClick={() => setOffset(offset + 20)}>
+              Следующие материалы
+            </button>
+          )}
+        </>
+      ) : (
+        <RequestStatus {...state} onRetry={reload} />
+      )}
+    </section>
+  )
+}
+
 export function EditorialDesk({
   session,
   role,
@@ -115,6 +173,7 @@ export function EditorialDesk({
 }) {
   const [selection, select] = useState<Selection | null>(null)
   const [deleted, setDeleted] = useState(false)
+  const [queueVersion, refreshQueue] = useState(0)
   const action = useBffCommand<void>()
   function apply(task: Command<Operation>, removing = false) {
     void action.run(async (signal, pending) => {
@@ -125,6 +184,7 @@ export function EditorialDesk({
           r.resource_type === 'doctor_route',
       )
       if (!ref) throw new BffError('INVALID_RESPONSE', 0, false)
+      refreshQueue((version) => version + 1)
       setDeleted(removing)
       select(removing ? null : { id: ref.resource_id })
     })
@@ -132,8 +192,24 @@ export function EditorialDesk({
   return (
     <section aria-label="Редакция библиотеки">
       <h2>Редакция библиотеки</h2>
+      <p>
+        {role === 'admin'
+          ? 'Выберите материал из списка. Проверьте текст и источники, нажмите «Одобрить», а затем «Опубликовать». Уже опубликованный материал или прежнюю редакцию можно открыть по ID.'
+          : 'Сохраните черновик с источниками и отправьте на рецензирование. Материал появится в списке администратора.'}
+      </p>
       <fieldset disabled={action.busy || action.retryable}>
         <legend>Материал</legend>
+        {role === 'admin' && (
+          <ReviewQueue
+            key={queueVersion}
+            session={session}
+            open={(id) => {
+              action.reset()
+              setDeleted(false)
+              select({ id })
+            }}
+          />
+        )}
         <form
           className="cabinet-form"
           onSubmit={(e) => {

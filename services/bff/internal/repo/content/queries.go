@@ -175,6 +175,23 @@ func revision(a *pb.Article) (models.MaterialRevision, error) {
 	}
 	return r, nil
 }
+func (c *Client) ReviewQueue(ctx context.Context, l *service.Login, w models.Window) (models.Page[models.ReviewQueueItem], error) {
+	page := models.Page[models.ReviewQueueItem]{Items: []models.ReviewQueueItem{}, Limit: w.Limit, Offset: w.Offset}
+	ctx, req := private(ctx, l)
+	p, err := c.rpc.ListReviewQueue(ctx, &api.ReviewQueueRequest{Context: req, Limit: uint32(w.Limit), Offset: uint64(w.Offset)})
+	if err != nil {
+		return page, readError(err)
+	}
+	page.Total, err = count(p.Total)
+	if err != nil {
+		return page, err
+	}
+	for _, x := range p.Items {
+		page.Items = append(page.Items, models.ReviewQueueItem{ID: x.MaterialId, Title: x.Title, Status: x.Status})
+	}
+	return page, nil
+}
+
 func (c *Client) Current(ctx context.Context, l *service.Login, id string) (models.MaterialRevision, error) {
 	ctx, request := private(ctx, l)
 	a, e := c.rpc.GetCurrentArticle(ctx, &api.GetCurrentArticleRequest{Context: request, ArticleId: id})

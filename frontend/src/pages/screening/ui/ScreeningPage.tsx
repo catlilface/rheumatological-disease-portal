@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { bff, BffError, type Command } from '@shared/api/client'
 import type {
   AnswerValue,
@@ -14,7 +14,15 @@ import { RequestStatus } from '@shared/ui/RequestStatus'
 import { resultRoute } from '@shared/routes'
 
 export function ScreeningPage() {
-  const { state, reload } = useBffQuery(bff.survey)
+  const [params] = useSearchParams()
+  const id = params.get('survey_id') ?? 'current',
+    weights = params.get('weights_version') ?? undefined
+  const { state, reload } = useBffQuery(
+    useCallback(
+      (signal: AbortSignal) => bff.survey(signal, id, weights),
+      [id, weights],
+    ),
+  )
   return (
     <section className="article portal-flow">
       <h1>{t('nav.screening')}</h1>

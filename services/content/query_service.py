@@ -93,6 +93,12 @@ class Content(rpc.ContentQueryServiceServicer):
         return community_reads.read(self, request, context)
 
     @endpoint
+    def ListReviewQueue(self, request, context):
+        token = self.authenticate(request, context)
+        self.authorize(request, context, token, 'listReviewQueue', 'review_queue', request.context.actor.subject_id)
+        return self.queries.review_queue(request.limit, request.offset)
+
+    @endpoint
     def ListPublishedArticles(self, request, context):
         return self.queries.list(request)
 

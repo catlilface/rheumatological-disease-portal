@@ -62,9 +62,23 @@ try {
     .getByText('Историческая версия доступна только для чтения.')
     .waitFor()
   assert.equal(await admin.getByRole('button', { name: 'Одобрить' }).count(), 0)
-  await open('')
+  assert.equal(
+    (
+      await editor.request.get(origin.origin + '/api/v1/content/review-queue')
+    ).status(),
+    403,
+  )
+  assert.equal(
+    (
+      await reader.request.get(origin.origin + '/api/v1/content/review-queue')
+    ).status(),
+    401,
+  )
+  const queue = admin.getByRole('region', { name: 'К публикации в библиотеке' })
+  await queue.getByRole('button', { name: 'Обновить список' }).click()
+  await queue.getByRole('button', { name: title, exact: true }).click()
   await admin.getByRole('button', { name: 'Одобрить' }).click()
-  await admin.getByRole('button', { name: 'Опубликовать' }).click()
+  await admin.getByRole('button', { name: 'Опубликовать', exact: true }).click()
   await admin.getByRole('button', { name: 'Снять с публикации' }).waitFor()
   assert.equal((await reader.request.get(api)).status(), 200)
   await reader.goto(origin.origin + '/library/' + slug)

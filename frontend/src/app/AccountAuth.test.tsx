@@ -208,6 +208,9 @@ it('allows an administrator to assign a role through IAM using the current sessi
       requests.push(init!)
       return new Response(null, { status: 204 })
     }
+    if (path === '/api/v1/content/review-queue?limit=20&offset=0')
+      return Response.json({ items: [], total: 0, limit: 20, offset: 0 })
+    if (path !== '/api/v1/auth/session') throw new Error('Unexpected ' + path)
     return Response.json({ ...principal, kind: 'staff', roles: ['admin'] })
   })
   renderCabinet()

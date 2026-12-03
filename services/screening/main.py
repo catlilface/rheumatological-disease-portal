@@ -107,17 +107,18 @@ class Screening(rpc.ScreeningQueryServiceServicer):
         return queries.ResultPage(total=total, items=[result_message(r) for r in items])
 
     async def GetOperation(self, request, context):
-        subject = await self._subject(request.context, context)
+        subject = await self._subject(request.context, context, operation=True)
         operation = await self._read(lambda transaction: transaction.get_operation(request.operation_id), context)
         if not isinstance(operation, StoredOperation):
             await context.abort(StatusCode.NOT_FOUND, 'Screening resource was not found.')
         await self._check_owner(operation, subject, context)
-        await check_read(request.context, context, 'getOperation', 'operation', request.operation_id, subject)
+        await check_read(request.context, context, 'getOperation',
+                         'survey_publication' if operation.publication else 'operation', request.operation_id, subject)
         return metadata.Operation.FromString(operation.response)
 
     @staticmethod
-    async def _subject(request_context, context, *, exact_result=False):
-        actor = await principal_for(context, exact_result=exact_result)
+    async def _subject(request_context, context, *, exact_result=False, operation=False):
+        actor = await principal_for(context, exact_result=exact_result, operation=operation)
         if request_context.actor != actor:
             await context.abort(StatusCode.PERMISSION_DENIED, 'Actor mismatch.')
         return actor.subject_id
