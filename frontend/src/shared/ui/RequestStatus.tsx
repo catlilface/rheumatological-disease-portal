@@ -4,10 +4,12 @@ import { t } from '@shared/i18n'
 export function RequestStatus({
   status,
   error,
+  errorMessage,
   onRetry,
 }: {
   status: 'idle' | 'loading' | 'pending' | 'success' | 'error'
   error?: unknown
+  errorMessage?: string
   onRetry?: () => void
 }) {
   if (status === 'loading') return <p role="status">{t('api.loading')}</p>
@@ -23,7 +25,7 @@ export function RequestStatus({
           ? t('api.versionConflict')
           : code === 'DISCLAIMER_VERSION_MISMATCH'
             ? t('api.disclaimerChanged')
-            : t('api.error')
+            : (errorMessage ?? t('api.error'))
   return (
     <div>
       <p role="alert">{message}</p>
