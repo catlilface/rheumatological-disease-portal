@@ -25,6 +25,9 @@ if [ "${1:-}" = "--docker" ]; then
         set -- "$@" -v "$host_root/services/$owner/migrations:/services/$owner/migrations:ro"
     done
 
+    if [ "${MIS_DEPLOY_WITH_ARMOR:-0}" = 1 ]; then
+        set -- "$@" --security-opt apparmor=mis-selfhost
+    fi
     exec docker run "$@" --entrypoint sh ghcr.io/amacneil/dbmate:2.38.2 /db/migrate.sh
 fi
 

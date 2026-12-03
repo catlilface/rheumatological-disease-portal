@@ -1,4 +1,4 @@
-.PHONY: up deploy down migrate test-db prepare test-kind test-infra
+.PHONY: up deploy deploy-with-armor down migrate test-db prepare test-kind test-infra
 
 COMPOSE := docker compose
 
@@ -7,7 +7,14 @@ up: migrate
 
 deploy: COMPOSE := docker compose -f deploy.yml
 deploy: migrate
-	$(COMPOSE) up -d --wait
+	$(COMPOSE) up -d --no-build --wait
+
+deploy-with-armor:
+	@docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}' | grep -qx 'name=apparmor' || { echo 'Docker with AppArmor is required on the local Linux host' >&2; exit 1; }
+	@priv=; if [ "$$(id -u)" != 0 ]; then priv=sudo; fi; \
+	  $$priv install -o root -g root -m 0644 infra/apparmor/mis-selfhost /etc/apparmor.d/mis-selfhost && \
+	  $$priv apparmor_parser -r -T /etc/apparmor.d/mis-selfhost
+	$(MAKE) deploy COMPOSE='docker compose -f deploy.yml -f deploy.apparmor.yaml' MIS_DEPLOY_WITH_ARMOR=1
 
 prepare:
 	@sh infra/db/prepare.sh
