@@ -1,0 +1,34 @@
+from uuid import uuid7
+from contracts.grpc.v1 import ai_pb2 as api
+
+
+def request(**overrides):
+    req = api.ChatRequest(conversation_id=str(uuid7()), message='Что означает термин?')
+    req.context.request_id = str(uuid7())
+    req.context.actor.subject_id = str(uuid7())
+    req.context.actor.session_id = str(uuid7())
+    req.snapshot.result_id = str(uuid7())
+    req.snapshot.version = 1
+    req.snapshot.owner_subject_id = req.context.actor.subject_id
+    req.snapshot.questionnaire.update({'stiffness_minutes':15})
+    req.snapshot.result.update({'score':0,'risk_level':'low'})
+    for key, value in overrides.items():
+        setattr(req,key,value)
+    return req
+
+
+class Model:
+    def __init__(self):
+        self.messages = []
+        self.answer = 'Термин поясняет длительность ощущения скованности.'
+        self.allowed = True
+        self.fail = None
+    def generate(self, messages, check):
+        check()
+        self.messages.append(messages)
+        if self.fail:
+            raise self.fail
+        return self.answer
+    def validate(self, question, answer, check):
+        check()
+        return self.allowed

@@ -1,0 +1,59 @@
+syntax = "proto3";
+package rheuma.ai.grpc.v1;
+option go_package = "portal/bff/internal/gen/aiv1";
+import "contracts/common/v1/metadata.proto";
+import "google/protobuf/struct.proto";
+
+// Private mTLS API, BFF callers only. Bearer credential travels in authorization
+// metadata. Snapshot ownership must be resolved by BFF, never copied from browser.
+service AiService {
+  rpc Chat(ChatRequest) returns (ChatResponse);
+  rpc StreamChat(ChatRequest) returns (stream ChatEvent);
+  rpc GetConversation(GetConversationRequest) returns (Conversation);
+}
+message Snapshot {
+  string result_id = 1; // UUIDv7, immutable for this conversation.
+  uint64 version = 2; // Positive; stale or conflicting snapshots are rejected.
+  string owner_subject_id = 3; // UUIDv7, trusted resource owner.
+  google.protobuf.Struct questionnaire = 4;
+  google.protobuf.Struct result = 5; // Already calculated by Screening.
+}
+message ChatRequest {
+  rheuma.common.v1.RequestContext context = 1; // request_id is the idempotency key.
+  string conversation_id = 2; // Caller-generated UUIDv7, including on first turn.
+  uint64 expected_revision = 3; // 0 creates; conflicts return ABORTED.
+  string message = 4;
+  Snapshot snapshot = 5; // Required for creation; full replacement on version change.
+}
+message ChatResponse {
+  string conversation_id = 1;
+  uint64 revision = 2;
+  string answer = 3;
+  bool safety_refusal = 4;
+}
+message ChatEvent {
+  uint32 sequence = 1; // Starts at 1 for each call.
+  oneof payload {
+    string state = 2; // preparing, generating, validating.
+    string delta = 3; // ONLY validated output, never raw provider tokens.
+    ChatResponse completed = 4; // Sent only after successful commit.
+  }
+}
+message GetConversationRequest {
+  rheuma.common.v1.RequestContext context = 1;
+  string conversation_id = 2;
+}
+message Turn {
+  string request_id = 1;
+  uint64 revision = 2;
+  uint64 context_version = 3;
+  string question = 4;
+  string answer = 5;
+  bool safety_refusal = 6;
+}
+message Conversation {
+  string conversation_id = 1;
+  uint64 revision = 2;
+  Snapshot snapshot = 3;
+  repeated Turn turns = 4; // Bounded recent history; full history remains in DB.
+}

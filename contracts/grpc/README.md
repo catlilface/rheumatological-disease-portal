@@ -23,3 +23,12 @@ uv run --project packages/service-runtime --locked python -m grpc_tools.protoc -
   --go-grpc_out=services/bff --go-grpc_opt=module=portal/bff \
   contracts/common/v1/metadata.proto contracts/grpc/v1/iam.proto
 ```
+
+### AI
+
+`v1/ai.proto`: внутренний `AiService` (`Chat`, `StreamChat`, `GetConversation`).
+Все вызовы требуют mTLS-сертификат BFF, актуальный bearer-токен в metadata
+`authorization: Bearer ...` и совпадающий actor. Контекст анкеты и готового результата
+передаётся полным версионированным снимком от доверенного BFF. AI не вычисляет
+скрининг. Streaming выдаёт статусы сразу, а текст — после проверки и commit.
+[Ревизии, идемпотентность и пример клиента](../../services/ai/README.md).

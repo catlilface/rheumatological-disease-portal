@@ -26,7 +26,7 @@ def certificates(root):
     openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '1',
             '-config', 'req.cnf', '-subj', '/CN=MIS-34 temporary test CA', '-keyout', 'ca.key', '-out', 'ca.crt',
             '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign')
-    for name in ('iam', 'content', 'bff', 'screening', 'untrusted'):
+    for name in ('iam', 'content', 'bff', 'screening', 'ai', 'untrusted'):
         openssl('req', '-new', '-newkey', 'rsa:2048', '-nodes', '-config', 'req.cnf', '-subj', '/CN=' + name,
                 '-keyout', name + '.key', '-out', name + '.csr')
         usage = 'serverAuth' if name == 'iam' else ('serverAuth,clientAuth' if name == 'content' else 'clientAuth')
@@ -113,6 +113,37 @@ class ServiceAccess(unittest.TestCase):
                              self.login.principal.actor)
         self.denied(self.client('screening').CheckAccess, api.CheckAccessRequest())
         self.denied(self.client('untrusted').Authenticate, request)
+
+    def test_ai_can_only_authenticate_and_authorize_result_explanations(self):
+        guest = self.iam.guest(str(uuid7()), '')
+        client = self.client('ai')
+        principal = client.Authenticate(api.AuthenticateRequest(access_token=guest.access_token), timeout=5)
+        req = api.CheckAccessRequest(access_token=guest.access_token,
+                                    resource_owner_subject_id=principal.actor.subject_id)
+        req.context.actor.CopyFrom(principal.actor)
+        req.resource.resource_type = 'result'
+        req.resource.resource_id = str(uuid7())
+        req.resource.version = 1
+        for action in ('getExplanation', 'requestExplanation'):
+            req.action = action
+            decision = client.CheckAccess(req, timeout=5)
+            self.assertTrue(decision.allowed)
+            with self.iam.transaction() as cur:
+                cur.execute('SELECT audience FROM access_audit WHERE id=%s', (decision.decision_id,))
+                self.assertEqual(cur.fetchone(), ['ai'])
+        req.action = 'requestPdf'
+        self.denied(client.CheckAccess, req)
+        req.action = 'getExplanation'
+        req.resource.version = 0
+        self.denied(client.CheckAccess, req)
+        req.resource.version = 1
+        req.resource.resource_type = 'knowledge_article'
+        self.denied(client.CheckAccess, req)
+        req.resource.resource_type = 'result'
+        req.resource_owner_subject_id = str(uuid7())
+        self.assertFalse(client.CheckAccess(req, timeout=5).allowed)
+        self.denied(client.CreateGuestSession, api.CreateGuestSessionRequest())
+        self.denied(client.CheckContentCommandAccess, self.command())
 
     def test_database_outage_returns_unavailable_without_allowing_command(self):
         def disconnected():

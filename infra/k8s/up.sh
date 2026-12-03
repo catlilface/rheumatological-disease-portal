@@ -39,6 +39,9 @@ secret content-command-auth --from-file="key=$MIS_SECRET_DIR/content-command-key
 for name in iam bff screening content; do
   secret "portal-tls-v3-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v3/$name"
 done
+for name in iam bff ai; do
+  secret "portal-tls-v4-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v4/$name"
+done
 bootstrap=(); migrators=()
 for owner in iam screening content reporting files ai; do
   secret "db-app-$owner" --from-file="password=$MIS_SECRET_DIR/db/apps/$owner"

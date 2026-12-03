@@ -1,7 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata: {name: ai}
+spec:
+  type: ClusterIP
+  selector: {app: ai}
+  ports: [{name: grpc, port: 50051, targetPort: 50051}]
+---
 apiVersion: apps/v1
 kind: Deployment
-metadata:
-  name: ai
+metadata: {name: ai}
 spec:
   replicas: 1
   selector:
@@ -14,13 +21,31 @@ spec:
       containers:
       - name: ai
         image: rdp-ai:mvp
+        ports: [{name: grpc, containerPort: 50051}]
         env:
         - {name: PGHOST, value: postgres}
+        - name: AI_ENABLED
+          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_ENABLED, optional: true}}
+        - name: AI_API_HOSTNAME
+          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_API_HOSTNAME, optional: true}}
+        - name: AI_MODEL
+          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_MODEL, optional: true}}
+        - name: AI_API_KEY
+          valueFrom: {secretKeyRef: {name: ai-provider, key: api-key, optional: true}}
+        - name: AI_REQUEST_TIMEOUT_SECONDS
+          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_REQUEST_TIMEOUT_SECONDS, optional: true}}
+        - name: AI_MAX_OUTPUT_TOKENS
+          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_MAX_OUTPUT_TOKENS, optional: true}}
+        - name: AI_MAX_HISTORY_PAIRS
+          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_MAX_HISTORY_PAIRS, optional: true}}
+        - name: AI_MAX_CONTEXT_CHARS
+          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_MAX_CONTEXT_CHARS, optional: true}}
         volumeMounts:
         - {name: database, mountPath: /run/secrets, readOnly: true}
+        - {name: tls, mountPath: /run/iam-tls, readOnly: true}
         readinessProbe:
           exec:
-            command: [python, database.py, ai]
+            command: [python, private_health.py, ai]
           periodSeconds: 10
           timeoutSeconds: 8
       volumes:
@@ -28,13 +53,18 @@ spec:
         secret:
           secretName: db-app-ai
           items: [{key: password, path: db-password}]
+      - name: tls
+        secret: {secretName: portal-tls-v4-ai}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
-metadata:
-  name: ai
+metadata: {name: ai}
 spec:
   podSelector:
     matchLabels: {app: ai}
   policyTypes: [Ingress]
-  ingress: []
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels: {app: bff}
+    ports: [{protocol: TCP, port: 50051}]

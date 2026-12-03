@@ -61,7 +61,7 @@ spec:
       - name: archive
         persistentVolumeClaim: {claimName: patient-archive}
       - name: tls
-        secret: {secretName: portal-tls-v3-bff}
+        secret: {secretName: portal-tls-v4-bff}
       - name: command-auth
         secret:
           secretName: content-command-auth
