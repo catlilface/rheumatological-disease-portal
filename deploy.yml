@@ -212,7 +212,7 @@ services:
 
   db-bootstrap:
     profiles: [tools]
-    image: ghcr.io/catlilface/rheumatology-portal-db-bootstrap:${TAG_NAME:?Set TAG_NAME}
+    image: postgres:18.7-alpine3.23
     networks: [databases]
     secrets: [postgres-password]
     volumes:
@@ -221,7 +221,7 @@ services:
     entrypoint: [sh, /bootstrap.sh]
 
   kafka:
-    image: ghcr.io/catlilface/rheumatology-portal-kafka:${TAG_NAME:?Set TAG_NAME}
+    image: apache/kafka:4.4.0
     restart: unless-stopped
     networks:
       - broker
@@ -233,7 +233,7 @@ services:
       test: [CMD, /opt/kafka/bin/kafka-topics.sh, --bootstrap-server, localhost:19092, --list]
 
   postgres:
-    image: ghcr.io/catlilface/rheumatology-portal-postgres:${TAG_NAME:?Set TAG_NAME}
+    image: postgres:18.7-alpine3.23
     restart: unless-stopped
     networks:
       - databases
@@ -248,7 +248,7 @@ services:
       test: [CMD, pg_isready, -h, localhost, -U, postgres, -d, postgres]
 
   seaweedfs:
-    image: ghcr.io/catlilface/rheumatology-portal-seaweedfs:${TAG_NAME:?Set TAG_NAME}
+    image: chrislusf/seaweedfs:4.54
     command: [server, -dir=/data, -ip=localhost, -ip.bind=0.0.0.0, -filer, -master.volumeSizeLimitMB=64, -volume.max=8]
     restart: unless-stopped
     networks:
@@ -260,7 +260,7 @@ services:
       test: [CMD, wget, -q, -O, /dev/null, 'http://localhost:8888/']
 
   qdrant:
-    image: ghcr.io/catlilface/rheumatology-portal-qdrant:${TAG_NAME:?Set TAG_NAME}
+    image: qdrant/qdrant:v1.20.2
     restart: unless-stopped
     networks:
       - vectors
