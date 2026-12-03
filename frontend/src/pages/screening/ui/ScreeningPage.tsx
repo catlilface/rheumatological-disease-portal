@@ -9,9 +9,28 @@ import type {
   Survey,
 } from '@shared/api/contracts'
 import { useBffCommand, useBffQuery } from '@shared/api/useBff'
-import { t } from '@shared/i18n'
+import { t, type MessageKey } from '@shared/i18n'
 import { RequestStatus } from '@shared/ui/RequestStatus'
 import { resultRoute } from '@shared/routes'
+import { ScreeningAction, ScreeningSkeleton } from './ScreeningFeedback'
+
+async function loadIntroSurvey(
+  signal: AbortSignal,
+  id: string,
+  weights?: string,
+) {
+  const survey = await bff.survey(signal, id, weights)
+  if (
+    survey?.confirmation_text !== t('screening.confirmation') ||
+    typeof survey.disclaimer !== 'string' ||
+    !survey.disclaimer.trim() ||
+    typeof survey.disclaimer_version !== 'string' ||
+    !survey.disclaimer_version.trim()
+  ) {
+    throw new BffError('INVALID_RESPONSE')
+  }
+  return survey
+}
 
 export function ScreeningPage() {
   const [params] = useSearchParams()
@@ -19,7 +38,7 @@ export function ScreeningPage() {
     weights = params.get('weights_version') ?? undefined
   const { state, reload } = useBffQuery(
     useCallback(
-      (signal: AbortSignal) => bff.survey(signal, id, weights),
+      (signal: AbortSignal) => loadIntroSurvey(signal, id, weights),
       [id, weights],
     ),
   )
@@ -40,8 +59,14 @@ export function ScreeningPage() {
         state.error instanceof BffError &&
         state.error.status === 404 ? (
         <p>Опубликованной анкеты пока нет.</p>
+      ) : state.status === 'error' ? (
+        <RequestStatus
+          {...state}
+          errorMessage={t('screening.loadError')}
+          onRetry={reload}
+        />
       ) : (
-        <RequestStatus {...state} onRetry={reload} />
+        <ScreeningSkeleton />
       )}
     </section>
   )
@@ -59,6 +84,8 @@ function StartScreening({
   const navigate = useNavigate()
 
   function start() {
+    if (!accepted || command.state.status !== 'idle') return
+
     const ensureSession = bff.ensureSession()
     const submit = bff.start({
       survey_id: survey.survey_id,
@@ -72,17 +99,20 @@ function StartScreening({
         await ensureSession(signal, pending)
         sessionReady = true
       }
+      signal.throwIfAborted()
       const operation = await submit(signal, pending)
       const screening = operation.resources.find(
         ({ resource_type }) => resource_type === 'screening',
       )
       if (!screening) throw new BffError('INVALID_RESPONSE')
+      signal.throwIfAborted()
       navigate('/screening/' + encodeURIComponent(screening.resource_id))
     })
   }
 
   return (
     <>
+      <p>{t('screening.intro')}</p>
       <p>{survey.disclaimer}</p>
       {survey.thresholds_status === 'draft' && <p>{t('screening.draft')}</p>}
       <label>
@@ -94,21 +124,20 @@ function StartScreening({
         />{' '}
         {survey.confirmation_text}
       </label>
-      <div>
-        <button
-          type="button"
-          disabled={
-            !accepted || command.busy || command.state.status === 'error'
-          }
-          onClick={start}
-        >
-          {t('screening.start')}
-        </button>
-      </div>
-      <RequestStatus
-        {...command.state}
-        onRetry={command.retryable ? command.retry : reload}
+      <ScreeningAction
+        label="screening.start"
+        busyLabel="screening.starting"
+        busy={command.busy}
+        disabled={!accepted || command.state.status !== 'idle'}
+        onClick={start}
       />
+      {command.state.status === 'error' && (
+        <RequestStatus
+          {...command.state}
+          errorMessage={t('screening.startError')}
+          onRetry={command.retryable ? command.retry : reload}
+        />
+      )}
     </>
   )
 }
@@ -137,8 +166,15 @@ function ScreeningSession({ id }: { id: string }) {
     [id],
   )
   const { state, reload } = useBffQuery(load)
-  if (state.status !== 'success')
-    return <RequestStatus {...state} onRetry={reload} />
+  if (state.status === 'error')
+    return (
+      <RequestStatus
+        {...state}
+        errorMessage={t('screening.loadError')}
+        onRetry={reload}
+      />
+    )
+  if (state.status !== 'success') return <ScreeningSkeleton questionnaire />
   return (
     <Questionnaire
       initial={state.data.session}
@@ -146,6 +182,22 @@ function ScreeningSession({ id }: { id: string }) {
       reload={reload}
     />
   )
+}
+
+type ScreeningChange =
+  | 'continue'
+  | 'complete'
+  | 'abandon'
+  | { questionCode: string; value: AnswerValue }
+
+const changeError: Record<
+  'answer' | Extract<ScreeningChange, string>,
+  MessageKey
+> = {
+  answer: 'screening.answerError',
+  continue: 'screening.continueError',
+  complete: 'screening.completeError',
+  abandon: 'screening.abandonError',
 }
 
 function Questionnaire({
@@ -159,6 +211,7 @@ function Questionnaire({
 }) {
   const [session, setSession] = useState(initial)
   const [confirmAbandon, setConfirmAbandon] = useState(false)
+  const [action, setAction] = useState<ScreeningChange | null>(null)
   const command = useBffCommand<void>()
   const navigate = useNavigate()
   const answers = new Map(
@@ -166,11 +219,25 @@ function Questionnaire({
   )
   const revision = { expected_session_version: session.version }
   const locked = command.busy || command.state.status === 'error'
+  const answerAction = typeof action === 'object' ? action : null
+  const pendingAnswer = command.busy ? answerAction : null
+  const error = command.state.status === 'error' && (
+    <RequestStatus
+      {...command.state}
+      errorMessage={t(
+        changeError[typeof action === 'string' ? action : 'answer'],
+      )}
+      onRetry={command.retryable ? command.retry : reload}
+    />
+  )
 
-  function change(submit: Command<Operation>) {
+  function change(action: ScreeningChange, submit: Command<Operation>) {
+    if (locked) return
+    setAction(action)
     void command.run(async (signal, pending) => {
       await submit(signal, pending)
       const next = await bff.screening(session.screening_id, signal)
+      signal.throwIfAborted()
       setSession(next)
       if (next.status === 'completed' && next.result)
         navigate(resultRoute(next.result))
@@ -190,39 +257,65 @@ function Questionnaire({
       )}
       {session.status === 'in_progress' ? (
         session.interrupted_by_red_flag ? (
-          <div>
-            <button
-              type="button"
-              disabled={locked}
-              onClick={() =>
-                change(bff.continueScreening(session.screening_id, revision))
-              }
-            >
-              {t('screening.continue')}
-            </button>
-          </div>
+          <ScreeningAction
+            label="screening.continue"
+            busyLabel="screening.continuing"
+            busy={command.busy && action === 'continue'}
+            disabled={locked}
+            onClick={() =>
+              change(
+                'continue',
+                bff.continueScreening(session.screening_id, revision),
+              )
+            }
+          />
         ) : (
           <>
             {survey.blocks.map((block) => (
               <div className="portal-flow" key={block.code}>
                 <h2>{block.title}</h2>
-                {block.questions.map((question) => (
-                  <QuestionField
-                    key={question.code}
-                    question={question}
-                    disabled={locked}
-                    answer={answers.get(question.code)}
-                    onAnswer={(value) =>
-                      change(
-                        bff.answer(session.screening_id, {
-                          ...revision,
-                          question_code: question.code,
-                          value,
-                        }),
-                      )
-                    }
-                  />
-                ))}
+                {block.questions.map((question) => {
+                  const saving = pendingAnswer?.questionCode === question.code
+                  return (
+                    <div className="screening-question" key={question.code}>
+                      <QuestionField
+                        question={question}
+                        disabled={locked}
+                        saving={saving}
+                        answer={
+                          saving
+                            ? pendingAnswer.value
+                            : answers.get(question.code)
+                        }
+                        onAnswer={(value) =>
+                          change(
+                            { questionCode: question.code, value },
+                            bff.answer(session.screening_id, {
+                              ...revision,
+                              question_code: question.code,
+                              value,
+                            }),
+                          )
+                        }
+                      />
+                      {saving && (
+                        <span
+                          className="screening-question__progress"
+                          role="status"
+                        >
+                          <span
+                            className="screening-feedback__spinner"
+                            aria-hidden="true"
+                          />
+                          <span className="screening-feedback__sr-only">
+                            {t('screening.saving')}
+                          </span>
+                        </span>
+                      )}
+                      {answerAction?.questionCode === question.code && error}
+                    </div>
+                  )
+                })}
               </div>
             ))}
           </>
@@ -238,8 +331,10 @@ function Questionnaire({
       )}
       {session.status === 'in_progress' && (
         <div>
-          <button
-            type="button"
+          <ScreeningAction
+            label="screening.complete"
+            busyLabel="screening.completing"
+            busy={command.busy && action === 'complete'}
             disabled={
               locked ||
               (!session.result &&
@@ -247,22 +342,22 @@ function Questionnaire({
                   questions.some((q) => q.required && !answers.has(q.code)),
                 ))
             }
-            onClick={() => change(bff.complete(session.screening_id, revision))}
-          >
-            {t('screening.complete')}
-          </button>
+            onClick={() =>
+              change('complete', bff.complete(session.screening_id, revision))
+            }
+          />
           {confirmAbandon ? (
             <>
               <p>После прекращения изменить ответы будет нельзя.</p>
-              <button
-                type="button"
+              <ScreeningAction
+                label="screening.confirmAbandon"
+                busyLabel="screening.abandoning"
+                busy={command.busy && action === 'abandon'}
                 disabled={locked}
                 onClick={() =>
-                  change(bff.abandon(session.screening_id, revision))
+                  change('abandon', bff.abandon(session.screening_id, revision))
                 }
-              >
-                Подтвердить прекращение
-              </button>
+              />
               <button
                 type="button"
                 disabled={locked}
@@ -282,13 +377,7 @@ function Questionnaire({
           )}
         </div>
       )}
-      <RequestStatus
-        {...command.state}
-        onRetry={command.retryable ? command.retry : reload}
-      />
-      {command.state.status === 'success' && (
-        <p role="status">{t('screening.saved')}</p>
-      )}
+      {!answerAction && error}
     </>
   )
 }
@@ -297,11 +386,13 @@ function QuestionField({
   question,
   answer,
   disabled,
+  saving,
   onAnswer,
 }: {
   question: Question
   answer: AnswerValue | undefined
   disabled: boolean
+  saving: boolean
   onAnswer: (value: AnswerValue) => void
 }) {
   const options =
@@ -312,7 +403,11 @@ function QuestionField({
         ]
       : question.options
   return (
-    <fieldset disabled={disabled}>
+    <fieldset
+      className="screening-question__field"
+      disabled={disabled}
+      aria-busy={saving}
+    >
       <legend>
         {question.text}
         {question.required && ' *'}

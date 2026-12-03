@@ -110,7 +110,7 @@ class CommandKeyPreparation(unittest.TestCase):
     def test_main_prepare_provisions_key_in_synthetic_workspace(self):
         scripts = self.folder / 'infra/db'
         scripts.mkdir(parents=True)
-        for name in ('prepare.sh', 'prepare-command-auth.sh', 'prepare-content-tls.sh', 'prepare-iam.sh', 'prepare-artifact-signing.sh'):
+        for name in ('prepare.sh', 'prepare-command-auth.sh', 'prepare-content-tls.sh', 'prepare-ai-tls.sh', 'prepare-iam.sh', 'prepare-artifact-signing.sh'):
             shutil.copyfile(ROOT / 'infra/db' / name, scripts / name)
         (self.folder / '.env.example').write_text('SYNTHETIC=true\n', encoding='ascii')
         result = subprocess.run(['sh', 'infra/db/prepare.sh'], cwd=self.folder,

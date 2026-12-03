@@ -100,8 +100,21 @@ jobs:
       - run: make test-content-delivery
         env: {PYTHONWARNINGS: 'error::DeprecationWarning'}
 
+  ai:
+    name: AI memory, safety, private streaming and coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --project packages/service-runtime --locked --group ai --group test
+      - run: make test-ai
+      - run: make test-ai-container
+
   build:
-    needs: [migrations, compose-smoke, content]
+    needs: [migrations, compose-smoke, content, ai]
     name: ${{ matrix.service }} CI
     runs-on: ubuntu-latest
     strategy:

@@ -26,7 +26,7 @@ sh infra/db/prepare-command-auth.sh
 sh infra/db/prepare-command-auth.sh screening
 sh infra/db/prepare-command-auth.sh cabinet
 sh infra/db/prepare-command-auth.sh report
-sh infra/db/prepare-content-tls.sh documents
+sh infra/db/prepare-ai-tls.sh
 sh infra/db/prepare-command-auth.sh snapshot
 sh infra/db/prepare-artifact-signing.sh
 for owner in iam screening content reporting files ai bff cabinet; do

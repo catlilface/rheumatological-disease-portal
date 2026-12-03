@@ -36,7 +36,7 @@ config() { "${k[@]}" create configmap "$@" --dry-run=client -o yaml | "${k[@]}" 
 secret postgres-password --from-file="password=$MIS_SECRET_DIR/postgres-password"
 secret iam-key --from-file="iam-key=$MIS_SECRET_DIR/iam-key"
 secret screening-command-auth --from-file="key=$MIS_SECRET_DIR/screening-command-key"
-for name in iam bff screening documents; do
+for name in screening documents; do
   secret "portal-tls-v5-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v5/$name"
 done
 secret artifact-signer --from-file="$MIS_SECRET_DIR/artifact-signing-v1/private.pem"
@@ -47,7 +47,10 @@ secret content-command-auth --from-file="key=$MIS_SECRET_DIR/content-command-key
 secret portal-tls-v3-content --from-file="$MIS_SECRET_DIR/portal-tls-v3/content"
 secret cabinet-command-auth --from-file="key=$MIS_SECRET_DIR/cabinet-command-key"
 for name in cabinet reporting; do
-  secret "portal-tls-v4-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v4/$name"
+  secret "portal-tls-v4-$name" --from-file="$MIS_SECRET_DIR/portal-tls-cabinet-v4/$name"
+done
+for name in iam bff ai; do
+  secret "portal-tls-v6-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v6/$name"
 done
 bootstrap=(); migrators=()
 for owner in iam screening content reporting files ai bff cabinet; do

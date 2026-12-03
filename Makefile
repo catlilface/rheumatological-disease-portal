@@ -46,3 +46,14 @@ test-content:
 
 test-content-delivery:
 	$(CONTENT_TEST_PYTHON) services/content/tests/run_delivery.py
+
+AI_TEST_PYTHON ?= packages/service-runtime/.venv/bin/python
+.PHONY: test-ai test-ai-unit test-ai-container
+test-ai:
+	$(AI_TEST_PYTHON) services/ai/tests/run.py --postgres --coverage
+
+test-ai-unit:
+	$(AI_TEST_PYTHON) services/ai/tests/run.py
+
+test-ai-container:
+	$(AI_TEST_PYTHON) services/ai/tests/run_container.py

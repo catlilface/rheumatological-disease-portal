@@ -14,7 +14,7 @@ tables=(
   'questionnaire_versions screening_sessions screening_answers screening_results'
   'materials material_versions material_sources material_slug_history content_operations content_dead_letters community_authors community_messages community_cases community_operations' 'report_jobs report_snapshots'
   'stored_files download_grants report_exports report_doctor_shares report_operations'
-  'result_projection article_projection article_chunks chunk_embeddings generations generation_sources'
+  'result_projection article_projection article_chunks chunk_embeddings generations generation_sources ai_conversations ai_turns'
   'kafka_operations kafka_inbox kafka_versions kafka_outbox delivery_demo_counters delivery_demo_projection content_command_intents patient_cabinets cabinet_operations patient_results'
   'cabinet_records cabinet_operations'
 )

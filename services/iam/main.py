@@ -24,6 +24,7 @@ SERVICE_METHODS = {
     b'reporting': frozenset({'CheckReportCommandAccess'}),
     b'cabinet': frozenset({'Authenticate', 'CheckAccess', 'CheckCabinetCommandAccess'}),
     b'documents': frozenset({'CheckAccess', 'CheckReportCommandAccess', 'CheckShareOwner'}),
+    b'ai': frozenset({'Authenticate', 'CheckAccess'}),
 }
 
 
@@ -60,6 +61,10 @@ def service_authorized(method):
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         if identity == b'content' and method.__name__ == 'CheckAccess':
             if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation', 'listModerationCases', 'listReviewQueue'}:
+                context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
+        if identity == b'ai' and method.__name__ == 'CheckAccess':
+            if (request.resource.resource_type != 'result' or request.resource.version < 1
+                    or request.action not in ('getExplanation', 'requestExplanation')):
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         try:
             if method.__name__ in ('CheckAccess', 'CheckReportCommandAccess'):

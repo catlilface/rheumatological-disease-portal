@@ -60,7 +60,7 @@ services:
       broker:
       databases:
     volumes:
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v5/bff:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v6/bff:/run/iam-tls:ro
       - ${MIS_SECRET_DIR:-./.secrets}/cabinet-command-key:/run/cabinet-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/bff:/run/secrets/db-password:ro
@@ -99,7 +99,7 @@ services:
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/iam:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/iam-key:/run/secrets/iam-key:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v5/iam:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v6/iam:/run/iam-tls:ro
     healthcheck:
       <<: *health
       test: [CMD, python, -c, "import socket; socket.create_connection(('localhost',50051),3).close()"]
@@ -158,7 +158,7 @@ services:
     command: [cabinet]
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/cabinet:/run/secrets/db-password:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/cabinet:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-cabinet-v4/cabinet:/run/iam-tls:ro
       - ${MIS_SECRET_DIR:-./.secrets}/cabinet-command-key:/run/cabinet-auth/key:ro
     healthcheck:
       <<: *health
@@ -196,7 +196,7 @@ services:
     build: {context: ., dockerfile: services/documents/Dockerfile, args: {COMMAND: reporting}}
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/reporting:/run/secrets/db-password:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/reporting:/run/reporting-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-cabinet-v4/reporting:/run/reporting-tls:ro
       - ${MIS_SECRET_DIR:-./.secrets}/artifact-signing-v1/private.pem:/run/artifact-signing/private.pem:ro
       - ${MIS_SECRET_DIR:-./.secrets}/snapshot-command-key:/run/snapshot-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/report-command-key:/run/report-auth/key:ro
@@ -205,12 +205,23 @@ services:
     image: rdp-ai:mvp
     build: {<<: *build, args: {SERVICE: ai}}
     restart: unless-stopped
-    environment: {PGHOST: postgres}
-    networks: [databases, vectors]
-    volumes: ["${MIS_SECRET_DIR:-./.secrets}/db/apps/ai:/run/secrets/db-password:ro"]
+    environment:
+      PGHOST: postgres
+      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_API_HOSTNAME: ${AI_API_HOSTNAME:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_REQUEST_TIMEOUT_SECONDS: ${AI_REQUEST_TIMEOUT_SECONDS:-45}
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-1024}
+      AI_MAX_HISTORY_PAIRS: ${AI_MAX_HISTORY_PAIRS:-10}
+      AI_MAX_CONTEXT_CHARS: ${AI_MAX_CONTEXT_CHARS:-24000}
+    networks: [rpc, databases, ai_egress, vectors]
+    volumes:
+      - ${MIS_SECRET_DIR:-./.secrets}/db/apps/ai:/run/secrets/db-password:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v6/ai:/run/iam-tls:ro
     healthcheck:
       <<: *health
-      test: [CMD, python, database.py, ai]
+      test: [CMD, python, private_health.py, ai]
 
   db-bootstrap:
     profiles: [tools]
@@ -279,6 +290,7 @@ networks:
   content-cache:
     internal: true
   edge:
+  ai_egress:
   rpc:
     internal: true
   broker:

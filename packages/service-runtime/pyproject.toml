@@ -9,3 +9,7 @@ dependencies = [
     "loguru>=0.8.0",
     "pg8000>=1.31.6",
 ]
+
+[dependency-groups]
+ai = ["langgraph>=1.0,<2", "openai>=2,<3"]
+test = ["coverage>=7,<8", "pyyaml>=6,<7"]
