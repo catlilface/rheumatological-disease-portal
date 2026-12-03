@@ -154,7 +154,7 @@ services:
       AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-1024}
       AI_MAX_HISTORY_PAIRS: ${AI_MAX_HISTORY_PAIRS:-10}
       AI_MAX_CONTEXT_CHARS: ${AI_MAX_CONTEXT_CHARS:-24000}
-    networks: [rpc, databases, ai_egress]
+    networks: [rpc, databases, ai_egress, vectors]
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/ai:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/ai:/run/iam-tls:ro
