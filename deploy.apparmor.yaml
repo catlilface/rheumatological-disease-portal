@@ -1,0 +1,23 @@
+# На хосте должен быть загружен профиль AppArmor mis-selfhost.
+# Использование: docker compose -f deploy.yml -f deploy.apparmor.yaml up -d --no-build --wait
+# Отдельным docker run (включая dbmate) нужен --security-opt apparmor=mis-selfhost.
+x-apparmor: &apparmor
+  security_opt: [apparmor=mis-selfhost]
+
+services:
+  frontend: *apparmor
+  bff: *apparmor
+  iam: *apparmor
+  documents: *apparmor
+  files: *apparmor
+  screening: *apparmor
+  content-cache: *apparmor
+  cabinet: *apparmor
+  content: *apparmor
+  reporting: *apparmor
+  ai: *apparmor
+  db-bootstrap: *apparmor
+  kafka: *apparmor
+  postgres: *apparmor
+  seaweedfs: *apparmor
+  qdrant: *apparmor
