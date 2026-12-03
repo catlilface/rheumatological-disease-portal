@@ -601,6 +601,41 @@ export function createBffClient(
       get<Explanation>(resultPath(ref) + '/explanation', signal),
     requestExplanation: (ref: ResultRef) =>
       command(resultPath(ref) + '/explanation'),
+    accounts: (
+      session: string,
+      email: string,
+      role: string,
+      offset: number,
+      signal: AbortSignal,
+    ) => {
+      const q = new URLSearchParams({ limit: '20', offset: String(offset) })
+      if (email) q.set('email', email)
+      if (role) q.set('role', role)
+      return get<CabinetPage<{ id: string; role: string }>>(
+        '/admin/accounts?' + q,
+        signal,
+        session,
+      )
+    },
+    authorContent: (
+      session: string,
+      id: string,
+      offset: number,
+      signal: AbortSignal,
+    ) =>
+      get<
+        CabinetPage<{
+          id: string
+          kind: string
+          title: string
+          body: string
+          status: string
+        }>
+      >(
+        '/admin/accounts/' + segment(id) + '/content?limit=20&offset=' + offset,
+        signal,
+        session,
+      ),
     reviewQueue: (session: string, offset: number, signal: AbortSignal) =>
       get<{
         items: {

@@ -22,6 +22,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	IamService_CreateGuestSession_FullMethodName          = "/rheuma.iam.grpc.v1.IamService/CreateGuestSession"
 	IamService_RegisterPatient_FullMethodName             = "/rheuma.iam.grpc.v1.IamService/RegisterPatient"
+	IamService_ListAccounts_FullMethodName                = "/rheuma.iam.grpc.v1.IamService/ListAccounts"
 	IamService_SetRole_FullMethodName                     = "/rheuma.iam.grpc.v1.IamService/SetRole"
 	IamService_WithdrawMedicalConsent_FullMethodName      = "/rheuma.iam.grpc.v1.IamService/WithdrawMedicalConsent"
 	IamService_SignInStaff_FullMethodName                 = "/rheuma.iam.grpc.v1.IamService/SignInStaff"
@@ -46,6 +47,7 @@ type IamServiceClient interface {
 	CreateGuestSession(ctx context.Context, in *CreateGuestSessionRequest, opts ...grpc.CallOption) (*TokenPair, error)
 	// Password login for registered accounts (legacy RPC name).
 	RegisterPatient(ctx context.Context, in *RegisterPatientRequest, opts ...grpc.CallOption) (*TokenPair, error)
+	ListAccounts(ctx context.Context, in *AccountDirectoryRequest, opts ...grpc.CallOption) (*AccountDirectoryPage, error)
 	SetRole(ctx context.Context, in *SetRoleRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	WithdrawMedicalConsent(ctx context.Context, in *AuthenticateRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	SignInStaff(ctx context.Context, in *SignInStaffRequest, opts ...grpc.CallOption) (*TokenPair, error)
@@ -90,6 +92,16 @@ func (c *iamServiceClient) RegisterPatient(ctx context.Context, in *RegisterPati
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TokenPair)
 	err := c.cc.Invoke(ctx, IamService_RegisterPatient_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iamServiceClient) ListAccounts(ctx context.Context, in *AccountDirectoryRequest, opts ...grpc.CallOption) (*AccountDirectoryPage, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AccountDirectoryPage)
+	err := c.cc.Invoke(ctx, IamService_ListAccounts_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -226,6 +238,7 @@ type IamServiceServer interface {
 	CreateGuestSession(context.Context, *CreateGuestSessionRequest) (*TokenPair, error)
 	// Password login for registered accounts (legacy RPC name).
 	RegisterPatient(context.Context, *RegisterPatientRequest) (*TokenPair, error)
+	ListAccounts(context.Context, *AccountDirectoryRequest) (*AccountDirectoryPage, error)
 	SetRole(context.Context, *SetRoleRequest) (*emptypb.Empty, error)
 	WithdrawMedicalConsent(context.Context, *AuthenticateRequest) (*emptypb.Empty, error)
 	SignInStaff(context.Context, *SignInStaffRequest) (*TokenPair, error)
@@ -261,6 +274,9 @@ func (UnimplementedIamServiceServer) CreateGuestSession(context.Context, *Create
 }
 func (UnimplementedIamServiceServer) RegisterPatient(context.Context, *RegisterPatientRequest) (*TokenPair, error) {
 	return nil, status.Error(codes.Unimplemented, "method RegisterPatient not implemented")
+}
+func (UnimplementedIamServiceServer) ListAccounts(context.Context, *AccountDirectoryRequest) (*AccountDirectoryPage, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListAccounts not implemented")
 }
 func (UnimplementedIamServiceServer) SetRole(context.Context, *SetRoleRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetRole not implemented")
@@ -351,6 +367,24 @@ func _IamService_RegisterPatient_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IamServiceServer).RegisterPatient(ctx, req.(*RegisterPatientRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IamService_ListAccounts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AccountDirectoryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IamServiceServer).ListAccounts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IamService_ListAccounts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IamServiceServer).ListAccounts(ctx, req.(*AccountDirectoryRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -585,6 +619,10 @@ var IamService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RegisterPatient",
 			Handler:    _IamService_RegisterPatient_Handler,
+		},
+		{
+			MethodName: "ListAccounts",
+			Handler:    _IamService_ListAccounts_Handler,
 		},
 		{
 			MethodName: "SetRole",

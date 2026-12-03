@@ -195,6 +195,32 @@ class Authority:
             cur.execute('UPDATE auth_sessions SET registration_request_id=%s WHERE id=%s', (key, tokens.principal.actor.session_id))
             return tokens
 
+    def list_accounts(self, req):
+        if (not 1 <= req.limit <= 100 or req.offset > 2**63-1 or len(req.email) > 254
+                or (req.role and req.role not in ROLES)):
+            raise Denied(StatusCode.INVALID_ARGUMENT)
+        with self.transaction() as cur:
+            cur.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            actor = self.access(cur, req.access_token)
+            if list(actor.roles) != [api.USER_ROLE_ADMIN]:
+                raise Denied(StatusCode.PERMISSION_DENIED)
+            source = '''FROM principals p LEFT JOIN principal_roles pr ON pr.principal_id=p.id
+                AND pr.revoked_at IS NULL AND pr.expires_at>now() LEFT JOIN roles r ON r.id=pr.role_id
+                WHERE p.kind='staff' '''
+            params = []
+            if req.email:
+                source += ' AND p.email_hmac=%s'
+                params.append(self.email_key(req.email))
+            if req.role:
+                source += ' AND r.code=%s'
+                params.append(req.role)
+            cur.execute('SELECT count(*) ' + source, tuple(params))
+            page = api.AccountDirectoryPage(total=cur.fetchone()[0])
+            cur.execute("SELECT p.id, coalesce(r.code,'') " + source + ' ORDER BY p.id LIMIT %s OFFSET %s', (*params, req.limit, req.offset))
+            for uid, role in cur.fetchall():
+                page.items.add(id=str(uid), role=role)
+            return page
+
     def set_role(self, req):
         role = next((name for name, value in ROLES.items() if value == req.role), None)
         with self.transaction() as cur:

@@ -214,6 +214,9 @@ it('allows an administrator to assign a role through IAM using the current sessi
     return Response.json({ ...principal, kind: 'staff', roles: ['admin'] })
   })
   renderCabinet()
+  fireEvent.click(
+    await screen.findByRole('link', { name: 'Администрирование' }),
+  )
   const form = within(
     await screen.findByRole('form', { name: 'Управление ролями' }),
   )

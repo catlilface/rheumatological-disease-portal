@@ -1,6 +1,9 @@
 package handler
 
-import "portal/bff/internal/models"
+import (
+	"context"
+	"portal/bff/internal/models"
+)
 
 func (a *API) Content(content Publications) {
 	a.on(opGetArticle, public, func(c *call) (any, error) { return content.Article(c.id("slug")) })
@@ -37,6 +40,21 @@ func (a *API) RemoteContent(reader ContentReader) {
 
 func (a *API) Editorial(editor ContentEditor) {
 	a.editorial = editor
+	a.on("listAccounts", administrator, func(c *call) (any, error) {
+		directory, ok := a.auth.(interface {
+			Accounts(context.Context, string, string, string, models.Window) (any, error)
+		})
+		if !ok {
+			return nil, models.Fail(models.Unavailable, "DIRECTORY_UNAVAILABLE")
+		}
+		return directory.Accounts(c.ctx, c.accessCookie, c.id("email"), c.id("role"), c.window)
+	})
+	a.on("listAuthorContent", administrator, func(c *call) (any, error) {
+		if editor == nil {
+			return nil, contentUnavailable()
+		}
+		return editor.AuthorContent(c.ctx, c.login, c.id("author_id"), c.window)
+	})
 	a.on("listReviewQueue", current, func(c *call) (any, error) {
 		c.header.Set("Cache-Control", "no-store")
 		if editor == nil {

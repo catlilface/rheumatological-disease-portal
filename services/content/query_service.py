@@ -93,6 +93,16 @@ class Content(rpc.ContentQueryServiceServicer):
         return community_reads.read(self, request, context)
 
     @endpoint
+    def ListAuthorContent(self, request, context):
+        token = self.authenticate(request, context)
+        from .workflow import uuid7_string
+        from .queries import invalid
+        if not uuid7_string(request.author_id):
+            invalid()
+        self.authorize(request, context, token, 'listAuthorContent', 'author_content', request.author_id)
+        return self.queries.author_content(request.author_id, request.limit, request.offset)
+
+    @endpoint
     def ListReviewQueue(self, request, context):
         token = self.authenticate(request, context)
         self.authorize(request, context, token, 'listReviewQueue', 'review_queue', request.context.actor.subject_id)

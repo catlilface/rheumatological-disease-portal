@@ -14,6 +14,8 @@ import {
   ScreeningPage,
   ScreeningSessionPage,
 } from '@pages'
+import { adminPath } from '@shared/adminRoute'
+import { AdminPage } from '../pages/cabinet/CabinetPage'
 import { CommunityPage } from '../pages/community/CommunityPage'
 import { ReportPage, SharedReport } from '../features/reports/Reports'
 import { SiteFooter, SiteHeader } from '@widgets'
@@ -43,6 +45,15 @@ export default function App() {
       <SiteHeader />
       <main className="container main">
         <Routes>
+          <Route
+            path={adminPath()}
+            caseSensitive
+            element={
+              <PageContent title="nav.admin">
+                <AdminPage />
+              </PageContent>
+            }
+          />
           <Route path="reports/:id" element={<ReportPage />} />
           <Route path="reports/:id/shares/:share" element={<ReportPage />} />
           <Route path="shared-report" element={<SharedReport />} />

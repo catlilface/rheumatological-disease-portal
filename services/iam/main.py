@@ -18,7 +18,7 @@ from .sessions import Authority, CABINET_READS, Denied, connect_db
 
 SERVICE_METHODS = {
     b'bff': frozenset({'CreateGuestSession', 'RegisterPatient', 'SetRole', 'WithdrawMedicalConsent',
-                       'SignInStaff', 'RefreshTokens', 'Authenticate', 'CheckAccess', 'EndSession'}),
+                       'SignInStaff', 'RefreshTokens', 'Authenticate', 'CheckAccess', 'EndSession', 'ListAccounts'}),
     b'screening': frozenset({'Authenticate', 'CheckAccess', 'CheckScreeningCommandAccess'}),
     b'content': frozenset({'Authenticate', 'CheckAccess', 'CheckContentCommandAccess'}),
     b'reporting': frozenset({'CheckReportCommandAccess'}),
@@ -60,7 +60,7 @@ def service_authorized(method):
                     or (request.resource.resource_type == 'cabinet_operation' and request.action == 'getOperation')):
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         if identity == b'content' and method.__name__ == 'CheckAccess':
-            if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation', 'listModerationCases', 'listReviewQueue'}:
+            if request.resource.resource_type not in CONTENT_TYPES or request.action not in READS | {'getOperation', 'listModerationCases', 'listReviewQueue', 'listAuthorContent'}:
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, 'Service not authorized')
         if identity == b'ai' and method.__name__ == 'CheckAccess':
             if (request.resource.resource_type != 'result' or request.resource.version < 1
@@ -90,6 +90,10 @@ class IAM(rpc.IamServiceServicer):
     @service_authorized
     def RegisterPatient(self, req):
         return self.sessions.register(req)
+
+    @service_authorized
+    def ListAccounts(self, req):
+        return self.sessions.list_accounts(req)
 
     @service_authorized
     def SetRole(self, req):

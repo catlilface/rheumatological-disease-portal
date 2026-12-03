@@ -39,7 +39,7 @@ function cabinet(
     return handler(path, init)
   })
   render(
-    <MemoryRouter initialEntries={['/cabinet']}>
+    <MemoryRouter initialEntries={[role === 'admin' ? '/admin' : '/cabinet']}>
       <App />
     </MemoryRouter>,
   )

@@ -166,6 +166,8 @@ $defs:
     required: [slug, section, summary]
     properties: {slug: *text, section: *section, summary: *text, disease_tag: {type: string, examples: [RA, GOUT, SLE, SPA]}}
   ScreeningResultPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/Result'}}}}]}
+  AccountsPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, role], properties: {id: *id, role: {type: string}}}}}}]}
+  AuthorContentPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, required: [id, kind, title, body, status], properties: {id: *id, kind: {enum: [article, doctor_route, topic, comment]}, title: {type: string}, body: {type: string}, status: {type: string}}}}}}]}
   ReviewQueueEntry:
     type: object
     required: [material_id, title, status]

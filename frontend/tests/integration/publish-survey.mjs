@@ -33,6 +33,7 @@ try {
     await p.getByLabel('Электронная почта').fill(account.email)
     await p.getByLabel('Пароль', { exact: true }).fill(account.password)
     await p.getByRole('button', { name: 'Войти в кабинет' }).click()
+    if (account === admin) await p.getByRole('link', {name:'Администрирование'}).click()
     await p.getByRole('heading', { name: 'Редакция библиотеки' }).waitFor()
   }
   const staff = await browser.newPage(),

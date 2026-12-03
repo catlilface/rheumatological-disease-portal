@@ -38,6 +38,7 @@ services:
     networks:
       - edge
     environment:
+      PORTAL_ADMIN_PATH: ${PORTAL_ADMIN_PATH-/admin}
       NGINX_BACKEND_URL: ${NGINX_BACKEND_URL:-http://bff:8000}
       NGINX_CLIENT_MAX_BODY_SIZE: ${NGINX_CLIENT_MAX_BODY_SIZE:-100m}
       NGINX_RESOLVER: ${NGINX_RESOLVER:-127.0.0.11}

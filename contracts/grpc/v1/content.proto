@@ -20,6 +20,7 @@ message CommunityQuery {
 
 service ContentQueryService {
   // Admin-only summaries of current revisions awaiting approval or publication.
+  rpc ListAuthorContent(AuthorContentRequest) returns (google.protobuf.Struct);
   rpc ListReviewQueue(ReviewQueueRequest) returns (ReviewQueuePage);
   rpc ReadCommunity(CommunityQuery) returns (google.protobuf.Struct);
   rpc ListPublishedArticles(ListPublishedArticlesRequest) returns (ListPublishedArticlesResponse);
@@ -34,6 +35,12 @@ service ContentQueryService {
   rpc GetOperation(rheuma.common.v1.GetOperationRequest) returns (rheuma.common.v1.Operation);
 }
 
+message AuthorContentRequest {
+  rheuma.common.v1.RequestContext context = 1;
+  string author_id = 2;
+  uint32 limit = 3;
+  uint64 offset = 4;
+}
 message ReviewQueueRequest {
   rheuma.common.v1.RequestContext context = 1;
   uint32 limit = 2;

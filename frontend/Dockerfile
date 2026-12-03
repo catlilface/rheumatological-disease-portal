@@ -19,6 +19,8 @@ ENV NGINX_CLIENT_MAX_BODY_SIZE=100m \
 
 # The nginx entrypoint renders templates via envsubst on start
 COPY --chmod=755 nginx-resolver.envsh /docker-entrypoint.d/19-bff-resolver.envsh
+COPY --chmod=755 nginx-admin-path.sh /docker-entrypoint.d/18-admin-path.sh
+COPY --from=build /app/dist/index.html /etc/nginx/portal-index.html
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 

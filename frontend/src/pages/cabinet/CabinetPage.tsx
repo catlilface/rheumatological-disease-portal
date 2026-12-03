@@ -1,5 +1,7 @@
 import './cabinet.css'
 import { Link } from 'react-router'
+import { adminPath } from '@shared/adminRoute'
+import { AccountDirectory } from './AccountDirectory'
 import { SurveyPublication } from './SurveyPublication'
 import { useEffect, type ReactNode } from 'react'
 import { AccountAuth, AccountAuthSkeleton } from '@features'
@@ -147,12 +149,7 @@ function SignedInCabinet({ principal }: { principal: Principal }) {
           />
         </>
       ) : principal.roles.includes('admin') ? (
-        <>
-          <Link to="/moderation">Очередь модерации сообщества</Link>
-          <SurveyPublication session={principal.session_id} />
-          <RoleForm session={principal.session_id} />
-          <EditorialDesk role="admin" session={principal.session_id} />
-        </>
+        <Link to={adminPath()}>{t('nav.admin')}</Link>
       ) : principal.roles.includes('editor') ? (
         <EditorialDesk role="editor" session={principal.session_id} />
       ) : (
@@ -160,6 +157,28 @@ function SignedInCabinet({ principal }: { principal: Principal }) {
       )}
       <RequestStatus {...action.state} />
     </CabinetFrame>
+  )
+}
+
+export function AdminPage() {
+  const { state, reload } = useCabinetSession()
+  if (state.status === 'loading') return <AccountAuthSkeleton />
+  if (needsAuthentication(state)) return <AccountAuth />
+  if (state.status !== 'success')
+    return <RequestStatus {...state} onRetry={reload} />
+  if (!state.data.roles.includes('admin'))
+    return <p>Доступ только для администратора.</p>
+  const session = state.data.session_id
+  return (
+    <section key={session} className="article portal-flow cabinet-page">
+      <h1>{t('nav.admin')}</h1>
+      <Link to="/cabinet">В личный кабинет</Link>
+      <Link to="/moderation">Очередь модерации сообщества</Link>
+      <AccountDirectory session={session} />
+      <SurveyPublication session={session} />
+      <RoleForm session={session} />
+      <EditorialDesk role="admin" session={session} />
+    </section>
   )
 }
 

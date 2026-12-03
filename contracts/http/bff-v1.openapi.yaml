@@ -469,6 +469,32 @@ paths:
         '404': {description: 'Результат или версия не найдены у владельца (`NOT_FOUND`) либо версия существует, но пояснение для неё ещё не готово (`EXPLANATION_NOT_READY`).', content: *errorBody}
         '422': *result422
         '500': *internal500
+  /admin/accounts:
+    get:
+      tags: [Сессии и согласие]
+      operationId: listAccounts
+      summary: Реестр зарегистрированных пользователей без медицинских данных (admin)
+      parameters: [*sessionHint, {$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}, {in: query, name: email, schema: {type: string, maxLength: 254}}, {in: query, name: role, schema: {enum: [patient, editor, admin]}}]
+      responses:
+        '200': {description: Только ID и роль. Поиск по email требует точного совпадения., content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/AccountsPage'}}}}
+        '401': *session401
+        '403': *browser403
+        '409': *changed409
+        '422': *page422
+        '503': *iam503
+  /admin/accounts/{author_id}/content:
+    get:
+      tags: [Редакция Content]
+      operationId: listAuthorContent
+      summary: Статьи, темы и комментарии автора (admin)
+      parameters: [*sessionHint, {in: path, name: author_id, required: true, schema: *id}, {$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}]
+      responses:
+        '200': {description: Редакционные и общественные материалы., content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/AuthorContentPage'}}}}
+        '401': *session401
+        '403': *browser403
+        '409': *changed409
+        '422': *page422
+        '503': *iam503
   /content/review-queue:
     get:
       tags: [Редакция Content]

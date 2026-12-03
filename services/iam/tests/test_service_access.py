@@ -100,6 +100,20 @@ class ServiceAccess(unittest.TestCase):
         self.iam.end(login.access_token)
         self.assertFalse(check(req, timeout=5).allowed)
 
+    def test_account_directory_is_admin_only_and_exposes_only_id_and_role(self):
+        email = f'{uuid4()}@example.test'
+        staff_fixture(self.iam, email, 'directory-test-password', 'admin')
+        admin = self.iam.sign_in(email, 'directory-test-password')
+        call = self.client('bff').ListAccounts
+        req = api.AccountDirectoryRequest(access_token=admin.access_token, email=email, limit=1, role='admin')
+        page = call(req, timeout=5)
+        self.assertEqual(page.total, 1)
+        self.assertEqual([(i.id, i.role) for i in page.items], [(admin.principal.actor.subject_id, 'admin')])
+        self.assertEqual({f.name for f in page.items[0].DESCRIPTOR.fields}, {'id','role'})
+        self.denied(self.client('content').ListAccounts, req)
+        req.access_token = self.login.access_token
+        self.denied(call, req)
+
     def test_only_live_admin_can_publish_a_questionnaire(self):
         email = f'{uuid4()}@example.test'
         staff_fixture(self.iam, email, 'survey-operator-password', 'admin')

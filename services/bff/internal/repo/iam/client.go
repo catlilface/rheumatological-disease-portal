@@ -135,6 +135,18 @@ func (c *Client) Register(ctx context.Context, key, access, email, password stri
 	}
 	return pair(t, e, "SESSION_REQUIRED")
 }
+func (c *Client) Accounts(ctx context.Context, token, email, role string, w models.Window) (any, error) {
+	p, e := c.rpc.ListAccounts(ctx, &pb.AccountDirectoryRequest{AccessToken: token, Email: email, Role: role, Limit: uint32(w.Limit), Offset: uint64(w.Offset)})
+	if e != nil {
+		return nil, failure(e, "SESSION_REQUIRED")
+	}
+	items := make([]map[string]string, 0, len(p.Items))
+	for _, row := range p.Items {
+		items = append(items, map[string]string{"id": row.Id, "role": row.Role})
+	}
+	return map[string]any{"items": items, "total": p.Total, "limit": w.Limit, "offset": w.Offset}, nil
+}
+
 func (c *Client) SetRole(ctx context.Context, token, email, role string) error {
 	roles := map[string]pb.UserRole{"admin": pb.UserRole_USER_ROLE_ADMIN, "editor": pb.UserRole_USER_ROLE_EDITOR, "patient": pb.UserRole_USER_ROLE_PATIENT}
 	_, e := c.rpc.SetRole(ctx, &pb.SetRoleRequest{AccessToken: token, Email: email, Role: roles[role]})

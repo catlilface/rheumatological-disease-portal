@@ -91,6 +91,7 @@ const (
 	registered
 	member
 	moderator
+	administrator
 )
 
 type call struct {
@@ -313,6 +314,9 @@ func (a *API) authorize(c *call, id string, level access) error {
 	}
 	if level == member {
 		return c.actor.RequirePatient()
+	}
+	if level == administrator && (len(l.Roles) != 1 || l.Roles[0] != "admin") {
+		return models.Fail(models.Forbidden, "ADMIN_REQUIRED")
 	}
 	if level == moderator {
 		return c.actor.RequireModerator()

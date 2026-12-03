@@ -175,6 +175,15 @@ func revision(a *pb.Article) (models.MaterialRevision, error) {
 	}
 	return r, nil
 }
+func (c *Client) AuthorContent(ctx context.Context, l *service.Login, author string, w models.Window) (any, error) {
+	ctx, req := private(ctx, l)
+	page, err := c.rpc.ListAuthorContent(ctx, &api.AuthorContentRequest{Context: req, AuthorId: author, Limit: uint32(w.Limit), Offset: uint64(w.Offset)})
+	if err != nil {
+		return nil, readError(err)
+	}
+	return page.AsMap(), nil
+}
+
 func (c *Client) ReviewQueue(ctx context.Context, l *service.Login, w models.Window) (models.Page[models.ReviewQueueItem], error) {
 	page := models.Page[models.ReviewQueueItem]{Items: []models.ReviewQueueItem{}, Limit: w.Limit, Offset: w.Offset}
 	ctx, req := private(ctx, l)

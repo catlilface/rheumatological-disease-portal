@@ -18,6 +18,7 @@ export const ru = {
   'auth.consentChanged':
     'Текст согласия обновился. Ознакомьтесь с новой версией.',
   'auth.reloadConsent': 'Загрузить новую версию',
+  'nav.admin': 'Администрирование',
   'nav.cabinet': 'Личный кабинет',
   'cabinet.name': 'Имя',
   'cabinet.diagnosis': 'Диагноз (необязательно)',
