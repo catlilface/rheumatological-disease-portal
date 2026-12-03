@@ -1,18 +1,28 @@
-.PHONY: up down migrate test-db prepare test-kind test-infra
+.PHONY: up deploy down migrate test-db prepare test-kind test-infra
+
+COMPOSE := docker compose
 
 up: migrate
 	docker compose up --build -d --wait
+
+deploy: COMPOSE := docker compose -f deploy.yml
+deploy: migrate
+	$(COMPOSE) up -d --wait
 
 prepare:
 	@sh infra/db/prepare.sh
 
 migrate: prepare
-	docker compose up -d --wait postgres
-	docker compose run --rm --no-deps db-bootstrap
-	sh infra/db/migrate.sh --docker "$$(docker compose ps -q postgres)"
+	$(COMPOSE) up -d --wait postgres
+	$(COMPOSE) run --rm --no-deps db-bootstrap
+	sh infra/db/migrate.sh --docker "$$($(COMPOSE) ps -q postgres)"
 
 down:
 	docker compose down
+
+.PHONY: test-deploy
+test-deploy:
+	bash infra/tests/deploy.sh
 
 test-db:
 	bash infra/db/test.sh
