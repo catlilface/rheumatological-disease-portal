@@ -115,7 +115,9 @@ try {
   await page.getByLabel('Время приёма').fill('09:00')
   await page.getByLabel('Дата начала').fill('2026-01-01')
   await other.evaluate(async () => {
-    const policy = await (await fetch('/api/v1/auth/medical-data-policy')).json()
+    const policy = await (
+      await fetch('/api/v1/auth/medical-data-policy')
+    ).json()
     const r = await fetch('/api/v1/auth/registrations', {
       method: 'POST',
       headers: {

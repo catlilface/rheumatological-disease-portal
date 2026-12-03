@@ -59,11 +59,9 @@ try {
   await submit('Отметить прочитанным')
   await page.getByText('Прочитано', { exact: false }).waitFor()
   await page.getByRole('button', { name: 'Изменить схему' }).click()
-  const edit = page
-    .getByRole('listitem')
-    .filter({
-      has: page.getByRole('button', { name: 'Остановить расписание' }),
-    })
+  const edit = page.getByRole('listitem').filter({
+    has: page.getByRole('button', { name: 'Остановить расписание' }),
+  })
   await edit.getByLabel('Дозировка').fill('updated')
   await edit.getByRole('button', { name: 'Сохранить препарат' }).click()
   await page.getByText('updated', { exact: true }).waitFor()

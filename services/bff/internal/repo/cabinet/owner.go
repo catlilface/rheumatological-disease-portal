@@ -6,14 +6,17 @@ import (
 	"crypto/cipher"
 	"encoding/json"
 	"errors"
+	"log"
+	"time"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/twmb/franz-go/pkg/kgo"
+
 	pb "portal/bff/internal/gen/cabinetv1"
 	"portal/bff/internal/models"
 	"portal/bff/internal/repo/iam"
-	"time"
 )
 
 type Owner struct {
@@ -144,8 +147,14 @@ func (o *Owner) Consume(ctx context.Context, k *kgo.Client, a cipher.AEAD) error
 		if ctx.Err() != nil {
 			break
 		}
-		if e := fetch.Err(); e != nil {
-			return e
+		for _, failure := range fetch.Errors() {
+			// franz-go rejoins after a lost group session. Replacing the client
+			// here leaves Kafka waiting for the old member's session to expire.
+			var session *kgo.ErrGroupSession
+			if !errors.As(failure.Err, &session) {
+				return failure.Err
+			}
+			log.Print("cabinet consumer lost Kafka group session; rejoining")
 		}
 		for _, r := range fetch.Records() {
 			if m, ok := unpack(a, r); ok {
