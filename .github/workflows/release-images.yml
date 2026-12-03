@@ -75,10 +75,14 @@ jobs:
             docker push "$target"
           done
 
+      - name: Smoke-test deploy from published images
+        timeout-minutes: 15
+        run: make test-deploy
+
       - name: Create Git tag and GitHub Release with deployment bundle
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           archive="portal-$TAG_NAME.tar.gz"
-          git archive --format=tar.gz -o "$archive" HEAD -- deploy.yml .env.example infra/db infra/k8s/kafka.env 'services/*/migrations/*'
+          git archive --format=tar.gz -o "$archive" HEAD -- Makefile deploy.yml .env.example infra/db infra/k8s/kafka.env 'services/*/migrations/*'
           gh release create "$TAG_NAME" "$archive" --target "$GITHUB_SHA" --title "$TAG_NAME" --generate-notes
