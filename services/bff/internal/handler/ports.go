@@ -2,8 +2,10 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
+	pb "portal/bff/internal/gen/cabinetv1"
 	"portal/bff/internal/models"
 	"portal/bff/internal/service"
 	"portal/bff/pkg/idempotency"
@@ -23,6 +25,11 @@ type Identity interface {
 	Check(ctx context.Context, login *service.Login, action string, resource models.Resource, owner string) (time.Time, error)
 }
 
+type CabinetOwner interface {
+	Read(context.Context, *service.Login, *pb.CabinetQuery) (json.RawMessage, error)
+	Submit(context.Context, *service.Login, string, string, string, idempotency.Fingerprint, json.RawMessage) (models.OperationKey, error)
+}
+
 type Operations interface {
 	RunCabinet(*models.Actor, string, idempotency.Fingerprint, service.Cabinets, func(service.PatientCabinet) ([]models.Resource, error)) (service.OperationKey, error)
 	Run(actor, owner, key string, fingerprint idempotency.Fingerprint, apply func() ([]models.Resource, error)) (service.OperationKey, error)
@@ -40,7 +47,7 @@ type Screenings interface {
 	Abandon(service.OwnedID, service.Revision) ([]models.Resource, error)
 	Latest(service.OwnedID) (models.Result, error)
 	service.ResultReader
-	Explain(string, models.ResultRef) ([]models.Resource, error)
+	Explain(string, models.Result) ([]models.Resource, error)
 	Explanation(string, models.ResultRef) (service.Explanation, error)
 }
 
@@ -56,6 +63,11 @@ type ContentReader interface {
 	ReadDoctorRoute(context.Context) (models.DoctorRoute, error)
 }
 type ContentEditor interface {
+	Site(context.Context) (models.SiteSettings, error)
+	SiteFile(context.Context, string) (string, []byte, error)
+	PublishSetting(context.Context, *service.Login, string, models.SiteChange) (service.OperationKey, error)
+	AuthorContent(context.Context, *service.Login, string, models.Window) (any, error)
+	ReviewQueue(context.Context, *service.Login, models.Window) (models.Page[models.ReviewQueueItem], error)
 	Current(context.Context, *service.Login, string) (models.MaterialRevision, error)
 	Revision(context.Context, *service.Login, string, int) (models.MaterialRevision, error)
 	Operation(context.Context, *service.Login, string) (models.Operation, error)

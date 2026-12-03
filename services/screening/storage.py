@@ -30,6 +30,7 @@ class StoredOperation:
     subject_id: str
     fingerprint: bytes
     response: bytes
+    publication: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +41,8 @@ class OperationReservation:
 
 
 class ScreeningTransaction(Protocol):
+    def publish_questionnaire(self, definition: dict, disclaimer_version: str, disclaimer: str) -> tuple[str, bool]: ...
+
     def get_questionnaire(
         self, survey_id: str, version: str | None = None, disclaimer_version: str | None = None,
     ) -> QuestionnaireVersion:
@@ -53,6 +56,7 @@ class ScreeningTransaction(Protocol):
     def put_answer(self, session_id: str, question_code: str, answer: SavedAnswer) -> None: ...
     def get_latest_result(self, session_id: str) -> StoredResult | None: ...
     def get_result(self, result_id: str, version: int) -> StoredResult | None: ...
+    def list_results(self, subject: str, limit: int, offset: int) -> tuple[int, list[StoredResult]]: ...
     def put_result(self, result: StoredResult) -> None: ...
     def has_command(self, command_id: str) -> bool: ...
     def get_operation(self, operation_id: str) -> StoredOperation | OperationReservation | None: ...
@@ -66,6 +70,9 @@ class ScreeningStore(ABC):
     def accepts_identifiers(self, *identifiers: str) -> bool:
         """Whether the storage can represent an incoming set of command identifiers."""
         return True
+
+    def read_transaction(self) -> AbstractContextManager[ScreeningTransaction]:
+        return self.transaction()
 
     @abstractmethod
     def transaction(self) -> AbstractContextManager[ScreeningTransaction]:
@@ -112,6 +119,10 @@ class _MemoryTransaction:
 
     def get_result(self, result_id: str, version: int) -> StoredResult | None:
         return deepcopy(self._state.results.get((result_id, version)))
+
+    def list_results(self, subject, limit, offset):
+        rows = [r for _, r in sorted(self._state.results.items(), reverse=True) if r.subject_id == subject]
+        return len(rows), deepcopy(rows[offset:offset+limit])
 
     def put_result(self, result: StoredResult) -> None:
         result = deepcopy(result)

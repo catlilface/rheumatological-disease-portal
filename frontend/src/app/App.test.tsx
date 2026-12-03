@@ -27,7 +27,7 @@ describe('App', () => {
       expect(footer.getByText(t('disclaimer.summary'))).toBeInTheDocument()
       expect(
         footer.getByRole('link', { name: t('disclaimer.fullText') }),
-      ).toHaveAttribute('href', '/policy/medical-advices')
+      ).toHaveAttribute('href', '/api/v1/site/legal/medical-advices')
     },
   )
 
@@ -38,13 +38,13 @@ describe('App', () => {
     expect(
       main.getAllByRole('link').map((link) => link.getAttribute('href')),
     ).toEqual([
-      '/policy/personal-info',
-      '/policy/personal-info-agreement',
-      '/policy/user-agreement',
-      '/policy/medical-advices',
-      '/policy/ai',
-      '/policy/account-deletion',
-      '/policy/cookies',
+      '/api/v1/site/legal/personal-info',
+      '/api/v1/site/legal/personal-info-agreement',
+      '/api/v1/site/legal/user-agreement',
+      '/api/v1/site/legal/medical-advices',
+      '/api/v1/site/legal/ai',
+      '/api/v1/site/legal/account-deletion',
+      '/api/v1/site/legal/cookies',
       '/about',
     ])
   })

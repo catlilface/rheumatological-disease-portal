@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { bff, BffError, type Command } from '@shared/api/client'
 import type {
   AnswerValue,
@@ -14,8 +14,12 @@ import { RequestStatus } from '@shared/ui/RequestStatus'
 import { resultRoute } from '@shared/routes'
 import { ScreeningAction, ScreeningSkeleton } from './ScreeningFeedback'
 
-async function loadIntroSurvey(signal: AbortSignal) {
-  const survey = await bff.survey(signal)
+async function loadIntroSurvey(
+  signal: AbortSignal,
+  id: string,
+  weights?: string,
+) {
+  const survey = await bff.survey(signal, id, weights)
   if (
     survey?.confirmation_text !== t('screening.confirmation') ||
     typeof survey.disclaimer !== 'string' ||
@@ -29,7 +33,15 @@ async function loadIntroSurvey(signal: AbortSignal) {
 }
 
 export function ScreeningPage() {
-  const { state, reload } = useBffQuery(loadIntroSurvey)
+  const [params] = useSearchParams()
+  const id = params.get('survey_id') ?? 'current',
+    weights = params.get('weights_version') ?? undefined
+  const { state, reload } = useBffQuery(
+    useCallback(
+      (signal: AbortSignal) => loadIntroSurvey(signal, id, weights),
+      [id, weights],
+    ),
+  )
   return (
     <section className="article portal-flow">
       <h1>{t('nav.screening')}</h1>
@@ -43,6 +55,10 @@ export function ScreeningPage() {
           survey={state.data}
           reload={reload}
         />
+      ) : state.status === 'error' &&
+        state.error instanceof BffError &&
+        state.error.status === 404 ? (
+        <p>Опубликованной анкеты пока нет.</p>
       ) : state.status === 'error' ? (
         <RequestStatus
           {...state}
@@ -169,12 +185,19 @@ function ScreeningSession({ id }: { id: string }) {
 }
 
 type ScreeningChange =
-  'continue' | 'complete' | { questionCode: string; value: AnswerValue }
+  | 'continue'
+  | 'complete'
+  | 'abandon'
+  | { questionCode: string; value: AnswerValue }
 
-const changeError: Record<'answer' | 'continue' | 'complete', MessageKey> = {
+const changeError: Record<
+  'answer' | Extract<ScreeningChange, string>,
+  MessageKey
+> = {
   answer: 'screening.answerError',
   continue: 'screening.continueError',
   complete: 'screening.completeError',
+  abandon: 'screening.abandonError',
 }
 
 function Questionnaire({
@@ -187,6 +210,7 @@ function Questionnaire({
   reload: () => void
 }) {
   const [session, setSession] = useState(initial)
+  const [confirmAbandon, setConfirmAbandon] = useState(false)
   const [action, setAction] = useState<ScreeningChange | null>(null)
   const command = useBffCommand<void>()
   const navigate = useNavigate()
@@ -222,6 +246,7 @@ function Questionnaire({
 
   return (
     <>
+      <p>{session.disclaimer}</p>
       {session.interrupted_by_red_flag && (
         <p role="alert">{survey.urgent_notice}</p>
       )}
@@ -293,20 +318,6 @@ function Questionnaire({
                 })}
               </div>
             ))}
-            <ScreeningAction
-              label="screening.complete"
-              busyLabel="screening.completing"
-              busy={command.busy && action === 'complete'}
-              disabled={
-                locked ||
-                survey.blocks.some(({ questions }) =>
-                  questions.some((q) => q.required && !answers.has(q.code)),
-                )
-              }
-              onClick={() =>
-                change('complete', bff.complete(session.screening_id, revision))
-              }
-            />
           </>
         )
       ) : (
@@ -317,6 +328,54 @@ function Questionnaire({
               : 'screening.abandoned',
           )}
         </p>
+      )}
+      {session.status === 'in_progress' && (
+        <div>
+          <ScreeningAction
+            label="screening.complete"
+            busyLabel="screening.completing"
+            busy={command.busy && action === 'complete'}
+            disabled={
+              locked ||
+              (!session.result &&
+                survey.blocks.some(({ questions }) =>
+                  questions.some((q) => q.required && !answers.has(q.code)),
+                ))
+            }
+            onClick={() =>
+              change('complete', bff.complete(session.screening_id, revision))
+            }
+          />
+          {confirmAbandon ? (
+            <>
+              <p>После прекращения изменить ответы будет нельзя.</p>
+              <ScreeningAction
+                label="screening.confirmAbandon"
+                busyLabel="screening.abandoning"
+                busy={command.busy && action === 'abandon'}
+                disabled={locked}
+                onClick={() =>
+                  change('abandon', bff.abandon(session.screening_id, revision))
+                }
+              />
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => setConfirmAbandon(false)}
+              >
+                Отмена
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={locked}
+              onClick={() => setConfirmAbandon(true)}
+            >
+              Прекратить прохождение
+            </button>
+          )}
+        </div>
       )}
       {!answerAction && error}
     </>

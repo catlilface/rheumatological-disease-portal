@@ -1,27 +1,29 @@
 package archive
 
 import (
+	"bytes"
+	"database/sql"
 	"encoding/json"
-
-	bolt "go.etcd.io/bbolt"
+	"errors"
 
 	"portal/bff/internal/models"
 	"portal/bff/pkg/idempotency"
 )
 
-// A committed intent always points to a committed operation and cabinet snapshot.
-// A rejected operation has a receipt but must not overwrite the cabinet.
+// Snapshot, receipt and operation commit or roll back together. Rejected commands
+// retain an outcome without persisting partial mutations to the cabinet.
 func (s *Store) RunCabinet(actor, key string, fp idempotency.Fingerprint, execute func(*models.Cabinet) (models.Operation, error)) (models.OperationKey, error) {
-	var id models.OperationKey
-	err := s.Update(func(tx *bolt.Tx) error {
-		intents := "cabinet-intents/" + actor
-		if data := get(tx, intents, []byte(key)); data != nil {
-			var receipt models.Receipt
-			if err := json.Unmarshal(data, &receipt); err != nil {
-				return err
+	id := models.OperationKey{Actor: actor, Owner: "cabinet"}
+	err := s.locked("cabinet:"+actor, func(tx *sql.Tx) error {
+		var old []byte
+		err := tx.QueryRow("SELECT fingerprint,operation_id FROM cabinet_operations WHERE actor_id=$1 AND request_key=$2", actor, key).Scan(&old, &id.ID)
+		if err == nil {
+			if !bytes.Equal(old, fp[:]) {
+				return models.Fail(models.Conflict, "IDEMPOTENCY_KEY_REUSED")
 			}
-			var err error
-			id, err = receipt.Replay(fp)
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		c, err := loadCabinet(tx, actor)
@@ -33,33 +35,41 @@ func (s *Store) RunCabinet(actor, key string, fp idempotency.Fingerprint, execut
 			return err
 		}
 		if op.State == "succeeded" {
-			if err := put(tx, "cabinets", []byte(actor), c); err != nil {
+			snapshot, err := json.Marshal(c)
+			if err != nil {
+				return err
+			}
+			if _, err = tx.Exec("INSERT INTO patient_cabinets(actor_id,snapshot) VALUES($1,$2) ON CONFLICT(actor_id) DO UPDATE SET snapshot=excluded.snapshot", actor, snapshot); err != nil {
 				return err
 			}
 		}
-		if err := put(tx, "cabinet-ops/"+actor, []byte(op.ID), op); err != nil {
+		outcome, err := json.Marshal(op)
+		if err != nil {
 			return err
 		}
-		id = models.OperationKey{Actor: actor, Owner: "cabinet", ID: op.ID}
-		return put(tx, intents, []byte(key), models.Receipt{Fingerprint: fp, Operation: id})
+		id.ID = op.ID
+		_, err = tx.Exec("INSERT INTO cabinet_operations(actor_id,request_key,fingerprint,operation_id,outcome) VALUES($1,$2,$3,$4,$5)", actor, key, fp[:], op.ID, outcome)
+		return err
 	})
-	return id, err
+	if err != nil {
+		return models.OperationKey{}, err
+	}
+	return id, nil
 }
-
 func (s *Store) HasCabinetIntent(actor, key string) (bool, error) {
 	var used bool
-	err := s.View(func(tx *bolt.Tx) error { used = get(tx, "cabinet-intents/"+actor, []byte(key)) != nil; return nil })
+	err := s.QueryRow("SELECT EXISTS(SELECT FROM cabinet_operations WHERE actor_id=$1 AND request_key=$2)", actor, key).Scan(&used)
 	return used, err
 }
-
 func (s *Store) CabinetOperation(actor, id string) (models.Operation, error) {
 	var op models.Operation
-	err := s.View(func(tx *bolt.Tx) error {
-		data := get(tx, "cabinet-ops/"+actor, []byte(id))
-		if data == nil {
-			return models.NotFound()
-		}
-		return json.Unmarshal(data, &op)
-	})
+	var data []byte
+	err := s.QueryRow("SELECT outcome FROM cabinet_operations WHERE actor_id=$1 AND operation_id=$2", actor, id).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return op, models.NotFound()
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &op)
+	}
 	return op, err
 }

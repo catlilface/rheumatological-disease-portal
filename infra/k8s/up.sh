@@ -35,15 +35,25 @@ secret() {
 config() { "${k[@]}" create configmap "$@" --dry-run=client -o yaml | "${k[@]}" apply -f -; }
 secret postgres-password --from-file="password=$MIS_SECRET_DIR/postgres-password"
 secret iam-key --from-file="iam-key=$MIS_SECRET_DIR/iam-key"
+secret screening-command-auth --from-file="key=$MIS_SECRET_DIR/screening-command-key"
+for name in screening documents; do
+  secret "portal-tls-v5-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v5/$name"
+done
+secret artifact-signer --from-file="$MIS_SECRET_DIR/artifact-signing-v1/private.pem"
+secret artifact-verifier --from-file="$MIS_SECRET_DIR/artifact-signing-v1/public.pem"
+secret snapshot-command-auth --from-file="key=$MIS_SECRET_DIR/snapshot-command-key"
+secret report-command-auth --from-file="key=$MIS_SECRET_DIR/report-command-key"
 secret content-command-auth --from-file="key=$MIS_SECRET_DIR/content-command-key"
-for name in iam bff screening content; do
-  secret "portal-tls-v3-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v3/$name"
+secret portal-tls-v3-content --from-file="$MIS_SECRET_DIR/portal-tls-v3/content"
+secret cabinet-command-auth --from-file="key=$MIS_SECRET_DIR/cabinet-command-key"
+for name in cabinet reporting; do
+  secret "portal-tls-v4-$name" --from-file="$MIS_SECRET_DIR/portal-tls-cabinet-v4/$name"
 done
 for name in iam bff ai; do
-  secret "portal-tls-v4-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v4/$name"
+  secret "portal-tls-v6-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v6/$name"
 done
 bootstrap=(); migrators=()
-for owner in iam screening content reporting files ai; do
+for owner in iam screening content reporting files ai bff cabinet; do
   secret "db-app-$owner" --from-file="password=$MIS_SECRET_DIR/db/apps/$owner"
   bootstrap+=(--from-file="app-$owner=$MIS_SECRET_DIR/db/apps/$owner" --from-file="migrator-$owner=$MIS_SECRET_DIR/db/migrators/$owner")
   migrators+=(--from-file="$owner=$MIS_SECRET_DIR/db/migrators/$owner")
@@ -77,4 +87,4 @@ for workload in $workloads; do
   "${k[@]}" rollout status "$workload" --timeout=300s
 done
 "${k[@]}" get pods,pvc
-echo "OK: $context, six migrated databases and backend workloads are ready"
+echo "OK: $context, eight migrated databases and backend workloads are ready"

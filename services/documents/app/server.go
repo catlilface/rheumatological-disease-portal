@@ -6,10 +6,14 @@ import (
 	"crypto/x509"
 	"database/sql"
 	"errors"
+	"github.com/twmb/franz-go/pkg/kgo"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	reportpb "portal/documents/internal/gen/reportv1"
+	wire "portal/reportwire"
+	"strings"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -40,7 +44,7 @@ func Run(ctx context.Context, cfg config.Settings) error {
 	defer db.Close()
 	check, cancel := context.WithTimeout(ctx, shutdownTimeout)
 	var ready bool
-	err = db.QueryRowContext(check, "SELECT to_regclass('public.stored_files') IS NOT NULL AND to_regclass('public.download_grants') IS NOT NULL").Scan(&ready)
+	err = db.QueryRowContext(check, "SELECT to_regclass('public.stored_files') IS NOT NULL AND to_regclass('public.report_exports') IS NOT NULL AND NOT EXISTS(SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='report_exports' AND column_name='pdf')").Scan(&ready)
 	cancel()
 	if err != nil || !ready {
 		return errors.New("Documents database unavailable or migrations missing")
@@ -77,6 +81,29 @@ func Run(ctx context.Context, cfg config.Settings) error {
 	}
 	server := grpc.NewServer(grpc.Creds(creds))
 	pb.RegisterFilesQueryServiceServer(server, rpc.Server{Service: service})
+	if brokers := os.Getenv("REPORT_BROKERS"); brokers != "" {
+		key, e := wire.ReadKey("/run/report-auth/key")
+		if e != nil {
+			return e
+		}
+		verifier, e := wire.ReadVerifier("/run/artifact-signing/public.pem")
+		if e != nil {
+			return e
+		}
+		k, e := kgo.NewClient(kgo.SeedBrokers(strings.Split(brokers, ",")...), kgo.ConsumerGroup("documents-reports-v1"), kgo.ConsumeTopics(wire.DocumentsTopic), kgo.AllowAutoTopicCreation(), kgo.DisableAutoCommit())
+		if e != nil {
+			return e
+		}
+		defer k.Close()
+		work, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			storage.Consume(work, k, storage.Worker{Postgres: storage.Postgres{DB: db}, Authority: authority, Key: key, Verifier: verifier}.Apply)
+		}()
+		defer func() { stop(); <-done }()
+		reportpb.RegisterReportDocumentsServer(server, rpc.Reports{Service: service, DB: db, Owner: authority, Key: key})
+	}
 	healthServer := health.NewServer()
 	healthpb.RegisterHealthServer(server, healthServer)
 	healthServer.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)

@@ -13,6 +13,7 @@ import (
 	"portal/bff/internal/models"
 	"portal/bff/internal/repo"
 	"portal/bff/internal/service"
+	"portal/bff/internal/testpg"
 	"portal/bff/pkg/credentials"
 )
 
@@ -81,5 +82,5 @@ func TestMain(m *testing.M) {
 		}
 		return
 	}
-	os.Exit(m.Run())
+	os.Exit(testpg.Main(m.Run))
 }

@@ -1,4 +1,4 @@
-// Run only on a disposable local Compose stack. No registration UI is needed.
+// Run on a disposable local stack with infra/tests/seed-screening.py applied.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
@@ -39,12 +39,23 @@ try {
       }
       async function command(path, method, body) {
         const receipt = await api(path, method, body)
-        const op = await api(receipt.status_url.slice('/api/v1'.length))
-        if (op.state !== 'succeeded') throw Error('command failed')
-        return op.resources
+        const deadline = Date.now() + 30000
+        while (Date.now() < deadline) {
+          const response = await fetch(receipt.status_url)
+          if (response.ok) {
+            const op = await response.json()
+            if (op.state === 'succeeded') return op.resources
+            if (op.state === 'rejected' || op.state === 'failed')
+              throw Error(`command rejected: ${op.error?.code}`)
+          } else if (response.status !== 404) {
+            throw Error(`operation status: ${response.status}`)
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150))
+        }
+        throw Error('timed out waiting for the domain operation')
       }
       await api('/auth/guest-sessions', 'POST')
-      const survey = await api('/surveys/rheuma_screening_v1')
+      const survey = await api('/surveys/example')
       const [s] = await command('/screenings', 'POST', {
         survey_id: survey.survey_id,
         weights_version: survey.weights_version,
@@ -56,10 +67,11 @@ try {
         question_code: 'В1',
         value: true,
       })
+      const policy = await api('/auth/medical-data-policy')
       await api('/auth/registrations', 'POST', {
         email,
         password,
-        medical_data_consent: { accepted: true, version: 'demo-medical-v1' },
+        medical_data_consent: { accepted: true, version: policy.version },
       })
     },
     { email, password },
@@ -103,6 +115,9 @@ try {
   await page.getByLabel('Время приёма').fill('09:00')
   await page.getByLabel('Дата начала').fill('2026-01-01')
   await other.evaluate(async () => {
+    const policy = await (
+      await fetch('/api/v1/auth/medical-data-policy')
+    ).json()
     const r = await fetch('/api/v1/auth/registrations', {
       method: 'POST',
       headers: {
@@ -113,7 +128,7 @@ try {
       body: JSON.stringify({
         email: `${crypto.randomUUID()}@example.test`,
         password: crypto.randomUUID(),
-        medical_data_consent: { accepted: true, version: 'demo-medical-v1' },
+        medical_data_consent: { accepted: true, version: policy.version },
       }),
     })
     if (r.status !== 201) throw Error(`second registration: ${r.status}`)

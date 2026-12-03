@@ -12,6 +12,16 @@ import (
 	"portal/bff/pkg/delivery"
 )
 
+// DatabaseDSN uses the BFF application role, never bootstrap or migration credentials.
+func DatabaseDSN(passwordFile string) (string, error) {
+	password, err := os.ReadFile(passwordFile)
+	if err != nil || strings.TrimSpace(string(password)) == "" {
+		return "", errors.New("BFF database password is unavailable")
+	}
+	dsn := url.URL{Scheme: "postgres", Host: "postgres:5432", Path: "/mis_bff", User: url.UserPassword("mis_bff_app", strings.TrimSpace(string(password))), RawQuery: "sslmode=disable&connect_timeout=4"}
+	return dsn.String(), nil
+}
+
 type Delivery struct {
 	Enabled, Publish                         bool
 	DSN, Brokers, TopicPrefix, Group         string
@@ -84,16 +94,11 @@ func deliverySettings(source map[string]string) (Delivery, error) {
 		if file == "" {
 			file = "/run/secrets/db-password"
 		}
-		password, err := os.ReadFile(file)
-		if err != nil || strings.TrimSpace(string(password)) == "" {
-			return cfg, errors.New("delivery database password is unavailable")
+		var err error
+		cfg.DSN, err = DatabaseDSN(file)
+		if err != nil {
+			return cfg, err
 		}
-		dsn := url.URL{
-			Scheme: "postgres", Host: "postgres:5432", Path: "/mis_bff",
-			User:     url.UserPassword("mis_bff_app", strings.TrimSpace(string(password))),
-			RawQuery: "sslmode=disable",
-		}
-		cfg.DSN = dsn.String()
 	}
 	return cfg, nil
 }

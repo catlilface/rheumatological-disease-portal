@@ -13,18 +13,24 @@ import (
 	"portal/bff/internal/models"
 	"portal/bff/internal/repo"
 	"portal/bff/internal/repo/archive"
+	cabinetremote "portal/bff/internal/repo/cabinet"
 	contentrpc "portal/bff/internal/repo/content"
 	"portal/bff/internal/repo/fixtures"
+	"portal/bff/internal/repo/reports"
+	screeningrpc "portal/bff/internal/repo/screening"
 	"portal/bff/internal/service"
 	"portal/bff/pkg/credentials"
 )
 
 type dependencies struct {
+	reportDocs      *reports.Client
 	auth            handler.Identity
 	archive         *archive.Store
 	delivery        *deliveryRuntime
 	contentCommands *contentrpc.Sender
+	cabinet         *cabinetremote.Client
 	contentReads    *contentrpc.Client
+	screeningOwner  *screeningrpc.Client
 	demo            bool
 }
 
@@ -67,33 +73,54 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 		Results:           repo.New[service.OwnedResult, models.Result](),
 		Explanations:      repo.New[service.OwnedResult, service.Explanation](),
 	}
-	cabinets := service.Cabinets{Runtime: runtime, Records: repo.New[string, *models.Cabinet]()}
-	if deps.archive != nil {
-		screening.Archive = deps.archive
-		cabinets.Archive = deps.archive
-	}
-	api.Screening(screening)
+	var cabinets service.Cabinets
 	if deps.demo {
+		cabinets = service.Cabinets{Runtime: runtime, Records: repo.New[string, *models.Cabinet]()}
+		if deps.archive != nil {
+			screening.Archive = deps.archive
+			cabinets.Archive = deps.archive
+		}
+	}
+	if deps.demo {
+		api.Screening(screening)
+	} else {
+		api.RemoteScreening(deps.screeningOwner)
+	}
+	api.SurveyPublication(deps.screeningOwner)
+	api.Explanations(screening)
+	if deps.demo {
+		api.Community(service.NewCommunity(runtime))
 		api.Content(content)
 		api.Editorial(nil)
 	} else if deps.contentReads != nil {
 		deps.contentReads.Commands = deps.contentCommands
+		api.RemoteCommunity(deps.contentReads)
 		api.RemoteContent(deps.contentReads)
 		api.Editorial(deps.contentReads)
 	} else {
+		api.RemoteCommunity(nil)
 		api.RemoteContent(nil)
 		api.Editorial(nil)
 	}
-	api.Cabinet(cabinets)
-	api.Community(service.NewCommunity(runtime))
-	api.Reports(service.Reports{
+	if deps.demo {
+		api.Cabinet(cabinets)
+	} else {
+		api.RemoteCabinet(deps.cabinet)
+	}
+	reportService := service.Reports{
 		Runtime:  runtime,
 		Results:  screening,
+		Cabinets: cabinets,
 		ShareTTL: cfg.Demo.ReportShareTTL,
-		Records:  repo.New[service.OwnedID, models.Report](),
-		Shares:   repo.New[service.ShareKey, *models.Grant](),
-		Tokens:   repo.New[string, *models.Grant](),
-	}, catalog.PDF)
+	}
+	if deps.demo {
+		reportService.Records = repo.New[service.OwnedID, models.Report]()
+		reportService.Shares = repo.New[service.ShareKey, *models.Grant]()
+		reportService.Tokens = repo.New[string, *models.Grant]()
+		api.Reports(reportService)
+	} else {
+		api.ReportDocuments(deps.reportDocs)
+	}
 	if delivery := deps.delivery; delivery != nil {
 		api.Delivery(delivery.DeliveryDemo, delivery.Transport, delivery.counters)
 	}

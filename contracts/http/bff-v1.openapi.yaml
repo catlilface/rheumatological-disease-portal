@@ -24,6 +24,7 @@ tags:
   - name: Анкета и скрининг
   - name: Результаты и пояснения
   - name: База знаний
+  - name: Редакция Content
   - name: Кабинет и дневник
   - name: Препараты и приёмы
   - name: Напоминания и уведомления
@@ -146,7 +147,7 @@ paths:
       tags: [Сессии и согласие]
       operationId: setAccountRole
       summary: Назначить роль зарегистрированному пользователю (только admin)
-      parameters: [*csrf]
+      parameters: [*csrf, *sessionHint]
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/RoleAssignment'}}}}
       responses:
         '204': {description: Роль назначена; сессии пользователя отозваны}
@@ -154,6 +155,7 @@ paths:
         '400': *write400
         '403': {description: Требуется admin или отклонена CSRF-проверка, content: *errorBody}
         '404': {description: Учётная запись не найдена, content: *errorBody}
+        '409': {description: Изменилась сессия администратора, content: *errorBody}
         '422': {description: Недопустимое назначение роли, content: *errorBody}
         '503': *iam503
   /auth/registrations:
@@ -268,8 +270,24 @@ paths:
         '422': {description: 'Неизвестное значение `owner` или `operation_id` не является UUID (`VALIDATION_ERROR`).', content: *errorBody}
         '500': *internal500
         '503': *iam503
+  /surveys/publications:
+    post:
+      tags: [Анкета и скрининг]
+      operationId: publishSurvey
+      summary: Опубликовать готовую версию анкеты (admin)
+      description: Screening проверяет правила, версию дисклеймера и действующую роль. Публикация не присваивает статус клинического утверждения.
+      parameters: [*csrf, *key, *formSession]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/SurveyPublication'}}}}
+      responses:
+        '202': *accepted
+        '400': *write400
+        '401': *session401
+        '403': {description: Только администратор., content: *errorBody}
+        '409': *key409
+        '422': {description: Некорректное тело или заголовок., content: *errorBody}
+        '503': *command503
   /surveys/{survey_id}:
-    parameters: [{in: path, name: survey_id, required: true, schema: {type: string}}]
+    parameters: [{in: path, name: survey_id, required: true, description: 'current выбирает настроенную текущую анкету; ответ содержит фактический survey_id.', schema: {type: string}}]
     get:
       tags: [Анкета и скрининг]
       operationId: getSurvey
@@ -451,6 +469,90 @@ paths:
         '404': {description: 'Результат или версия не найдены у владельца (`NOT_FOUND`) либо версия существует, но пояснение для неё ещё не готово (`EXPLANATION_NOT_READY`).', content: *errorBody}
         '422': *result422
         '500': *internal500
+  /site/legal/{slug}:
+    get:
+      tags: [Редакция Content]
+      operationId: getSiteLegal
+      summary: Перейти на действующую неизменяемую редакцию юридического документа
+      parameters: [{in: path, name: slug, required: true, schema: {enum: [personal-info, personal-info-agreement, user-agreement, medical-advices, ai, account-deletion, cookies]}}]
+      security: []
+      responses:
+        '307': {description: Переадресация на файл этой версии}
+        '503': *iam503
+  /content/site-settings:
+    get:
+      tags: [Редакция Content]
+      operationId: getSiteSettings
+      summary: Опубликованное оформление, реквизиты и ссылки на версии файлов
+      security: []
+      responses:
+        '200': {description: Только опубликованные значения, content: {application/json: {schema: {type: object, required: [settings], properties: {settings: {type: object}}}}}}
+        '503': *iam503
+    post:
+      tags: [Редакция Content]
+      operationId: publishSiteSetting
+      summary: Опубликовать настройку сайта или новую версию публичного файла (admin)
+      parameters: [*csrf, *key, *formSession]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/SiteChange'}}}}
+      responses:
+        '202': *accepted
+        '401': *session401
+        '403': *browser403
+        '409': *key409
+        '422': *key422
+        '503': *command503
+  /site/files/{file_id}:
+    get:
+      tags: [Редакция Content]
+      operationId: getSiteFile
+      summary: Неизменяемый опубликованный юридический PDF или PNG-логотип
+      parameters: [{in: path, name: file_id, required: true, schema: *id}]
+      security: []
+      responses:
+        '200': {description: 'Публичный файл, не принимает ID медицинских отчётов.', content: {application/pdf: {schema: {type: string, format: binary}}, image/png: {schema: {type: string, format: binary}}}}
+        '404': *notOwned404
+        '503': *iam503
+  /admin/accounts:
+    get:
+      tags: [Сессии и согласие]
+      operationId: listAccounts
+      summary: Реестр зарегистрированных пользователей без медицинских данных (admin)
+      parameters: [*sessionHint, {$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}, {in: query, name: email, schema: {type: string, maxLength: 254}}, {in: query, name: role, schema: {enum: [patient, editor, admin]}}]
+      responses:
+        '200': {description: Только ID и роль. Поиск по email требует точного совпадения., content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/AccountsPage'}}}}
+        '401': *session401
+        '403': *browser403
+        '409': *changed409
+        '422': *page422
+        '503': *iam503
+  /admin/accounts/{author_id}/content:
+    get:
+      tags: [Редакция Content]
+      operationId: listAuthorContent
+      summary: Статьи, темы и комментарии автора (admin)
+      parameters: [*sessionHint, {in: path, name: author_id, required: true, schema: *id}, {$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}]
+      responses:
+        '200': {description: Редакционные и общественные материалы., content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/AuthorContentPage'}}}}
+        '401': *session401
+        '403': *browser403
+        '409': *changed409
+        '422': *page422
+        '503': *iam503
+  /content/review-queue:
+    get:
+      tags: [Редакция Content]
+      operationId: listReviewQueue
+      summary: Материалы на проверке и одобренные к публикации (admin)
+      parameters: [*sessionHint, {$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}]
+      responses:
+        '200': {description: Только текущие редакции статей и маршрутов, без удалённых., content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/ReviewQueuePage'}}}}
+        '400': *host400
+        '401': *session401
+        '403': {description: Требуется роль admin., content: *errorBody}
+        '409': *changed409
+        '422': *page422
+        '500': *internal500
+        '503': *iam503
   /content/materials:
     post:
       tags: [Редакция Content]
@@ -621,6 +723,7 @@ paths:
         '401': *session401
         '403': *patient403
         '500': *internal500
+        '503': &cabinetRead503 {description: 'Недоступен IAM или сервис кабинета. Медицинские данные не возвращаются.', content: *errorBody}
     put:
       tags: [Кабинет и дневник]
       operationId: finishOnboarding
@@ -643,8 +746,10 @@ paths:
       operationId: listDiaryEntries
       summary: Получить записи дневника
       description: Возвращает записи текущего пациента. Границы периода `from_date` и `to_date` включительны и относятся к локальным датам пациента.
-      parameters: &period [*limit, *offset, &from {$ref: '#/components/parameters/From'}, &to {$ref: '#/components/parameters/To'}]
+      parameters: [*sessionHint, *limit, *offset, &from {$ref: '#/components/parameters/From'}, &to {$ref: '#/components/parameters/To'}]
       responses:
+        '409': *changed409
+        '503': *cabinetRead503
         '200': {description: Записи дневника, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/DiaryPage'}}}}
         '400': *host400
         '401': *session401
@@ -672,9 +777,12 @@ paths:
     get:
       tags: [Кабинет и дневник]
       operationId: getDiaryEntry
+      parameters: [*sessionHint]
       summary: Прочитать запись
       description: Возвращает дату, показатели и заметку одной записи дневника по `entry_id`. Запись доступна только её владельцу.
       responses:
+        '409': *changed409
+        '503': *cabinetRead503
         '200': {description: Запись, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/DiaryEntry'}}}}
         '400': *host400
         '401': *session401
@@ -719,8 +827,10 @@ paths:
       operationId: listMedications
       summary: Получить список препаратов
       description: Возвращает препараты текущего пациента. Для каждого указана схема приёма с дозой, временем и датами.
-      parameters: &page [*limit, *offset]
+      parameters: [*sessionHint, *limit, *offset]
       responses:
+        '409': *changed409
+        '503': *cabinetRead503
         '200': {description: Препараты, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/MedicationPage'}}}}
         '400': *host400
         '401': *session401
@@ -781,9 +891,11 @@ paths:
       tags: [Препараты и приёмы]
       operationId: listDoses
       summary: Посмотреть журнал приёмов
-      description: Возвращает расписание и отметки за сегодня в часовом поясе пациента. Для другого периода передайте обе даты включительно. Фильтр `status=missed` оставляет только отмеченные пропуски.
-      parameters: [*limit, *offset, *from, *to, {in: query, name: status, schema: {enum: [scheduled, taken, missed]}}, {in: query, name: medication_id, schema: *id}]
+      description: Возвращает расписание и отметки за сегодня в часовом поясе пациента. Для другого периода передайте обе даты включительно (не более одного года между границами). Фильтр `status=missed` оставляет только отмеченные пропуски.
+      parameters: [*sessionHint, *limit, *offset, *from, *to, {in: query, name: status, schema: {enum: [scheduled, taken, missed]}}, {in: query, name: medication_id, schema: *id}]
       responses:
+        '409': *changed409
+        '503': *cabinetRead503
         '200': {description: Слоты приёма и отметки, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/DosePage'}}}}
         '400': *host400
         '401': *session401
@@ -812,9 +924,13 @@ paths:
     get:
       tags: [Напоминания и уведомления]
       operationId: getReminderSettings
+      parameters: [*sessionHint]
       summary: Проверить напоминания
       description: Показывает, включены ли напоминания, какой часовой пояс и какие каналы доставки выбраны.
       responses:
+        '409': *changed409
+        '422': {description: Некорректный UUID сессии формы, content: *errorBody}
+        '503': *cabinetRead503
         '200': {description: Настройки, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/ReminderSettings'}}}}
         '400': *host400
         '401': *session401
@@ -824,7 +940,7 @@ paths:
       tags: [Напоминания и уведомления]
       operationId: updateReminderSettings
       summary: Настроить напоминания
-      description: Сохраняет выбранные каналы и часовой пояс IANA. Чтобы отключить напоминания, передайте `false` в поле `enabled`.
+      description: Сохраняет выбранные каналы и часовой пояс IANA. Уведомления в кабинете появляются при наступлении срока только при выборе `in_app`. Настройки email и push не подтверждают внешнюю доставку. Чтобы отключить напоминания, передайте `false` в поле `enabled`.
       parameters: *cabinetCommand
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/ReminderSettings'}}}}
       responses:
@@ -842,8 +958,10 @@ paths:
       operationId: listNotifications
       summary: Получить уведомления
       description: Возвращает уведомления, уже доставленные пациенту внутри портала. Для списка непрочитанных укажите `unread=true`.
-      parameters: [*limit, *offset, {in: query, name: unread, schema: {type: boolean, default: false}, description: При true — только непрочитанные}]
+      parameters: [*sessionHint, *limit, *offset, {in: query, name: unread, schema: {type: boolean, default: false}, description: При true — только непрочитанные}]
       responses:
+        '409': *changed409
+        '503': *cabinetRead503
         '200': {description: Уведомления пациента, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/NotificationPage'}}}}
         '400': *host400
         '401': *session401
@@ -991,7 +1109,7 @@ paths:
       summary: Посмотреть темы
       description: Возвращает опубликованные темы постранично. Для чтения форума сессия не нужна.
       security: []
-      parameters: *page
+      parameters: &page [*limit, *offset]
       responses:
         '200': {description: Темы, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/TopicPage'}}}}
         '400': *host400
@@ -1002,7 +1120,7 @@ paths:
       operationId: submitTopic
       summary: Предложить тему
       description: Отправляет заголовок и текст от имени зарегистрированного участника. Тема появится на форуме только после одобрения модератором.
-      parameters: *command
+      parameters: &communityCommand [*csrf, *key, *sessionHint]
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/TopicInput'}}}}
       responses:
         '202': {description: 'Тема принята на модерацию. Успешный статус команды подтверждает приём заявки, а не публикацию темы.', headers: *receiptHeaders, content: *receiptBody}
@@ -1047,7 +1165,7 @@ paths:
       operationId: submitPost
       summary: Ответить в теме
       description: Отправляет ответ зарегистрированного участника на проверку. Другие читатели увидят его только после одобрения модератором.
-      parameters: *command
+      parameters: *communityCommand
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/PostInput'}}}}
       responses:
         '202': {description: 'Проверьте `status_url`: `NOT_FOUND` означает, что тема не существует, скрыта или ещё не опубликована. Успех означает отправку ответа на модерацию.', headers: *receiptHeaders, content: *receiptBody}
@@ -1064,7 +1182,7 @@ paths:
       operationId: flagContent
       summary: Подать жалобу
       description: Зарегистрированный участник указывает опубликованную тему или ответ и причину жалобы. Материал не скрывается автоматически.
-      parameters: *command
+      parameters: *communityCommand
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/Flag'}}}}
       responses:
         '202': {description: 'Проверьте `status_url`. Если тема или ответ не найдены среди опубликованных, команда будет отклонена с `NOT_FOUND`.', headers: *receiptHeaders, content: *receiptBody}
@@ -1080,8 +1198,8 @@ paths:
       tags: [Модерация]
       operationId: listModerationCases
       summary: Открыть очередь модерации
-      description: Возвращает модератору открытые заявки на публикацию и жалобы. Для каждого обращения указана версия, необходимая для принятия решения.
-      parameters: *page
+      description: Возвращает модератору открытые заявки на публикацию и жалобы. Для каждого обращения указана версия, необходимая для принятия решения. Модерация требует действующей роли admin в IAM.
+      parameters: [*limit, *offset, *sessionHint]
       responses:
         '200': {description: Очередь на решение, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/ModerationPage'}}}}
         '400': *host400
@@ -1096,7 +1214,7 @@ paths:
       operationId: moderateContent
       summary: Принять решение
       description: Модератор указывает версию обращения и причину решения. Публикацию можно одобрить или отклонить; по жалобе — скрыть материал или отклонить жалобу.
-      parameters: *command
+      parameters: *communityCommand
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/Decision'}}}}
       responses:
         '202': {description: 'Проверьте `status_url`: `NOT_FOUND` — обращение уже закрыто, не найдено или тема ответа недоступна; `CASE_VERSION_CONFLICT` — версия обращения изменилась; `INVALID_MODERATION_ACTION` — действие не подходит для этого вида обращения.', headers: *receiptHeaders, content: *receiptBody}

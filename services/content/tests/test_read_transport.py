@@ -138,11 +138,39 @@ class ReadTransport(TransportFixture, unittest.TestCase):
         self.iam.stop(0).wait()
         self.denied(client.GetCurrentArticle, self.request(cmd, 'admin'), grpc.StatusCode.UNAVAILABLE, metadata=self.metadata('admin'))
 
+    def test_community_revoked_session_at_consumption(self):
+        import json
+        from services.content.messaging import ContentConsumer, Record, HEADER, envelope_for
+        from services.content.command_auth import sign_record, load_command_key
+        cmd = command()
+        cmd.community.action, cmd.community.target_id = 'moderateContent', str(uuid7())
+        cmd.community.decision, cmd.community.reason, cmd.community.expected_version = 'approve', 'Test', 1
+        cmd.metadata.actor.CopyFrom(self.logins['admin'].principal.actor)
+        key = load_command_key(self.command_key_file)
+        topic = os.environ['CONTENT_TEST_TOPIC_PREFIX'] + '.commands'
+        envelope = envelope_for(cmd, 'community')
+        record = sign_record(Record(topic, 'community:' + cmd.metadata.command_id, cmd.SerializeToString(),
+                                    [(HEADER, json.dumps(envelope).encode())], 0, 0), key)
+        handler = ContentConsumer(self.store, self.workflow, command_key=key, topic=topic)
+        self.authority.end(self.logins['admin'].access_token)
+        handler.handle(record)
+        handler.handle(record)
+        with self.store.transaction() as tx:
+            tx.cursor.execute('SELECT outcome FROM community_operations WHERE id=%s', (cmd.metadata.operation_id,))
+            outcome = tx.cursor.fetchone()[0]
+            self.assertEqual(outcome['error']['code'], 'ACCESS_DENIED')
+            self.assertEqual(outcome['resources'], [])
+        with self.authority.transaction() as cur:
+            cur.execute('SELECT allowed FROM access_audit WHERE command_id=%s', (cmd.metadata.command_id,))
+            self.assertEqual(cur.fetchall(), ([False],))
+
     def test_http_bff_commands_and_published_reads(self):
         root = Path(__file__).resolve().parents[3]
         binary = root / '.superpowers/mis34-go' / ('content-http.test.exe' if sys.platform == 'win32' else 'content-http.test')
         env = {**os.environ, **host_go_build_env()}
-        subprocess.run(['docker', 'run', '--rm', *go_container_args(root),
+        local = os.environ.get('COMMUNITY_LOCAL_GO') == '1'
+        if not local:
+            subprocess.run(['docker', 'run', '--rm', *go_container_args(root),
                         '-e', 'GOOS', '-e', 'GOARCH', '-e', 'CGO_ENABLED',
                         os.environ['CONTENT_TEST_GO_IMAGE'], 'go', 'test', '-c', '-o', '/src/.superpowers/mis34-go/' + binary.name, './app'],
                        check=True, env=env)
@@ -155,13 +183,15 @@ class ReadTransport(TransportFixture, unittest.TestCase):
         workers = [Thread(target=target, args=(stopped,), daemon=True) for target in (transport.consume, transport.publish)]
         for worker in workers: worker.start()
         try:
-            subprocess.run([str(binary), '-test.v', '-test.run=^(TestContentHTTPFlow|TestLegacyContentHTTPContract)$', '-test.timeout=120s'],
+            args = (['go', 'test', './app', '-v', '-count=1', '-run=^TestCommunityHTTPFlow$'] if local else
+                    [str(binary), '-test.v', '-test.run=^(TestCommunityHTTPFlow|TestContentHTTPFlow|TestLegacyContentHTTPContract)$', '-test.timeout=120s'])
+            subprocess.run(args,
                            cwd=root / 'services/bff', check=True, env={**os.environ,
                            'CONTENT_TEST_COMMAND_KEY_FILE': self.command_key_file,
                            'CONTENT_TEST_LEGACY_MATERIAL': os.environ['CONTENT_TEST_LEGACY_MATERIAL'],
                            'CONTENT_HTTP_ADDRESS': f'localhost:{self.port}', 'CONTENT_HTTP_IAM': f'localhost:{self.iam_port}',
                            'CONTENT_HTTP_TLS': str(self.tls / 'bff'), 'CONTENT_HTTP_EDITOR_EMAIL': self.emails['editor'],
-                           'CONTENT_HTTP_ADMIN_EMAIL': self.emails['admin']})
+                           'CONTENT_HTTP_PATIENT_EMAIL': self.emails['patient'], 'CONTENT_HTTP_ADMIN_EMAIL': self.emails['admin']})
         finally:
             stopped.set()
             for worker in workers: worker.join(15)

@@ -6,9 +6,11 @@ import { t } from '@shared/i18n'
 import { resultRoute } from '@shared/routes'
 import { RequestStatus } from '@shared/ui/RequestStatus'
 
-type Profile = Awaited<ReturnType<typeof bff.profile>>
+import { PatientJournal } from './PatientJournal'
 
-type ProfileAction = {
+export type Profile = Awaited<ReturnType<typeof bff.profile>>
+
+export type ProfileAction = {
   session: string
   busy: boolean
   save: (task: Command<unknown>) => void
@@ -60,18 +62,25 @@ function ProfileForm({
   )
 }
 
-function MedicationForm({ session, busy, save }: ProfileAction) {
+function MedicationForm({
+  session,
+  busy,
+  save,
+  medicine,
+}: ProfileAction & { medicine?: Profile['medications'][number] }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     save(
-      bff.addMedication(
-        session,
-        String(fields.get('name')),
-        String(fields.get('dose')),
-        String(fields.get('time')),
-        String(fields.get('start')),
-      ),
+      bff.saveMedication(session, medicine?.medication_id ?? '', {
+        name: String(fields.get('name')),
+        dose_text: String(fields.get('dose')),
+        local_times: String(fields.get('time'))
+          .split(',')
+          .map((t) => t.trim()),
+        starts_on: String(fields.get('start')),
+        ends_on: String(fields.get('end')) || undefined,
+      }),
     )
   }
 
@@ -79,19 +88,48 @@ function MedicationForm({ session, busy, save }: ProfileAction) {
     <form className="cabinet-form" onSubmit={submit}>
       <label className="cabinet-field">
         {t('cabinet.drugName')}
-        <input name="name" maxLength={200} required />
+        <input
+          name="name"
+          defaultValue={medicine?.regimen.name}
+          maxLength={200}
+          required
+        />
       </label>
       <label className="cabinet-field">
         {t('cabinet.dose')}
-        <input name="dose" maxLength={200} required />
+        <input
+          name="dose"
+          defaultValue={medicine?.regimen.dose_text}
+          maxLength={200}
+          required
+        />
       </label>
       <label className="cabinet-field">
         {t('cabinet.time')}
-        <input type="time" name="time" required />
+        (ЧЧ:ММ, через запятую)
+        <input
+          name="time"
+          defaultValue={medicine?.regimen.local_times.join(', ')}
+          placeholder="08:00, 20:00"
+          required
+        />
       </label>
       <label className="cabinet-field">
         {t('cabinet.start')}
-        <input type="date" name="start" required />
+        <input
+          type="date"
+          name="start"
+          defaultValue={medicine?.regimen.starts_on}
+          required
+        />
+      </label>
+      <label>
+        Последний день (необязательно)
+        <input
+          type="date"
+          name="end"
+          defaultValue={medicine?.regimen.ends_on}
+        />
       </label>
       <button className="cabinet-form__submit" type="submit" disabled={busy}>
         {t('cabinet.saveDrug')}
@@ -104,6 +142,7 @@ function Medications({
   medications,
   ...action
 }: ProfileAction & { medications: Profile['medications'] }) {
+  const [editing, setEditing] = useState('')
   return (
     <section className="cabinet-section" aria-labelledby="cabinet-medications">
       <h2 id="cabinet-medications">{t('cabinet.medications')}</h2>
@@ -113,6 +152,34 @@ function Medications({
             <li key={medication_id}>
               <strong>{regimen.name}</strong>
               <span>{regimen.dose_text}</span>
+              <button
+                type="button"
+                aria-expanded={editing === medication_id}
+                onClick={() =>
+                  setEditing(editing === medication_id ? '' : medication_id)
+                }
+              >
+                Изменить схему
+              </button>
+              {editing === medication_id && (
+                <div>
+                  <MedicationForm
+                    {...action}
+                    medicine={{ medication_id, regimen }}
+                  />
+                  <button
+                    type="button"
+                    disabled={action.busy}
+                    onClick={() =>
+                      action.save(
+                        bff.stopMedication(action.session, medication_id),
+                      )
+                    }
+                  >
+                    Остановить расписание
+                  </button>
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -200,6 +267,7 @@ export function PatientData({ session }: { session: string }) {
     ),
   )
   const change = useBffCommand<void>()
+  const [confirmWithdrawal, setConfirmWithdrawal] = useState(false)
   function save(task: Command<unknown>) {
     void change.run(async (signal, pending) => {
       await task(signal, pending)
@@ -232,6 +300,34 @@ export function PatientData({ session }: { session: string }) {
             medications={profile.state.data.medications}
             {...action}
           />
+          <PatientJournal {...action} profile={profile.state.data} />
+          <section aria-label="Медицинское согласие">
+            <p>
+              После отзыва во всех ваших сессиях закроется доступ к медицинским
+              данным кабинета и врачебным отчётам.
+            </p>
+            <label>
+              <input
+                type="checkbox"
+                checked={confirmWithdrawal}
+                disabled={change.busy}
+                onChange={(event) => setConfirmWithdrawal(event.target.checked)}
+              />
+              Подтверждаю отзыв согласия на обработку медицинских данных
+            </label>
+            <button
+              type="button"
+              disabled={!confirmWithdrawal || change.busy}
+              onClick={() =>
+                void change.run(
+                  (signal) => bff.withdrawConsent(session, signal),
+                  false,
+                )
+              }
+            >
+              Отозвать согласие
+            </button>
+          </section>
         </div>
       ) : (
         <RequestStatus {...profile.state} onRetry={profile.reload} />

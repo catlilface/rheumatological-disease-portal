@@ -1,10 +1,27 @@
 import type {
   Answer,
+  CabinetPage,
+  Dose,
+  Notice,
+  DiaryData,
+  DiaryEntry,
+  Regimen,
   Article,
   ArticlePage,
   Explanation,
+  EditorialBody,
+  EditorialTransition,
+  CommunityMessage,
+  CommunityPage,
+  ModerationCase,
+  MaterialRevision,
   Material,
   MedicalDataPolicy,
+  SiteCatalog,
+  SiteChange,
+  ReportSpec,
+  ReportInfo,
+  ShareInfo,
   Operation,
   Principal,
   Receipt,
@@ -24,6 +41,8 @@ const segment = encodeURIComponent
 const resultPath = ({ result_id, version }: ResultRef) =>
   '/results/' + segment(result_id) + '/versions/' + segment(String(version))
 const screeningPath = (id: string) => '/screenings/' + segment(id)
+const materialsPath = '/content/materials'
+const materialPath = (id: string) => materialsPath + '/' + segment(id)
 
 export class BffError extends Error {
   readonly code: string
@@ -85,7 +104,7 @@ export function createBffClient(
     try {
       response = await fetcher(url, {
         ...init,
-        credentials: 'include',
+        credentials: init?.credentials ?? 'include',
         redirect: 'error',
         cache: 'no-store',
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
@@ -204,17 +223,45 @@ export function createBffClient(
       const { receipt } = accepted
       let { delay } = accepted
       const statusUrl = bffPath(receipt.status_url)
-      if (!statusUrl.startsWith(prefix + '/operations/')) {
+      const owners: Record<string, string> = {
+        content: 'content',
+        community: 'community',
+        moderation: 'community',
+        screenings: 'screening',
+        surveys: 'screening',
+        me: 'cabinet',
+        results: 'ai',
+        reports: path === '/reports' ? 'reporting' : 'files',
+      }
+      const owner = owners[path.split('/')[1]]
+      if (
+        !owner ||
+        statusUrl !==
+          `${prefix}/operations/${owner}/${segment(receipt.operation_id)}`
+      ) {
         throw new BffError('INVALID_BFF_URL', 0, false)
       }
       onPending()
       for (let attempt = 0; attempt < 30; attempt += 1) {
         if (delay) await wait(Math.min(delay, 15_000), signal)
-        const operation = await json<Operation>(
-          await request(statusUrl, signal, {
+        let response: Response
+        try {
+          response = await request(statusUrl, signal, {
             headers: sessionHeaders(session),
-          }),
-        )
+          })
+        } catch (error) {
+          // Broker acknowledgement can precede the owner's operation commit.
+          if (
+            owner === 'ai' ||
+            !(error instanceof BffError) ||
+            error.status !== 404 ||
+            error.code !== 'NOT_FOUND'
+          )
+            throw error
+          delay = Math.max(1000, delay)
+          continue
+        }
+        const operation = await json<Operation>(response)
         if (operation.operation_id !== receipt.operation_id)
           throw new BffError('INVALID_RESPONSE')
         switch (operation.state) {
@@ -260,6 +307,81 @@ export function createBffClient(
   }
 
   return {
+    communityTopic: (id: string, signal: AbortSignal) =>
+      get<CommunityMessage>('/community/topics/' + segment(id), signal),
+    messages: (
+      topic: string | undefined,
+      offset: number,
+      signal: AbortSignal,
+    ) =>
+      get<CommunityPage<CommunityMessage>>(
+        '/community/topics' +
+          (topic ? '/' + segment(topic) + '/posts' : '') +
+          '?offset=' +
+          offset,
+        signal,
+      ),
+    moderationCases: (offset: number, session: string, signal: AbortSignal) =>
+      get<CommunityPage<ModerationCase>>(
+        '/moderation/cases?offset=' + offset,
+        signal,
+        session,
+      ),
+    submitMessage: (
+      topic: string | undefined,
+      body: string,
+      title: string,
+      session: string,
+    ) =>
+      topic
+        ? command(
+            '/community/topics/' + segment(topic) + '/posts',
+            { body },
+            'POST',
+            session,
+          )
+        : command('/community/topics', { title, body }, 'POST', session),
+    flagMessage: (
+      target: { kind: 'topic' | 'post'; id: string },
+      reason: string,
+      session: string,
+    ) => command('/community/flags', { target, reason }, 'POST', session),
+    decideCase: (
+      id: string,
+      action: string,
+      reason: string,
+      expected_version: number,
+      session: string,
+    ) =>
+      command(
+        '/moderation/cases/' + segment(id) + '/decision',
+        { action, reason, expected_version },
+        'PUT',
+        session,
+      ),
+    createReport: (spec: ReportSpec, session?: string) =>
+      command('/reports', spec, 'POST', session),
+    report: (id: string, signal: AbortSignal) =>
+      get<ReportInfo>('/reports/' + segment(id), signal),
+    issueShare: (id: string) => command('/reports/' + segment(id) + '/shares'),
+    share: (id: string, share: string, signal: AbortSignal) =>
+      get<ShareInfo>(
+        '/reports/' + segment(id) + '/shares/' + segment(share),
+        signal,
+      ),
+    revokeShare: (id: string, share: string) =>
+      command(
+        '/reports/' + segment(id) + '/shares/' + segment(share),
+        undefined,
+        'DELETE',
+      ),
+    async redeemShare(token: string, signal: AbortSignal) {
+      const { path, init } = post('/shared-reports/download', { token })
+      const resp = await send(path, signal, { ...init, credentials: 'omit' })
+      if (resp.headers.get('Content-Type') !== 'application/pdf')
+        throw new BffError('INVALID_RESPONSE')
+      return resp.blob()
+    },
     ensureSession: (): Command<Principal> => sessionResolver(true),
     principal: (signal: AbortSignal) => get<Principal>('/auth/session', signal),
     medicalDataPolicy: (signal: AbortSignal) =>
@@ -305,6 +427,27 @@ export function createBffClient(
       notifySessionChange(true)
       return principal
     },
+    async setRole(
+      session: string,
+      email: string,
+      role: string,
+      signal: AbortSignal,
+    ) {
+      const { path, init } = post(
+        '/admin/account-role',
+        { email, role },
+        undefined,
+        session,
+      )
+      await request(path, signal, { ...init, method: 'PUT' })
+    },
+    async withdrawConsent(session: string, signal: AbortSignal) {
+      await request(prefix + '/me/medical-data-consent', signal, {
+        method: 'DELETE',
+        headers: { 'X-Portal-Request': '1', ...sessionHeaders(session) },
+      })
+      notifySessionChange(true)
+    },
     async signOut(session: string, signal: AbortSignal) {
       await request(prefix + '/auth/session', signal, {
         method: 'DELETE',
@@ -342,6 +485,67 @@ export function createBffClient(
         'POST',
         session,
       ),
+    saveMedication: (session: string, id: string, body: Regimen) =>
+      command(
+        '/me/medications' + (id ? '/' + segment(id) : ''),
+        body,
+        id ? 'PUT' : 'POST',
+        session,
+      ),
+    stopMedication: (session: string, id: string) =>
+      command('/me/medications/' + segment(id), undefined, 'DELETE', session),
+    doses: (session: string, offset: number, signal: AbortSignal, day = '') =>
+      get<CabinetPage<Dose>>(
+        '/me/doses?offset=' +
+          offset +
+          (day
+            ? '&from_date=' + segment(day) + '&to_date=' + segment(day)
+            : ''),
+        signal,
+        session,
+      ),
+    markDose: (session: string, id: string, status: 'taken' | 'missed') =>
+      command(
+        '/me/doses/' + segment(id) + '/intake',
+        { status },
+        'PUT',
+        session,
+      ),
+    diary: (session: string, offset: number, signal: AbortSignal) =>
+      get<CabinetPage<DiaryEntry>>(
+        '/me/diary-entries?offset=' + offset,
+        signal,
+        session,
+      ),
+    saveDiary: (session: string, id: string, body: DiaryData) =>
+      command(
+        '/me/diary-entries' + (id ? '/' + segment(id) : ''),
+        body,
+        id ? 'PUT' : 'POST',
+        session,
+      ),
+    deleteDiary: (session: string, id: string) =>
+      command('/me/diary-entries/' + segment(id), undefined, 'DELETE', session),
+    saveSettings: (session: string, enabled: boolean, timezone: string) =>
+      command(
+        '/me/reminder-settings',
+        { enabled, timezone, channels: enabled ? ['in_app'] : [] },
+        'PUT',
+        session,
+      ),
+    notices: (session: string, offset: number, signal: AbortSignal) =>
+      get<CabinetPage<Notice>>(
+        '/me/notifications?offset=' + offset,
+        signal,
+        session,
+      ),
+    readNotice: (session: string, id: string) =>
+      command(
+        '/me/notifications/' + segment(id) + '/read',
+        undefined,
+        'PUT',
+        session,
+      ),
     profile: (session: string, signal: AbortSignal) =>
       get<{
         name?: string
@@ -350,7 +554,7 @@ export function createBffClient(
         diagnosis: string | null
         medications: {
           medication_id: string
-          regimen: { name: string; dose_text: string }
+          regimen: Regimen
         }[]
       }>('/me/onboarding', signal, session),
     history: (session: string, offset: number, signal: AbortSignal) =>
@@ -359,11 +563,7 @@ export function createBffClient(
         signal,
         session,
       ),
-    survey: (
-      signal: AbortSignal,
-      id = 'rheuma_screening_v1',
-      weights?: string,
-    ) =>
+    survey: (signal: AbortSignal, id = 'current', weights?: string) =>
       get<Survey>(
         '/surveys/' +
           segment(id) +
@@ -372,11 +572,29 @@ export function createBffClient(
       ),
     screening: (id: string, signal: AbortSignal) =>
       get<Screening>(screeningPath(id), signal),
+    publishSurvey: (
+      session: string,
+      definition: string,
+      version: string,
+      disclaimer: string,
+    ) =>
+      command(
+        '/surveys/publications',
+        {
+          definition_json: definition,
+          disclaimer_version: version,
+          disclaimer,
+        },
+        'POST',
+        session,
+      ),
     start: (body: Start) => command('/screenings', body),
     answer: (id: string, body: Answer) =>
       command(screeningPath(id) + '/answers', body),
     continueScreening: (id: string, body: Revision) =>
       command(screeningPath(id) + '/continuations', body),
+    abandon: (id: string, body: Revision) =>
+      command(screeningPath(id) + '/abandonments', body),
     complete: (id: string, body: Revision) =>
       command(screeningPath(id) + '/completions', body),
     result: (ref: ResultRef, signal: AbortSignal) =>
@@ -385,6 +603,97 @@ export function createBffClient(
       get<Explanation>(resultPath(ref) + '/explanation', signal),
     requestExplanation: (ref: ResultRef) =>
       command(resultPath(ref) + '/explanation'),
+    site: async (signal: AbortSignal) =>
+      (
+        await json<{ settings: SiteCatalog }>(
+          await send(prefix + '/content/site-settings', signal, {
+            credentials: 'omit',
+          }),
+        )
+      ).settings,
+    publishSetting: (session: string, setting: SiteChange) =>
+      command('/content/site-settings', setting, 'POST', session),
+    accounts: (
+      session: string,
+      email: string,
+      role: string,
+      offset: number,
+      signal: AbortSignal,
+    ) => {
+      const q = new URLSearchParams({ limit: '20', offset: String(offset) })
+      if (email) q.set('email', email)
+      if (role) q.set('role', role)
+      return get<CabinetPage<{ id: string; role: string }>>(
+        '/admin/accounts?' + q,
+        signal,
+        session,
+      )
+    },
+    authorContent: (
+      session: string,
+      id: string,
+      offset: number,
+      signal: AbortSignal,
+    ) =>
+      get<
+        CabinetPage<{
+          id: string
+          kind: string
+          title: string
+          body: string
+          status: string
+        }>
+      >(
+        '/admin/accounts/' + segment(id) + '/content?limit=20&offset=' + offset,
+        signal,
+        session,
+      ),
+    reviewQueue: (session: string, offset: number, signal: AbortSignal) =>
+      get<{
+        items: {
+          material_id: string
+          title: string
+          status: 'approved' | 'under_review'
+        }[]
+        total: number
+      }>('/content/review-queue?limit=20&offset=' + offset, signal, session),
+    material: (
+      session: string,
+      id: string,
+      version: number | undefined,
+      signal: AbortSignal,
+    ) =>
+      get<MaterialRevision>(
+        materialPath(id) +
+          (version === undefined ? '' : '/versions/' + version),
+        signal,
+        session,
+      ),
+    createMaterial: (session: string, content: EditorialBody) =>
+      command(materialsPath, { content }, 'POST', session),
+    updateMaterial: (
+      session: string,
+      r: MaterialRevision,
+      content: EditorialBody,
+    ) =>
+      command(
+        materialPath(r.material_id),
+        { content, expected_version: r.version },
+        'PUT',
+        session,
+      ),
+    transitionMaterial: (
+      session: string,
+      r: MaterialRevision,
+      transition: EditorialTransition,
+    ) =>
+      command(
+        materialPath(r.material_id) +
+          (transition === 'delete' ? '' : '/' + transition),
+        { expected_version: r.version },
+        transition === 'delete' ? 'DELETE' : 'POST',
+        session,
+      ),
     articles: (offset: number, signal: AbortSignal) =>
       get<ArticlePage>('/knowledge-base/articles?offset=' + offset, signal),
     article: (slug: string, signal: AbortSignal) =>

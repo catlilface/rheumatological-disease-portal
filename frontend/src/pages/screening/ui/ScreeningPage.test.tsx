@@ -5,7 +5,7 @@ import type { Principal, Screening, Survey } from '@shared/api/contracts'
 import { t } from '@shared/i18n'
 import { ScreeningPage, ScreeningSessionPage } from './ScreeningPage'
 
-const surveyPath = '/api/v1/surveys/rheuma_screening_v1'
+const surveyPath = '/api/v1/surveys/current'
 const guestPath = '/api/v1/auth/guest-sessions'
 const screeningsPath = '/api/v1/screenings'
 const operationId = 'c41b1ed3-3004-4372-9e09-d649df9ebc22'
@@ -157,7 +157,7 @@ function renderIntro({
             : [],
           result: null,
         } satisfies Screening)
-      case `GET ${surveyPath}?weights_version=${survey.weights_version}`:
+      case `GET /api/v1/surveys/${survey.survey_id}?weights_version=${survey.weights_version}`:
         return Response.json(survey)
       default:
         throw new Error(`Unexpected request ${path}`)

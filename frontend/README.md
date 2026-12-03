@@ -139,7 +139,9 @@ docker run --rm -p 8080:80 rheumatology-portal-frontend
 docker run --rm -p 8080:80 --env-file ../.env rheumatology-portal-frontend
 ```
 
-Конфиг собирается при старте контейнера из `nginx.conf.template` (envsubst из официального образа nginx).
+`PORTAL_ADMIN_PATH` в корневом `.env` задаёт адрес администрирования (`/admin` по умолчанию, например `/staff/console`). Vite читает его при старте. В образе Nginx адрес подставляется при запуске контейнера без пересборки; доступ к API проверяет сервер.
+
+Конфиг собирается при старте контейнера из `nginx.conf.template` (envsubst из официального образа nginx). Ссылки `/policy/<slug>` ведут к действующей редакции из BFF; `/policy/<slug>.pdf` хранит неизменяемый исходный файл.
 
 ### Интеграционные тесты nginx
 

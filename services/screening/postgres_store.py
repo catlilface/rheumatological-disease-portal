@@ -43,6 +43,7 @@ def _read_result(row) -> StoredResult | None:
     try:
         values = dict(snapshot)
         disclaimer = values.pop("disclaimer")
+        disclaimer_version = values.pop("disclaimer_version", "")
         created_at = datetime.fromisoformat(values.pop("created_at"))
         values["level"] = values["level"].lower()
         if values["matched_range"] is not None:
@@ -56,7 +57,7 @@ def _read_result(row) -> StoredResult | None:
         raise ResultSnapshotUnavailable(str(subject_id)) from exc
     return StoredResult(
         str(result_id), version, str(session_id), str(subject_id),
-        disclaimer, created_at, calculation,
+        disclaimer, created_at, calculation, disclaimer_version,
     )
 
 
@@ -77,13 +78,14 @@ class PostgresScreeningStore(ScreeningStore):
                 connection.rollback()
                 raise
 
+    @contextmanager
+    def read_transaction(self):
+        with self.transaction() as tx:
+            tx.cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+            yield tx
+
     def publish(self, path: str | Path, *, disclaimer_version: str, disclaimer: str) -> None:
         definition = load_rules(path)
-        version = definition["weights_version"]
-        if not disclaimer_version.strip() or not disclaimer.strip():
-            raise RuleConfigError(version, "$.disclaimer", "published rules require a versioned disclaimer")
-        if definition.pop("disclaimer", disclaimer) != disclaimer:
-            raise RuleConfigError(version, "$.disclaimer", "definition and publication disclaimer differ")
         with self.transaction() as transaction:
             transaction.publish_questionnaire(definition, disclaimer_version, disclaimer)
 
@@ -96,20 +98,23 @@ class _PostgresTransaction:
         self.cursor.execute(query, args)
         return self.cursor.fetchone()
 
-    def publish_questionnaire(self, definition: dict, disclaimer_version: str, disclaimer: str) -> None:
+    def publish_questionnaire(self, definition: dict, disclaimer_version: str, disclaimer: str) -> tuple[str, bool]:
+        definition = dict(definition)
         survey = definition["id"]
         version = definition["weights_version"]
+        if not disclaimer_version.strip() or not disclaimer.strip() or definition.pop('disclaimer', disclaimer) != disclaimer:
+            raise RuleConfigError(version, '$.disclaimer', 'provide the matching versioned disclaimer')
         self.cursor.execute("SELECT pg_advisory_xact_lock(3303, hashtext(%s))", (survey,))
         self.cursor.execute(
             """
-            SELECT weights_version, disclaimer_version, definition
+            SELECT weights_version, disclaimer_version, definition, id
               FROM questionnaire_versions
              WHERE survey_code=%s AND (weights_version=%s OR disclaimer_version=%s)
             """,
             (survey, version, disclaimer_version),
         )
-        already_published = False
-        for saved_version, saved_disclaimer_version, document in self.cursor.fetchall():
+        existing = None
+        for saved_version, saved_disclaimer_version, document, row_id in self.cursor.fetchall():
             saved_rules = dict(document)
             saved_disclaimer = saved_rules.pop("disclaimer", None)
             if saved_version == version:
@@ -118,15 +123,13 @@ class _PostgresTransaction:
             if saved_disclaimer_version == disclaimer_version and saved_disclaimer != disclaimer:
                 raise RuleConfigError(version, "$.disclaimer", "published wording requires a new disclaimer version")
             if (saved_version, saved_disclaimer_version) == (version, disclaimer_version):
-                already_published = True
-        if not already_published:
-            self.cursor.execute(
-                """
-                INSERT INTO questionnaire_versions(survey_code, weights_version, disclaimer_version, definition)
-                VALUES (%s, %s, %s, %s::jsonb)
-                """,
-                (survey, version, disclaimer_version, json.dumps({**definition, "disclaimer": disclaimer})),
-            )
+                existing = str(row_id)
+        if existing:
+            return existing, False
+        row = self._one('''INSERT INTO questionnaire_versions(survey_code, weights_version, disclaimer_version, definition)
+                           VALUES (%s, %s, %s, %s::jsonb) RETURNING id''',
+                        (survey, version, disclaimer_version, json.dumps({**definition, 'disclaimer': disclaimer})))
+        return str(row[0]), True
 
     def get_questionnaire(
         self, survey_id: str, version: str | None = None, disclaimer_version: str | None = None,
@@ -272,10 +275,21 @@ class _PostgresTransaction:
             (version, version, identifier, version),
         ))
 
+    def list_results(self, subject, limit, offset):
+        # Same snapshot for count and page, including offsets past the last item.
+        total, = self._one('''SELECT coalesce(sum(r.version),0) FROM screening_results r
+            JOIN screening_sessions s ON s.id=r.session_id WHERE s.owner_id=%s''', (UUID(subject),))
+        self.cursor.execute('''SELECT r.id, rev.n, r.session_id, s.owner_id, r.revisions->(rev.n-1)
+            FROM screening_results r JOIN screening_sessions s ON s.id=r.session_id
+            CROSS JOIN LATERAL generate_series(1,r.version) rev(n)
+            WHERE s.owner_id=%s ORDER BY r.id DESC, rev.n DESC LIMIT %s OFFSET %s''', (UUID(subject), limit, offset))
+        return int(total), [_read_result(row) for row in self.cursor.fetchall()]
+
     def put_result(self, result: StoredResult) -> None:
         snapshot = asdict(result.calculation)
         snapshot["level"] = result.calculation.level.upper()
         snapshot["disclaimer"] = result.disclaimer
+        snapshot["disclaimer_version"] = result.disclaimer_version
         snapshot["created_at"] = result.created_at.isoformat()
         revision = json.dumps([snapshot])
         if result.version == 1:
@@ -320,7 +334,7 @@ class _PostgresTransaction:
             return OperationReservation(str(command_id))
         return StoredOperation(
             operation_id, str(command_id), outcome["subject_id"],
-            bytes.fromhex(outcome["fingerprint"]), bytes.fromhex(outcome["response"]),
+            bytes.fromhex(outcome["fingerprint"]), bytes.fromhex(outcome["response"]), outcome.get('publication', False),
         )
 
     def put_operation(self, operation: StoredOperation, *, session: StoredSession | None = None) -> None:
@@ -345,6 +359,7 @@ class _PostgresTransaction:
             "subject_id": operation.subject_id,
             "fingerprint": operation.fingerprint.hex(),
             "response": operation.response.hex(),
+            "publication": operation.publication,
         }
         if session is not None:
             screening["session"] = {

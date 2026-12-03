@@ -20,8 +20,8 @@ func (p Postgres) Lookup(ctx context.Context, id, subject string) (documents.Doc
 	var digest []byte
 	err := p.DB.QueryRowContext(ctx, `
 		SELECT f.id::text, f.owner_id::text, f.object_key, f.report_id::text,
-		       f.source_result_id::text, f.source_result_version, f.filename,
-		       f.media_type, f.size_bytes, f.created_at, f.sha256, g.expires_at, g.revoked
+		       coalesce(f.source_result_id::text,''), coalesce(f.source_result_version,0), f.filename,
+		       f.media_type, f.size_bytes, f.created_at, f.sha256, g.expires_at, g.revoked, f.doctor
 		FROM public.stored_files f
 		LEFT JOIN LATERAL (
 			SELECT expires_at, revoked_at IS NOT NULL AS revoked
@@ -31,7 +31,7 @@ func (p Postgres) Lookup(ctx context.Context, id, subject string) (documents.Doc
 		) g ON true
 		WHERE f.id = $1::uuid`, id, subject).Scan(
 		&doc.ID, &doc.OwnerID, &doc.ObjectKey, &doc.ReportID, &doc.ResultID,
-		&doc.ResultVersion, &doc.Filename, &doc.MediaType, &doc.Size, &doc.CreatedAt, &digest, &expiry, &revoked,
+		&doc.ResultVersion, &doc.Filename, &doc.MediaType, &doc.Size, &doc.CreatedAt, &digest, &expiry, &revoked, &doc.Doctor,
 	)
 	var postgresError *pgconn.PgError
 	if errors.Is(err, sql.ErrNoRows) || errors.As(err, &postgresError) && postgresError.Code == "22P02" {

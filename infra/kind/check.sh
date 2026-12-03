@@ -2,7 +2,13 @@
 # Fresh disposable cluster. Existing Compose containers and kube-contexts are untouched.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# Prefer the project's Python to the older system interpreter shipped by macOS.
+if [[ -x packages/service-runtime/.venv/bin/python3 ]]; then
+  export PATH="$PWD/packages/service-runtime/.venv/bin:$PATH"
+fi
 for tool in docker kind kubectl python3 openssl; do command -v "$tool" >/dev/null; done
+# Fail before building images or creating a cluster if the importer cannot run.
+python3 infra/content_setup.py --help >/dev/null
 mkdir -p .secrets
 work=$(mktemp -d "$PWD/.secrets/kind-check.XXXXXXXX")
 case $(uname -s) in
@@ -31,12 +37,12 @@ cleanup() {
 }
 trap cleanup EXIT
 sh infra/db/prepare.sh
-if [[ ${SKIP_BUILD:-0} != 1 ]]; then docker compose build; fi
+if [[ ${SKIP_BUILD:-0} != 1 ]]; then docker compose --profile legacy build; fi
 # kind load docker-image can encounter incomplete multi-arch indices on Docker Desktop.
 # Export only the node's platform, including infrastructure images for offline node startup.
-images=(rdp-bff:mvp rdp-iam:mvp rdp-screening:mvp rdp-content:mvp rdp-reporting:mvp rdp-files:mvp rdp-ai:mvp
+images=(rdp-documents:mvp rdp-bff:mvp rdp-iam:mvp rdp-screening:mvp rdp-content:mvp rdp-reporting:mvp rdp-files:mvp rdp-ai:mvp
   postgres:18.7-alpine3.23 apache/kafka:4.4.0 chrislusf/seaweedfs:4.54 qdrant/qdrant:v1.20.2 ghcr.io/amacneil/dbmate:2.38.2
-  cloudnativelabs/kube-router:v2.12.0)
+  valkey/valkey:9.2.1-alpine cloudnativelabs/kube-router:v2.12.0)
 for image in "${images[@]}"; do docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"; done
 platform=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
 docker save --platform "$platform" -o "$work/images.tar" "${images[@]}"
@@ -50,6 +56,10 @@ rm "$work/images.tar"
 kubectl apply -f infra/kind/network-policy.yaml
 kubectl -n kube-system rollout status daemonset/kube-router --timeout=180s
 bash infra/k8s/up.sh
+kubectl -n rdp-mvp exec -i deploy/screening -- python - --disposable-test-db < infra/tests/seed-screening.py
+# Standalone legacy probes remain test fixtures, not production deployments.
+kubectl -n rdp-mvp apply -f infra/k8s/files.yaml
+kubectl -n rdp-mvp rollout status deploy/files --timeout=180s
 bash infra/k8s/check-db.sh
 bash infra/check-transport.sh k8s
 kubectl -n rdp-mvp port-forward --address=127.0.0.1 svc/bff 0:8000 >"$work/port-forward.log" 2>&1 &

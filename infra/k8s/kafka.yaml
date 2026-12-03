@@ -78,7 +78,9 @@ spec:
           values:
           - bff
           - content
+          - cabinet
           - reporting
+          - documents
           - screening
           - kafka
     ports:

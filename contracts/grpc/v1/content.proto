@@ -7,7 +7,26 @@ option go_package = "portal/bff/internal/gen/contentgrpcv1";
 import "contracts/common/v1/content.proto";
 import "contracts/common/v1/metadata.proto";
 
+import "google/protobuf/struct.proto";
+
+// Returns the corresponding Community HTTP response shape. No mutation methods.
+message CommunityQuery {
+  rheuma.common.v1.RequestContext context = 1;
+  string action = 2;
+  string id = 3;
+  uint32 limit = 4;
+  int64 offset = 5;
+}
+
 service ContentQueryService {
+  // Admin-only summaries of current revisions awaiting approval or publication.
+  rpc GetSiteSettings(SiteRead) returns (SiteCatalog);
+  rpc GetSiteFile(SiteRead) returns (SiteFile);
+  // Immutable blob staging, not publication; signed SiteChange selects the active revision.
+  rpc StageSiteFile(SiteUpload) returns (SiteDigest);
+  rpc ListAuthorContent(AuthorContentRequest) returns (google.protobuf.Struct);
+  rpc ListReviewQueue(ReviewQueueRequest) returns (ReviewQueuePage);
+  rpc ReadCommunity(CommunityQuery) returns (google.protobuf.Struct);
   rpc ListPublishedArticles(ListPublishedArticlesRequest) returns (ListPublishedArticlesResponse);
   rpc GetPublishedArticle(GetPublishedArticleRequest) returns (rheuma.content.v1.Article);
   // editor/admin read: IAM must authorize access to unpublished revisions.
@@ -18,6 +37,33 @@ service ContentQueryService {
   rpc GetCurrentArticle(GetCurrentArticleRequest) returns (rheuma.content.v1.Article);
   rpc GetDoctorRoute(GetDoctorRouteRequest) returns (rheuma.content.v1.DoctorRoute);
   rpc GetOperation(rheuma.common.v1.GetOperationRequest) returns (rheuma.common.v1.Operation);
+}
+
+message SiteSetting { string id = 1; uint64 version = 2; string value = 3; }
+message SiteCatalog { map<string, SiteSetting> settings = 1; }
+message SiteRead { string revision_id = 1; }
+message SiteUpload { rheuma.common.v1.RequestContext context = 1; string field = 2; bytes data = 3; }
+message SiteDigest { string sha256 = 1; }
+message SiteFile { string field = 1; bytes data = 2; }
+message AuthorContentRequest {
+  rheuma.common.v1.RequestContext context = 1;
+  string author_id = 2;
+  uint32 limit = 3;
+  uint64 offset = 4;
+}
+message ReviewQueueRequest {
+  rheuma.common.v1.RequestContext context = 1;
+  uint32 limit = 2;
+  uint64 offset = 3;
+}
+message ReviewQueueEntry {
+  string material_id = 1;
+  string title = 2;
+  string status = 3; // under_review or approved
+}
+message ReviewQueuePage {
+  repeated ReviewQueueEntry items = 1;
+  uint64 total = 2;
 }
 
 // Only kind=ARTICLE. Order by published_at DESC, then UUIDv7 material ID ASC.

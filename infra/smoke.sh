@@ -20,7 +20,7 @@ case $mode in
  *) exit 2;;
 esac
 sql() { run postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "$1"; }
-for db in content screening reporting files iam ai; do
+for db in content screening reporting files iam ai bff cabinet; do
   db=mis_$db
   [[ $(sql "SELECT datname FROM pg_database WHERE datname='$db'") == "$db" ]] || { echo "Missing database: $db" >&2; exit 1; }
 done

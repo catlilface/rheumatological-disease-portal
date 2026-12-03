@@ -8,7 +8,10 @@ map $http_upgrade $connection_upgrade {
   ''      close;
 }
 
+# Report IDs and referring cabinet/result URLs do not belong in access logs.
+log_format portal_safe '$request_method $status $request_time';
 server {
+  access_log /var/log/nginx/access.log portal_safe;
   listen 80;
   server_name _;
   root /usr/share/nginx/html;
@@ -63,8 +66,12 @@ server {
     proxy_request_buffering off;
   }
 
-  location ~ ^/policy/[a-z-]+/?$ {
-    rewrite ^(/policy/[a-z-]+)/?$ $1.pdf last;
+  # Old bookmarks must resolve to the current edition too. The shipped .pdf
+  # URLs stay immutable, including the consent edition recorded at registration.
+  location ~ ^/policy/(personal-info|personal-info-agreement|user-agreement|medical-advices|ai|account-deletion|cookies)/?$ {
+    absolute_redirect off;
+    add_header Cache-Control "no-store";
+    return 307 /api/v1/site/legal/$1;
   }
 
   location /policy/ {

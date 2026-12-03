@@ -1,5 +1,12 @@
 ---
 apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: site-assets}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
 kind: Service
 metadata:
   name: content
@@ -23,6 +30,7 @@ spec:
     metadata:
       labels: *1
     spec:
+      securityContext: {fsGroup: 10001}
       automountServiceAccountToken: false
       containers:
       - name: content
@@ -30,11 +38,13 @@ spec:
         ports:
         - containerPort: 50051
         volumeMounts:
+        - {name: site-assets, mountPath: /var/lib/portal-site}
         - {name: database, mountPath: /run/secrets, readOnly: true}
         - {name: tls, mountPath: /run/iam-tls, readOnly: true}
         - {name: command-auth, mountPath: /run/command-auth, readOnly: true}
         env:
         - {name: PGHOST, value: postgres}
+        - {name: CONTENT_PUBLIC_CACHE_HOST, value: content-cache}
         - {name: CONTENT_COMMANDS_ENABLED, value: "true"}
         - {name: CONTENT_COMMAND_KEY_FILE, value: /run/command-auth/key}
         - name: KAFKA_BOOTSTRAP_SERVERS
@@ -45,6 +55,7 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 8
       volumes:
+      - {name: site-assets, persistentVolumeClaim: {claimName: site-assets}}
       - name: database
         secret:
           secretName: db-app-content

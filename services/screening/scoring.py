@@ -97,7 +97,7 @@ def calculate_result(
         answer_codes[code] = option
         if block_code in block_scores:
             block_scores[block_code] += weight
-            contributions.append(ScoredAnswer(code, block_code, value, weight))
+            contributions.append(ScoredAnswer(code, block_code, value, weight, question['text']))
 
     flags, recommendation_codes = _match_flags(
         scoring["red_flags"], answer_codes, previous_red_flag_codes,

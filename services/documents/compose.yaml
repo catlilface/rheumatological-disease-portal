@@ -7,7 +7,7 @@ services:
     networks: [rpc, databases, objects]
     volumes:
       - "${MIS_SECRET_DIR:-./.secrets}/db/apps/files:/run/secrets/db-password:ro"
-      - "${MIS_SECRET_DIR:-./.secrets}/portal-tls-v2/documents:/run/documents-tls:ro"
+      - "${MIS_SECRET_DIR:-./.secrets}/portal-tls-v5/documents:/run/documents-tls:ro"
     depends_on:
       postgres:
         condition: service_healthy
@@ -25,9 +25,6 @@ services:
   screening:
     build:
       network: "${DOCUMENTS_BUILD_NETWORK:-default}"
-    environment:
-      SCREENING_MOCK: "1"
-      SCREENING_STORAGE: postgres
     healthcheck:
       test:
         - CMD
@@ -49,6 +46,6 @@ services:
       dockerfile: services/documents/tests/Dockerfile
     networks: [rpc, databases, objects]
     volumes:
-      - "${MIS_SECRET_DIR:-./.secrets}/portal-tls-v2/bff:/run/fixture-tls:ro"
+      - "${MIS_SECRET_DIR:-./.secrets}/portal-tls-v5/bff:/run/fixture-tls:ro"
       - "${MIS_SECRET_DIR:-./.secrets}/db/apps/files:/run/secrets/files-password:ro"
       - "${MIS_SECRET_DIR:-./.secrets}/db/apps/screening:/run/secrets/screening-password:ro"

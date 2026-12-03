@@ -26,7 +26,7 @@ def certificates(root):
     openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '1',
             '-config', 'req.cnf', '-subj', '/CN=MIS-34 temporary test CA', '-keyout', 'ca.key', '-out', 'ca.crt',
             '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign')
-    for name in ('iam', 'content', 'bff', 'screening', 'ai', 'untrusted'):
+    for name in ('iam', 'content', 'bff', 'screening', 'documents', 'reporting', 'cabinet', 'ai', 'untrusted'):
         openssl('req', '-new', '-newkey', 'rsa:2048', '-nodes', '-config', 'req.cnf', '-subj', '/CN=' + name,
                 '-keyout', name + '.key', '-out', name + '.csr')
         usage = 'serverAuth' if name == 'iam' else ('serverAuth,clientAuth' if name == 'content' else 'clientAuth')
@@ -83,9 +83,73 @@ class ServiceAccess(unittest.TestCase):
             method(request, timeout=5)
         self.assertEqual(caught.exception.code(), code)
 
+    def test_screening_certificate_scopes_command_to_live_owner_session(self):
+        login = self.iam.guest(str(uuid4()), '')
+        req = api.CheckScreeningCommandAccessRequest(action='saveAnswer', command_id=str(uuid7()),
+            operation_id=str(uuid7()), resource_owner_subject_id=login.principal.actor.subject_id)
+        req.context.actor.CopyFrom(login.principal.actor)
+        req.resource.resource_type, req.resource.resource_id = 'screening', str(uuid7())
+        req.issued_at.FromDatetime(datetime.now(UTC))
+        check = self.client('screening').CheckScreeningCommandAccess
+        self.assertTrue(check(req, timeout=5).allowed)
+        for caller in ('bff', 'content', 'documents', 'reporting', 'cabinet', 'untrusted'):
+            self.denied(self.client(caller).CheckScreeningCommandAccess, req)
+        req.resource_owner_subject_id = str(uuid7())
+        self.assertFalse(check(req, timeout=5).allowed)
+        req.resource_owner_subject_id = req.context.actor.subject_id
+        self.iam.end(login.access_token)
+        self.assertFalse(check(req, timeout=5).allowed)
+
+    def test_account_directory_is_admin_only_and_exposes_only_id_and_role(self):
+        email = f'{uuid4()}@example.test'
+        staff_fixture(self.iam, email, 'directory-test-password', 'admin')
+        admin = self.iam.sign_in(email, 'directory-test-password')
+        call = self.client('bff').ListAccounts
+        req = api.AccountDirectoryRequest(access_token=admin.access_token, email=email, limit=1, role='admin')
+        page = call(req, timeout=5)
+        self.assertEqual(page.total, 1)
+        self.assertEqual([(i.id, i.role) for i in page.items], [(admin.principal.actor.subject_id, 'admin')])
+        self.assertEqual({f.name for f in page.items[0].DESCRIPTOR.fields}, {'id','role'})
+        self.denied(self.client('content').ListAccounts, req)
+        req.access_token = self.login.access_token
+        self.denied(call, req)
+
+    def test_settings_publication_requires_live_admin_and_scoped_command(self):
+        email = f'{uuid4()}@example.test'
+        staff_fixture(self.iam, email, 'settings-test-password', 'admin')
+        admin = self.iam.sign_in(email, 'settings-test-password')
+        check = self.client('content').CheckContentCommandAccess
+        req = self.command()
+        req.action = 'publishSiteSetting'
+        req.resource.resource_type, req.resource.resource_id = 'site_settings', req.command_id
+        self.assertFalse(check(req, timeout=5).allowed)  # editor
+        req.context.actor.CopyFrom(admin.principal.actor)
+        self.assertTrue(check(req, timeout=5).allowed)
+        req.resource.resource_id = str(uuid7())
+        self.assertFalse(check(req, timeout=5).allowed)
+        req.resource.resource_id = req.command_id
+        self.iam.end(admin.access_token)
+        self.assertFalse(check(req, timeout=5).allowed)
+
+    def test_only_live_admin_can_publish_a_questionnaire(self):
+        email = f'{uuid4()}@example.test'
+        staff_fixture(self.iam, email, 'survey-operator-password', 'admin')
+        admin = self.iam.sign_in(email, 'survey-operator-password')
+        req = api.CheckScreeningCommandAccessRequest(action='publishSurvey', command_id=str(uuid7()), operation_id=str(uuid7()))
+        req.resource.resource_type, req.resource.resource_id = 'survey_publication', req.operation_id
+        req.issued_at.FromDatetime(datetime.now(UTC))
+        check = self.client('screening').CheckScreeningCommandAccess
+        for login, allowed in ((self.login, False), (self.iam.guest(str(uuid4()), ''), False), (admin, True)):
+            req.context.actor.CopyFrom(login.principal.actor)
+            req.resource_owner_subject_id = login.principal.actor.subject_id
+            self.assertEqual(check(req, timeout=5).allowed, allowed)
+        self.denied(self.client('bff').CheckScreeningCommandAccess, req)
+        self.iam.end(admin.access_token)
+        self.assertFalse(check(req, timeout=5).allowed)
+
     def test_only_content_certificate_can_check_tokenless_commands(self):
         self.assertTrue(self.client('content').CheckContentCommandAccess(self.command(), timeout=5).allowed)
-        for caller in ('bff', 'screening', 'untrusted'):
+        for caller in ('bff', 'screening', 'documents', 'reporting', 'cabinet', 'untrusted'):
             with self.subTest(caller=caller):
                 self.denied(self.client(caller).CheckContentCommandAccess, self.command())
 
@@ -105,6 +169,50 @@ class ServiceAccess(unittest.TestCase):
         self.denied(content.CheckAccess, req)
         self.denied(content.SetRole, api.SetRoleRequest())
         self.denied(content.CreateGuestSession, api.CreateGuestSessionRequest())
+
+    def test_screening_read_is_bound_to_exact_owner_and_current_cookie(self):
+        login = self.iam.guest(str(uuid4()), '')
+        req = api.CheckAccessRequest(action='getExactResult', resource_owner_subject_id=login.principal.actor.subject_id,
+                                     access_token=login.access_token)
+        req.context.actor.CopyFrom(login.principal.actor)
+        req.resource.resource_type, req.resource.resource_id = 'result', str(uuid7())
+        check = self.client('screening').CheckAccess
+        self.denied(check, req)  # No version is not an exact result lookup.
+        req.resource.version = 2
+        self.assertTrue(check(req, timeout=5).allowed)
+        req.action = 'requestPdf'
+        self.denied(check, req)
+        req.action, req.resource_owner_subject_id = 'getExactResult', str(uuid7())
+        self.assertFalse(check(req, timeout=5).allowed)
+        req.resource_owner_subject_id = req.context.actor.subject_id
+        self.iam.end(login.access_token)
+        self.assertFalse(check(req, timeout=5).allowed)
+    def test_report_command_and_capability_have_separate_live_policy(self):
+        patient = self.iam.register(api.RegisterPatientRequest(request_id=str(uuid4()),
+            email=f'{uuid4()}@example.test', password=secrets.token_urlsafe(24), consent_version='demo-medical-v1'))
+        docs = self.client('documents')
+        req = self.command()
+        req.context.actor.CopyFrom(patient.principal.actor)
+        req.action, req.resource.resource_type = 'issueDoctorLink', 'doctor_report'
+        grant = api.ShareOwnerRequest(owner_id=patient.principal.actor.subject_id,
+            report_id=req.resource.resource_id, share_id=str(uuid7()))
+        self.assertTrue(docs.CheckReportCommandAccess(req, timeout=5).allowed)
+        self.assertTrue(docs.CheckShareOwner(grant, timeout=5).allowed)
+        renderer = self.client('reporting')
+        self.assertFalse(renderer.CheckReportCommandAccess(req, timeout=5).allowed)
+        req.action = 'requestPdf'
+        self.assertTrue(renderer.CheckReportCommandAccess(req, timeout=5).allowed)
+        self.denied(renderer.CheckShareOwner, grant)
+        req.action = 'issueDoctorLink'
+        for caller in ('bff', 'screening', 'content', 'cabinet', 'untrusted'):
+            self.denied(self.client(caller).CheckReportCommandAccess, req)
+            self.denied(self.client(caller).CheckShareOwner, grant)
+        self.denied(docs.CheckContentCommandAccess, self.command())
+        self.iam.withdraw_consent(patient.access_token)
+        self.assertFalse(docs.CheckReportCommandAccess(req, timeout=5).allowed)
+        self.assertFalse(docs.CheckShareOwner(grant, timeout=5).allowed)
+        self.iam.end(patient.access_token)
+        self.assertFalse(docs.CheckReportCommandAccess(req, timeout=5).allowed)
 
     def test_existing_service_callers_keep_their_limits(self):
         request = api.AuthenticateRequest(access_token=self.login.access_token)

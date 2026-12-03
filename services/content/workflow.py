@@ -135,21 +135,26 @@ class ContentWorkflow:
             if info.schema_version != 1:
                 raise Rejected('UNSUPPORTED_SCHEMA')
             action = command.WhichOneof('payload')
-            if action not in ACTIONS:
-                raise Rejected('INVALID_COMMAND')
             with tx.mutation():
-                revision = self._apply(tx, command, action, now, entity_type=entity_type)
-                if not revision.deleted and len(revision.body) > MAX_ARTICLE_BODY_BYTES:
-                    raise Rejected('MATERIAL_TOO_LARGE')
-                tx.save_revision(revision)
-                tx.append_event(event_for(revision, info, now))
+                if action == 'site_change':
+                    from .site_settings import publish
+                    resource = publish(tx, command, self.authorize)
+                elif action in ACTIONS:
+                    revision = self._apply(tx, command, action, now, entity_type=entity_type)
+                    if not revision.deleted and len(revision.body) > MAX_ARTICLE_BODY_BYTES:
+                        raise Rejected('MATERIAL_TOO_LARGE')
+                    tx.save_revision(revision)
+                    tx.append_event(event_for(revision, info, now))
+                    resource = dict(resource_type=revision.entity_type, resource_id=revision.material_id, version=revision.version)
+                else:
+                    raise Rejected('INVALID_COMMAND')
         except Rejected as error:
             self._reject(operation, error.code)
             if failed:
                 operation.state = meta.OPERATION_STATE_FAILED
         else:
             operation.state = meta.OPERATION_STATE_SUCCEEDED
-            operation.resources.add(resource_type=revision.entity_type, resource_id=revision.material_id, version=revision.version)
+            operation.resources.add(**resource)
         tx.save_operation(StoredOperation(info.operation_id, info.command_id, info.actor.subject_id,
                                          fingerprint, operation.SerializeToString(deterministic=True)))
         tx.save_receipt(Receipt(info.command_id, info.operation_id, fingerprint))

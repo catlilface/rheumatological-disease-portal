@@ -95,12 +95,12 @@ class KafkaRecovery(unittest.TestCase):
                 self.fail('Kafka message was not delivered')
             wire_path = ROOT / '.superpowers/mis34-go/wire-receipt.json'
             def go_test(package, pattern, extra=None):
-                env = {**os.environ, 'TEST_KAFKA_BROKERS': 'broker:19092',
+                env = {**os.environ, 'TEST_KAFKA_BROKERS': 'broker:19092', 'BFF_TEST_DSN': os.environ['TEST_DELIVERY_DSN'],
                        'MIS34_WIRE_OUTPUT': '/src/.superpowers/mis34-go/wire-receipt.json',
                        'MIS34_SUBJECT_ID': editor.principal.actor.subject_id,
                        'MIS34_SESSION_ID': editor.principal.actor.session_id, 'MIS34_COMMAND_TOPIC': topic,
                        **(extra or {})}
-                flags = [part for name in ('TEST_KAFKA_BROKERS', 'TEST_DELIVERY_DSN', 'MIS34_WIRE_OUTPUT',
+                flags = [part for name in ('TEST_KAFKA_BROKERS', 'TEST_DELIVERY_DSN', 'BFF_TEST_DSN', 'MIS34_WIRE_OUTPUT',
                                            'MIS34_SUBJECT_ID', 'MIS34_SESSION_ID', 'MIS34_COMMAND_TOPIC', 'MIS34_COMMAND_KEY_FILE',
                                            *(extra or {}).keys()) for part in ('--env', name)]
                 subprocess.run(['docker', 'run', '--rm', '--network', os.environ['CONTENT_TEST_NETWORK'],

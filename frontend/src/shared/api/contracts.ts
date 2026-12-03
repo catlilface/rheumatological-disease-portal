@@ -1,4 +1,25 @@
 // Browser-facing subset of contracts/http/bff-v1.openapi.yaml and schemas.yaml.
+export type ReportSection = 'diary' | 'medications' | 'intakes'
+export type ReportSpec =
+  | { kind: 'screening'; result: ResultRef }
+  | {
+      kind: 'doctor'
+      from_date: string
+      to_date: string
+      sections: ReportSection[]
+    }
+export type ReportInfo = {
+  report_id: string
+  specification: ReportSpec
+  status: string
+}
+export type ShareInfo = {
+  share_id: string
+  report_id: string
+  issued_at: string
+  expires_at: string
+  url: string
+}
 export type AnswerValue = boolean | string
 export type Question = {
   code: string
@@ -104,11 +125,101 @@ export type ArticlePage = {
   limit: number
 }
 
+export type EditorialBody = {
+  kind: 'article' | 'doctor_route'
+  slug: string
+  editorial_code: string
+  source_version: string
+  section: ArticleSummary['section'] | ''
+  disease_tag: string
+  title: string
+  summary: string
+  body_markdown: string
+  template_version: string
+  sources: Material['sources']
+}
+export type MaterialRevision = {
+  material_id: string
+  version: number
+  status: 'draft' | 'under_review' | 'approved' | 'published'
+  content: Omit<EditorialBody, 'source_version'> & {
+    source_version: string | null
+  }
+}
+export type EditorialTransition =
+  'submissions' | 'approvals' | 'publications' | 'unpublications' | 'delete'
+
+export type Regimen = {
+  name: string
+  dose_text: string
+  local_times: string[]
+  starts_on: string
+  ends_on?: string
+}
+export type DiaryData = {
+  entry_date: string
+  pain_vas: number
+  stiffness_minutes: number
+  swollen_joint_count: number
+  tender_joint_count: number
+  fatigue: number
+  flare: boolean
+  notes?: string
+}
+export type CabinetPage<T> = {
+  items: T[]
+  limit: number
+  offset: number
+  total: number
+}
+export type Dose = {
+  dose_id: string
+  medication_id: string
+  scheduled_at: string
+  status: 'scheduled' | 'taken' | 'missed'
+}
+export type Notice = {
+  notification_id: string
+  text: string
+  created_at: string
+  read: boolean
+}
+export type DiaryEntry = { entry_id: string; data: DiaryData }
+export type SiteCatalog = Record<
+  string,
+  { id: string; version: number; value: string }
+>
+export type SiteChange = { field: string; expected_version: number } & (
+  { value: string } | { file: string }
+)
+
 export type Principal = {
   kind: 'guest' | 'member' | 'staff'
   roles: string[]
   session_id: string
   session_expires_at: string
+}
+export type CommunityMessage = {
+  topic_id: string
+  post_id?: string
+  title?: string
+  body: string
+  author_alias: string
+  created_at: string
+}
+export type ModerationCase = {
+  case_id: string
+  kind: 'submission' | 'complaint'
+  version: number
+  body: string
+  title?: string
+  reason?: string
+}
+export type CommunityPage<T> = {
+  items: T[]
+  limit: number
+  offset: number
+  total: number
 }
 export type Receipt = { operation_id: string; status_url: string }
 export type Operation = {

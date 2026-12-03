@@ -10,6 +10,7 @@ from pg8000.exceptions import Error as DatabaseError
 from contracts.common.v1 import metadata_pb2 as meta
 from contracts.grpc.v1 import content_pb2_grpc as rpc, iam_pb2 as iam
 from .queries import QueryError, missing
+from . import community_reads
 
 
 def endpoint(method):
@@ -65,7 +66,7 @@ class Content(rpc.ContentQueryServiceServicer):
             resource_owner_subject_id=owner), timeout=self.timeout(context))
         if not decision.allowed:
             status = grpc.StatusCode.UNAUTHENTICATED if decision.reason_code == 'ACCESS_REVOKED' else (
-                grpc.StatusCode.NOT_FOUND if kind == 'content_operation' else grpc.StatusCode.PERMISSION_DENIED)
+                grpc.StatusCode.NOT_FOUND if kind in ('content_operation', 'community_operation') else grpc.StatusCode.PERMISSION_DENIED)
             raise QueryError(status, 'SESSION_REQUIRED' if status == grpc.StatusCode.UNAUTHENTICATED else status.name)
         now = datetime.now(UTC)
         if (not decision.HasField('expires_at') or not decision.HasField('evaluated_at')
@@ -86,6 +87,43 @@ class Content(rpc.ContentQueryServiceServicer):
                        revision.author_id if revision else '', version)
         if lookup: raise lookup
         return revision.to_article()
+
+    @endpoint
+    def ReadCommunity(self, request, context):
+        return community_reads.read(self, request, context)
+
+    @endpoint
+    def GetSiteSettings(self, request, context):
+        from .site_settings import current
+        return current(self.queries.store)
+
+    @endpoint
+    def GetSiteFile(self, request, context):
+        from .site_settings import file_revision
+        return file_revision(self.queries.store, request.revision_id)
+
+    @endpoint
+    def StageSiteFile(self, request, context):
+        from .site_settings import stage
+        token = self.authenticate(request, context)
+        self.authorize(request, context, token, 'stageSiteFile', 'site_settings', request.context.actor.subject_id)
+        return stage(request.field, request.data)
+
+    @endpoint
+    def ListAuthorContent(self, request, context):
+        token = self.authenticate(request, context)
+        from .workflow import uuid7_string
+        from .queries import invalid
+        if not uuid7_string(request.author_id):
+            invalid()
+        self.authorize(request, context, token, 'listAuthorContent', 'author_content', request.author_id)
+        return self.queries.author_content(request.author_id, request.limit, request.offset)
+
+    @endpoint
+    def ListReviewQueue(self, request, context):
+        token = self.authenticate(request, context)
+        self.authorize(request, context, token, 'listReviewQueue', 'review_queue', request.context.actor.subject_id)
+        return self.queries.review_queue(request.limit, request.offset)
 
     @endpoint
     def ListPublishedArticles(self, request, context):

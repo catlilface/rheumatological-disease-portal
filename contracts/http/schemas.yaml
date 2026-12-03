@@ -91,6 +91,14 @@ $defs:
           sum_blocks: {type: array, items: *text, uniqueItems: true}
           red_flag_overrides: {const: true}
           thresholds: {type: object, required: [low, medium, high], properties: {low: &range {type: array, prefixItems: [{type: integer}, {type: [integer, 'null']}], minItems: 2, maxItems: 2}, medium: *range, high: *range}}
+  SurveyPublication:
+    type: object
+    additionalProperties: false
+    required: [definition_json, disclaimer_version, disclaimer]
+    properties:
+      definition_json: {type: string, minLength: 1, maxLength: 131072, description: Полный исходный JSON в UTF-8 (до 128 КиБ).}
+      disclaimer_version: {type: string, minLength: 1, maxLength: 128}
+      disclaimer: {type: string, minLength: 1, maxLength: 8192}
   Start:
     type: object
     additionalProperties: false
@@ -158,6 +166,25 @@ $defs:
     required: [slug, section, summary]
     properties: {slug: *text, section: *section, summary: *text, disease_tag: {type: string, examples: [RA, GOUT, SLE, SPA]}}
   ScreeningResultPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/Result'}}}}]}
+  SiteChange:
+    type: object
+    additionalProperties: false
+    required: [field, expected_version]
+    properties:
+      field: {enum: [title, fullName, shortName, taxId, registrationId, address, postalAddress, domain, email, privacyEmail, phone, logo, personal-info, user-agreement, medical-advices, ai, account-deletion, cookies]}
+      value: {type: string, minLength: 1, maxLength: 500}
+      file: {type: string, format: byte, minLength: 1, maxLength: 955736}
+      expected_version: {type: integer, minimum: 0}
+    if: {properties: {field: {enum: [logo, personal-info, user-agreement, medical-advices, ai, account-deletion, cookies]}}}
+    then: {required: [file], not: {required: [value]}}
+    else: {required: [value], not: {required: [file]}}
+  AccountsPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, role], properties: {id: *id, role: {type: string}}}}}}]}
+  AuthorContentPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, kind, title, body, status], properties: {id: *id, kind: {enum: [article, doctor_route, topic, comment]}, title: {type: string}, body: {type: string}, status: {type: string}}}}}}]}
+  ReviewQueueEntry:
+    type: object
+    required: [material_id, title, status]
+    properties: {material_id: *id, title: *text, status: {enum: [under_review, approved]}}
+  ReviewQueuePage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/ReviewQueueEntry'}}}}]}
   ArticlePage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/ArticleSummary'}}}}]}
   Sources: &sources {type: array, minItems: 1, items: {type: object, required: [title, url], properties: {title: *text, url: {type: string, format: uri}}}}
   Article:

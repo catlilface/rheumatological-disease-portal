@@ -24,6 +24,17 @@ class ContentPolicy(unittest.TestCase):
                         self.assertEqual(can_access(self.principal(role), action, kind, 'material', 'author'),
                                          role in allowed_roles)
 
+    def test_community_access_is_not_editorial_or_medical_authority(self):
+        for role in (None, 1, 2, 3):
+            p = self.principal(role)
+            for action in ('submitTopic', 'submitPost', 'flagContent'):
+                self.assertEqual(can_access(p, action, 'community', 'id', ''), role is not None)
+            for action in ('listModerationCases', 'moderateContent'):
+                self.assertEqual(can_access(p, action, 'community', 'id', ''), role == api.USER_ROLE_ADMIN)
+            self.assertEqual(can_access(p, 'getOperation', 'community_operation', 'id', 'actor'), role is not None)
+            self.assertFalse(can_access(p, 'getOperation', 'community_operation', 'id', 'other'))
+            self.assertFalse(can_access(p, 'publishArticle', 'community', 'id', 'actor'))
+
     def test_operation_requires_initiator_and_current_editorial_role(self):
         for role in (None, 1, 2, 3):
             p = self.principal(role)

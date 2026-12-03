@@ -9,7 +9,8 @@ esac
 run bff sh -eu <<'SH'
 nc -z -w 2 127.0.0.1 8000
 nc -z -w 3 kafka 19092
-for endpoint in postgres:5432 qdrant:6333 seaweedfs:8888; do
+nc -z -w 2 postgres 5432 # BFF connects with its own restricted application role.
+for endpoint in qdrant:6333 seaweedfs:8888; do
     if nc -z -w 2 "${endpoint%:*}" "${endpoint#*:}"; then
         echo "unexpected direct access: $endpoint" >&2
         exit 1
@@ -57,21 +58,16 @@ PY
 run screening python - <<'PY'
 import grpc
 from contracts.grpc.v1 import screening_pb2 as p,screening_pb2_grpc as g
-with grpc.insecure_channel('localhost:50051') as channel:
-    survey=g.ScreeningQueryServiceStub(channel).GetSurvey(p.GetSurveyRequest(),timeout=5)
-    assert survey.definition['id']==survey.reference.survey_id and survey.disclaimer
+from service.identity import tls_credentials
+from private_health import check
+check('screening')
+with grpc.secure_channel('localhost:50051',tls_credentials(),options=[('grpc.ssl_target_name_override','screening')]) as channel:
+    try: g.ScreeningQueryServiceStub(channel).GetSurvey(p.GetSurveyRequest(),timeout=5)
+    except grpc.RpcError as error: assert error.code() == grpc.StatusCode.PERMISSION_DENIED
+    else: raise AssertionError('Survey query accepted a non-BFF certificate')
 PY
-run reporting python - <<'PY'
-import grpc
-from contracts.grpc.v1 import files_pb2,files_pb2_grpc,reporting_pb2,reporting_pb2_grpc
-for host,expected in [('files',grpc.StatusCode.PERMISSION_DENIED),('localhost',grpc.StatusCode.NOT_FOUND)]:
-    with grpc.insecure_channel(host+':50051') as channel:
-        try:
-            if host=='files': list(files_pb2_grpc.FilesQueryServiceStub(channel).DownloadFile(files_pb2.DownloadFileRequest(),timeout=5))
-            else: reporting_pb2_grpc.ReportingQueryServiceStub(channel).GetReport(reporting_pb2.GetReportRequest(),timeout=5)
-        except grpc.RpcError as error: assert error.code()==expected
-        else: raise AssertionError('Expected a private fixed denial/not-found')
-PY
+run reporting nc -z -w 3 seaweedfs 8888
+run documents nc -z -w 3 seaweedfs 8888
 run content python - <<'PY'
 import json,os,time,uuid
 from confluent_kafka import Producer,Consumer

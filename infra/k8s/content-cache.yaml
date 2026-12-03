@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: content-cache
+spec:
+  selector: {app: content-cache}
+  ports: [{name: valkey, port: 6379}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: content-cache
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: content-cache}
+  template:
+    metadata:
+      labels: {app: content-cache}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: valkey
+        image: valkey/valkey:9.2.1-alpine
+        args: [valkey-server, --bind, 0.0.0.0, --protected-mode, 'no', --save, '', --appendonly, 'no', --maxmemory, 32mb, --maxmemory-policy, allkeys-lru]
+        resources:
+          requests: {memory: 32Mi, cpu: 50m}
+          limits: {memory: 96Mi, cpu: 500m}
+        volumeMounts: [{name: volatile, mountPath: /data}]
+      volumes:
+      - name: volatile
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: content-cache
+spec:
+  podSelector:
+    matchLabels: {app: content-cache}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels: {app: content}
+    ports: [{protocol: TCP, port: 6379}]
+  egress: []

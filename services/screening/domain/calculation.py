@@ -14,6 +14,7 @@ class ScoredAnswer:
     block_code: str
     value: AnswerValue
     weighted_score: int
+    label: str = ''
 
 
 @dataclass(frozen=True, slots=True)

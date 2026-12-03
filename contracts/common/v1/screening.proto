@@ -34,6 +34,8 @@ message ScreeningAnswer {
 message ScoredAnswer {
   ScreeningAnswer answer = 1;
   int32 weighted_score = 2;
+  string block_code = 3;
+  string label = 4; // Question text in the pinned definition.
 }
 
 enum SessionStatus {
@@ -58,6 +60,9 @@ message ScreeningSession {
   // Starts at 1. Same revision as SessionChanged metadata.entity_version,
   // not the independently versioned screening result.
   uint64 version = 9;
+  string disclaimer = 10;
+  string disclaimer_version = 11;
+  ResultReference result = 12;
 }
 
 enum ScreeningLevel {
@@ -97,4 +102,5 @@ message ScreeningResult {
   repeated Recommendation recommendations = 11;
   string disclaimer = 12;
   google.protobuf.Timestamp created_at = 13;
+  string disclaimer_version = 14;
 }

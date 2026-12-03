@@ -14,7 +14,7 @@ from pg8000.dbapi import connect, DatabaseError
 
 from contracts.common.v1.metadata_pb2 import ActorContext
 from contracts.grpc.v1 import iam_pb2 as api
-from .content_policy import COMMANDS, CONTENT_TYPES, MATERIAL_TYPES, can_access_content
+from .content_policy import COMMANDS, COMMUNITY_COMMANDS, CONTENT_TYPES, MATERIAL_TYPES, can_access_content
 
 ACCESS_TTL = timedelta(hours=168)
 FAMILY_TTL = timedelta(days=30)
@@ -26,6 +26,10 @@ CABINET_ACTIONS = {
     'listNotifications', 'readNotification', 'listDiaryEntries', 'getDiaryEntry', 'createDiaryEntry',
     'replaceDiaryEntry', 'deleteDiaryEntry', 'listScreeningResults', 'requestPdf',
 }
+CABINET_COMMANDS = {'finishOnboarding', 'addMedication', 'updateMedication', 'stopMedication', 'markIntake',
+                    'updateReminderSettings', 'readNotification', 'createDiaryEntry', 'replaceDiaryEntry', 'deleteDiaryEntry'}
+CABINET_READS = {'getOnboarding', 'listMedications', 'listDoses', 'getReminderSettings', 'listNotifications',
+                 'listDiaryEntries', 'getDiaryEntry', 'requestPdf'}
 PATIENT_ACTIONS = {'cabinet': CABINET_ACTIONS, 'doctor_report': {'getReport', 'downloadOwnPdf'},
                    'cabinet_operation': {'getOperation'}}
 ROLES = {'patient': api.USER_ROLE_PATIENT, 'admin': api.USER_ROLE_ADMIN, 'editor': api.USER_ROLE_EDITOR}
@@ -53,6 +57,12 @@ def can_access(principal, action, resource_type, target, owner):
 
 def can_access_document(principal, request):
     resource = request.resource
+    owner = request.resource_owner_subject_id == principal.actor.subject_id
+    patient = list(principal.roles) == [api.USER_ROLE_PATIENT] and principal.has_medical_consent
+    if resource.resource_type == 'doctor_report':
+        return owner and patient and request.action in ('getFile', 'downloadFile', 'getDoctorLink', 'getOperation')
+    if resource.resource_type == 'report_operation':
+        return owner and (principal.is_guest or patient) and request.action == 'getOperation'
     if (resource.resource_type != 'result' or resource.version < 1
             or request.action not in ('getFile', 'downloadFile')
             or request.resource_owner_subject_id != principal.actor.subject_id):
@@ -184,6 +194,32 @@ class Authority:
             tokens = self.create(cur, subject)
             cur.execute('UPDATE auth_sessions SET registration_request_id=%s WHERE id=%s', (key, tokens.principal.actor.session_id))
             return tokens
+
+    def list_accounts(self, req):
+        if (not 1 <= req.limit <= 100 or req.offset > 2**63-1 or len(req.email) > 254
+                or (req.role and req.role not in ROLES)):
+            raise Denied(StatusCode.INVALID_ARGUMENT)
+        with self.transaction() as cur:
+            cur.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            actor = self.access(cur, req.access_token)
+            if list(actor.roles) != [api.USER_ROLE_ADMIN]:
+                raise Denied(StatusCode.PERMISSION_DENIED)
+            source = '''FROM principals p LEFT JOIN principal_roles pr ON pr.principal_id=p.id
+                AND pr.revoked_at IS NULL AND pr.expires_at>now() LEFT JOIN roles r ON r.id=pr.role_id
+                WHERE p.kind='staff' '''
+            params = []
+            if req.email:
+                source += ' AND p.email_hmac=%s'
+                params.append(self.email_key(req.email))
+            if req.role:
+                source += ' AND r.code=%s'
+                params.append(req.role)
+            cur.execute('SELECT count(*) ' + source, tuple(params))
+            page = api.AccountDirectoryPage(total=cur.fetchone()[0])
+            cur.execute("SELECT p.id, coalesce(r.code,'') " + source + ' ORDER BY p.id LIMIT %s OFFSET %s', (*params, req.limit, req.offset))
+            for uid, role in cur.fetchall():
+                page.items.add(id=str(uid), role=role)
+            return page
 
     def set_role(self, req):
         role = next((name for name, value in ROLES.items() if value == req.role), None)
@@ -317,7 +353,7 @@ class Authority:
         raise Denied()
 
     def check(self, request, *, audience='bff'):
-        if audience not in ('bff', 'content', 'documents', 'ai'):
+        if audience not in ('bff', 'content', 'documents', 'screening', 'cabinet', 'ai'):
             raise Denied(StatusCode.PERMISSION_DENIED)
         actor, resource = request.context.actor, request.resource
         subject, session = identifier(actor.subject_id, 7), identifier(actor.session_id, 7)
@@ -331,7 +367,10 @@ class Authority:
             if live:
                 try:
                     p = self.principal(cur, subject, session, row[1], at)
-                    if audience == 'documents':
+                    if audience == 'screening' and resource.resource_type == 'survey_publication':
+                        allowed = (list(p.roles) == [api.USER_ROLE_ADMIN] and request.action == 'getOperation'
+                                   and str(subject) == request.resource_owner_subject_id)
+                    elif audience == 'documents':
                         allowed = can_access_document(p, request)
                     elif audience == 'ai':
                         allowed = (request.resource.resource_type == 'result' and request.resource.version > 0
@@ -341,6 +380,8 @@ class Authority:
                                                   request.resource_owner_subject_id))
                     else:
                         allowed = can_access(p, request.action, resource.resource_type, str(target), request.resource_owner_subject_id)
+                        if audience == 'screening' and not p.is_guest:
+                            allowed = allowed and p.has_medical_consent
                 except Denied:
                     pass
             reason = 'ALLOW' if allowed else ('ACCESS_DENIED' if live else 'ACCESS_REVOKED')
@@ -351,13 +392,29 @@ class Authority:
             return api.AccessDecision(decision_id=str(cur.fetchone()[0]), allowed=allowed, reason_code=reason,
                                       evaluated_at=ts(at), expires_at=ts(expires))
 
-    def check_content_command(self, request):
-        """Recheck a BFF-authenticated command. The RPC requires Content mTLS.
+    def check_share_owner(self, request):
+        subject, _, share = [identifier(value, 7) for value in (request.owner_id, request.report_id, request.share_id)]
+        with self.transaction() as cur:
+            at = self.clock()
+            try:
+                principal = self.principal(cur, subject, '', at, at)
+                allowed = list(principal.roles) == [api.USER_ROLE_PATIENT] and principal.has_medical_consent
+            except Denied:
+                allowed = False
+            reason = 'ALLOW' if allowed else 'ACCESS_DENIED'
+            cur.execute('''INSERT INTO access_audit(subject_id,resource_type,resource_id,action,allowed,reason_code,evaluated_at,audience)
+                VALUES (%s,'doctor_share',%s,'redeemDoctorLink',%s,%s,%s,'documents') RETURNING id''',
+                        (subject, share, allowed, reason, at))
+            return api.AccessDecision(decision_id=str(cur.fetchone()[0]), allowed=allowed, reason_code=reason,
+                                      evaluated_at=ts(at), expires_at=ts(at + timedelta(seconds=5) if allowed else at))
 
-        Content must verify the command signature before invoking this RPC:
-        actor/session IDs alone prove neither the producer nor command integrity.
-        IAM independently checks the current session, issue window and live role.
-        """
+    def check_content_command(self, request):
+        return self.check_command(request, audience='content')
+
+    def check_cabinet_command(self, request):
+        return self.check_command(request, audience='cabinet')
+
+    def check_command(self, request, *, audience):
         actor, resource = request.context.actor, request.resource
         subject, session = identifier(actor.subject_id, 7), identifier(actor.session_id, 7)
         target = identifier(resource.resource_id, 7)
@@ -372,29 +429,54 @@ class Authority:
         except (ValueError, OverflowError):
             raise Denied(StatusCode.INVALID_ARGUMENT) from None
         with self.transaction() as cur:
-            cur.execute('SELECT principal_id,issued_at,expires_at,revoked_at FROM auth_sessions '
+            cur.execute('SELECT principal_id,issued_at,expires_at,revoked_at,access_expires_at FROM auth_sessions '
                         'WHERE id=%s FOR SHARE', (session,))
             row = cur.fetchone()
             at = self.clock()
             live = bool(row and str(row[0]) == str(subject) and not row[3] and at < row[2])
+            if live and audience == 'screening':
+                live = at < row[4]
             allowed = False
             if live:
                 try:
                     principal = self.principal(cur, subject, session, row[2], at)
                     within_issue_window = (row[1] - issued_at <= CONTENT_COMMAND_CLOCK_SKEW
                                            and issued_at - at <= CONTENT_COMMAND_CLOCK_SKEW)
-                    allowed = (within_issue_window and request.action in COMMANDS
-                               and resource.resource_type in MATERIAL_TYPES
-                               and can_access_content(principal, request.action, resource.resource_type, ''))
+                    if audience == 'screening' and request.action == 'publishSurvey':
+                        allowed = (within_issue_window and list(principal.roles) == [api.USER_ROLE_ADMIN]
+                                   and resource.resource_type == 'survey_publication' and target == operation_id
+                                   and not resource.HasField('version') and request.resource_owner_subject_id == str(subject))
+                    elif audience == 'screening':
+                        allowed = (within_issue_window and request.action in {
+                            'startScreening', 'saveAnswer', 'continueAfterRedFlag', 'completeScreening', 'abandonScreening'
+                        } and (principal.is_guest or principal.has_medical_consent)
+                            and can_access(principal, request.action, resource.resource_type, str(target),
+                                           request.resource_owner_subject_id))
+                    elif audience in ('reporting', 'documents'):
+                        patient = list(principal.roles) == [api.USER_ROLE_PATIENT] and principal.has_medical_consent
+                        allowed = within_issue_window and (audience == 'documents' or request.action == 'requestPdf') and (
+                            (resource.resource_type == 'doctor_report' and patient and request.action in
+                             ('requestPdf', 'issueDoctorLink', 'revokeDoctorLink')) or
+                            (resource.resource_type == 'result' and resource.version > 0 and request.action == 'requestPdf'
+                             and (principal.is_guest or patient)))
+                    elif audience == 'cabinet':
+                        allowed = (within_issue_window and resource.resource_type == 'cabinet'
+                                   and request.action in CABINET_COMMANDS and not resource.HasField('version')
+                                   and can_access(principal, request.action, 'cabinet', str(target), str(subject)))
+                    elif audience == 'content':
+                        scope = ((request.action in COMMANDS and resource.resource_type in MATERIAL_TYPES)
+                                 or (request.action in COMMUNITY_COMMANDS and resource.resource_type == 'community')
+                                 or (request.action == 'publishSiteSetting' and resource.resource_type == 'site_settings' and target == command_id))
+                        allowed = within_issue_window and scope and can_access_content(principal, request.action, resource.resource_type, '')
                 except Denied:
                     live = False
             reason = 'ALLOW' if allowed else ('ACCESS_DENIED' if live else 'ACCESS_REVOKED')
             cur.execute('''INSERT INTO access_audit
                 (subject_id,session_id,resource_type,resource_id,action,allowed,reason_code,
                  evaluated_at,audience,command_id,operation_id)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'content',%s,%s) RETURNING id''',
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
                         (subject, session, resource.resource_type, target, request.action, allowed,
-                         reason, at, command_id, operation_id))
+                         reason, at, audience, command_id, operation_id))
             return api.AccessDecision(decision_id=str(cur.fetchone()[0]), allowed=allowed, reason_code=reason,
                                       evaluated_at=ts(at),
-                                      expires_at=ts(min(at + timedelta(seconds=5), row[2]) if allowed else at))
+                                      expires_at=ts(min(at + timedelta(seconds=5), row[2], row[4] if audience == 'screening' else row[2]) if allowed else at))

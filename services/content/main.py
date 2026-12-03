@@ -6,6 +6,7 @@ from contracts.grpc.v1 import content_pb2_grpc as rpc
 from runtime import serve
 from .query_service import Content
 from .queries import ContentQueries
+from .public_cache import PublicCache
 
 
 async def main():
@@ -13,16 +14,18 @@ async def main():
     from .postgres_store import PostgresContentStore, connect_content
     settings = DeliverySettings.from_environ(os.environ)
     store = PostgresContentStore(connect_content)
+    host = os.getenv('CONTENT_PUBLIC_CACHE_HOST')
+    queries = ContentQueries(store, PublicCache(host) if host else None)
     if not settings.enabled:
         await serve('content', rpc.add_ContentQueryServiceServicer_to_server,
-                    Content(ContentQueries(store), None), private_tls=True)
+                    Content(queries, None), private_tls=True)
         return
     authorizer = CommandAuthorizer(os.getenv('CONTENT_IAM_ADDRESS', 'iam:50051'))
     transport = ContentTransport(store, authorizer, settings)
     stopped = Event()
     async def server():
         try:
-            await serve('content', rpc.add_ContentQueryServiceServicer_to_server, Content(ContentQueries(store), authorizer), private_tls=True)
+            await serve('content', rpc.add_ContentQueryServiceServicer_to_server, Content(queries, authorizer), private_tls=True)
         finally:
             stopped.set()
     try:

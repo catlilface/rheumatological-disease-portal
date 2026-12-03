@@ -30,16 +30,17 @@ BFF_DELIVERY_COMPOSE := docker compose -f compose.yaml -f infra/bff-delivery.com
 .PHONY: up-bff-delivery test-bff-delivery
 
 up-bff-delivery:
-	@MIS_BFF_DB=true sh infra/db/prepare.sh
+	@sh infra/db/prepare.sh
 	$(BFF_DELIVERY_COMPOSE) up -d --wait postgres kafka
 	$(BFF_DELIVERY_COMPOSE) run --rm --no-deps db-bootstrap
-	MIS_BFF_DB=true sh infra/db/migrate.sh --docker "$$($(BFF_DELIVERY_COMPOSE) ps -q postgres)"
+	sh infra/db/migrate.sh --docker "$$($(BFF_DELIVERY_COMPOSE) ps -q postgres)"
 	$(BFF_DELIVERY_COMPOSE) up --build -d --wait iam bff frontend
 
 test-bff-delivery:
 	bash infra/db/test-bff-delivery.sh
 
-CONTENT_TEST_PYTHON ?= packages/service-runtime/.venv/bin/python
+TEST_PYTHON := uv run --locked --project packages/service-runtime
+CONTENT_TEST_PYTHON ?= $(TEST_PYTHON) --group test python
 .PHONY: test-content test-content-delivery
 test-content:
 	$(CONTENT_TEST_PYTHON) services/content/tests/run_postgres.py
@@ -47,7 +48,7 @@ test-content:
 test-content-delivery:
 	$(CONTENT_TEST_PYTHON) services/content/tests/run_delivery.py
 
-AI_TEST_PYTHON ?= packages/service-runtime/.venv/bin/python
+AI_TEST_PYTHON ?= $(TEST_PYTHON) --group ai --group test python
 .PHONY: test-ai test-ai-unit test-ai-container
 test-ai:
 	$(AI_TEST_PYTHON) services/ai/tests/run.py --postgres --coverage

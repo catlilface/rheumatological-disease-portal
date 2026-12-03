@@ -5,13 +5,25 @@ import (
 	"portal/bff/internal/service"
 )
 
-func (a *API) Reports(s service.Reports, document []byte) {
+type resultLookup func(string, models.ResultRef) (models.Result, error)
+
+func (f resultLookup) Exact(owner string, ref models.ResultRef) (models.Result, error) {
+	return f(owner, ref)
+}
+
+func (a *API) Reports(s service.Reports) {
 	a.reports = s
 	a.on(opRequestPdf, current, bind(func(c *call, x models.ReportRequest) (any, error) {
 		if err := s.AuthorizeCreate(c.actor, x); err != nil {
 			return nil, err
 		}
-		return a.accept(c, service.OwnerReporting, func() ([]models.Resource, error) { return s.Create(c.actor, x) })
+		reports := s
+		if !a.demo {
+			reports.Results = resultLookup(func(_ string, ref models.ResultRef) (models.Result, error) {
+				return a.remoteScreening.Exact(c.ctx, c.login, ref)
+			})
+		}
+		return a.accept(c, service.OwnerReporting, func() ([]models.Resource, error) { return reports.Create(c.actor, x) })
 	}))
 	a.on(opGetReport, current, func(c *call) (any, error) {
 		r, err := s.Get(c.actor, c.id("report_id"))
@@ -23,13 +35,13 @@ func (a *API) Reports(s service.Reports, document []byte) {
 			URL string `json:"download_url"`
 		}{r, apiBase + "/reports/" + r.ID + "/pdf"}, nil
 	})
-	file := func(id string) pdf { return pdf{"report-" + id + ".pdf", document} }
+	file := func(r models.Report) pdf { return pdf{"report-" + r.ID + ".pdf", r.PDF} }
 	a.on(opDownloadOwnPdf, current, func(c *call) (any, error) {
 		r, err := s.Get(c.actor, c.id("report_id"))
 		if err != nil {
 			return nil, err
 		}
-		return file(r.ID), nil
+		return file(r), nil
 	})
 	command(a, opIssueDoctorLink, member, service.OwnerFiles, func(c *call, _ empty) ([]models.Resource, error) {
 		return s.Issue(c.actor, c.id("report_id"), c.origin)
@@ -39,10 +51,10 @@ func (a *API) Reports(s service.Reports, document []byte) {
 		return s.Revoke(c.actor, c.id("report_id"), c.id("share_id"))
 	})
 	a.on(opRedeemDoctorLink, public, bind(func(c *call, x struct{ Token string }) (any, error) {
-		g, err := s.Redeem(x.Token)
+		r, err := s.Redeem(x.Token)
 		if err != nil {
 			return nil, err
 		}
-		return file(g.Report), nil
+		return file(r), nil
 	}))
 }

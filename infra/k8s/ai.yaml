@@ -54,7 +54,7 @@ spec:
           secretName: db-app-ai
           items: [{key: password, path: db-password}]
       - name: tls
-        secret: {secretName: portal-tls-v4-ai}
+        secret: {secretName: portal-tls-v6-ai}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

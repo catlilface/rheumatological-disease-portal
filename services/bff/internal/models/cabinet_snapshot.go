@@ -12,16 +12,17 @@ type cabinetRecord struct {
 	Diary       map[string]DiaryEntry
 	Slots       map[string]Dose
 	Notices     map[string]Notification
+	Courses     []courseRevision
 }
 
 func (c Cabinet) MarshalJSON() ([]byte, error) {
-	return json.Marshal(cabinetRecord{c.name, c.completed, c.diagnosis, c.reminders, c.meds, c.diary, c.slots, c.notices})
+	return json.Marshal(cabinetRecord{c.name, c.completed, c.diagnosis, c.reminders, c.meds, c.diary, c.slots, c.notices, c.courses})
 }
 func (c *Cabinet) UnmarshalJSON(b []byte) error {
 	var r cabinetRecord
 	if err := json.Unmarshal(b, &r); err != nil {
 		return err
 	}
-	*c = Cabinet{r.Name, r.Completed, r.Diagnosis, r.Reminders, r.Medications, r.Diary, r.Slots, r.Notices}
+	*c = Cabinet{r.Name, r.Completed, r.Diagnosis, r.Reminders, r.Medications, r.Diary, r.Slots, r.Notices, r.Courses}
 	return nil
 }

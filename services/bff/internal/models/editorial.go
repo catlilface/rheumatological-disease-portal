@@ -30,6 +30,12 @@ type ContentRevisionBody struct {
 	TemplateVersion string   `json:"template_version"`
 }
 
+type ReviewQueueItem struct {
+	ID     string `json:"material_id"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+}
+
 type MaterialRevision struct {
 	MaterialID  string              `json:"material_id"`
 	Version     int                 `json:"version"`

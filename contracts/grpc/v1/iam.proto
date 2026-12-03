@@ -14,6 +14,7 @@ service IamService {
   rpc CreateGuestSession(CreateGuestSessionRequest) returns (TokenPair);
   // Password login for registered accounts (legacy RPC name).
   rpc RegisterPatient(RegisterPatientRequest) returns (TokenPair);
+  rpc ListAccounts(AccountDirectoryRequest) returns (AccountDirectoryPage);
   rpc SetRole(SetRoleRequest) returns (google.protobuf.Empty);
   rpc WithdrawMedicalConsent(AuthenticateRequest) returns (google.protobuf.Empty);
   rpc SignInStaff(SignInStaffRequest) returns (TokenPair);
@@ -24,6 +25,14 @@ service IamService {
   // BFF authenticated the actor before placing the command on internal Kafka;
   // IAM rechecks live session/role and audits the command at execution time.
   rpc CheckContentCommandAccess(CheckContentCommandAccessRequest) returns (AccessDecision);
+  // Only the mTLS Screening owner, after checking the BFF command signature.
+  rpc CheckScreeningCommandAccess(CheckScreeningCommandAccessRequest) returns (AccessDecision);
+  // Cabinet mTLS only; separate policy and audit audience.
+  rpc CheckCabinetCommandAccess(CheckContentCommandAccessRequest) returns (AccessDecision);
+  // Documents only: verified report command, scoped to current actor/session.
+  rpc CheckReportCommandAccess(CheckContentCommandAccessRequest) returns (AccessDecision);
+  // Documents only, after validating an unexpired grant for this exact PDF.
+  rpc CheckShareOwner(ShareOwnerRequest) returns (AccessDecision);
   // Revokes this session family before returning success.
   rpc EndSession(AuthenticateRequest) returns (google.protobuf.Empty);
 }
@@ -58,6 +67,15 @@ message RegisterPatientRequest {
   string consent_version = 4;
   string guest_access_token = 5; // Optional proof to retain this guest's own history.
 }
+message AccountDirectoryRequest {
+  string access_token = 1;
+  uint32 limit = 2;
+  uint64 offset = 3;
+  string email = 4; // optional exact HMAC lookup, not persisted in readable form
+  string role = 5;
+}
+message AccountDirectoryItem { string id = 1; string role = 2; }
+message AccountDirectoryPage { repeated AccountDirectoryItem items = 1; uint64 total = 2; }
 message SetRoleRequest {
   string access_token = 1;
   string email = 2;
@@ -100,6 +118,12 @@ message CheckAccessRequest {
   string access_token = 5; // Current browser credential; identifiers alone never authorize reads.
 }
 
+message ShareOwnerRequest {
+  string owner_id = 1;
+  string report_id = 2;
+  string share_id = 3;
+}
+
 message AccessDecision {
   string decision_id = 1;
   // Absent/default is deny. Transport errors are never permission to proceed.
@@ -113,11 +137,24 @@ message AccessDecision {
 // An internal command-execution check, never a browser authentication method.
 // Not accepted on CheckAccess, and never exposed to BFF or other services.
 // Only Content mutations on knowledge_article/doctor_route are valid here.
+message CheckScreeningCommandAccessRequest {
+  rheuma.common.v1.RequestContext context = 1;
+  string action = 2;
+  rheuma.common.v1.ResourceReference resource = 3;
+  string command_id = 4;
+  string operation_id = 5;
+  google.protobuf.Timestamp issued_at = 6;
+  string resource_owner_subject_id = 7; // Read by Screening, never a browser assertion.
+}
+
+// The execution-check RPC selects the audience. This common field layout is
+// used by Content and Documents; neither can call the other's method. BFF
+// cannot call either. CheckAccess does not accept this proof.
 message CheckContentCommandAccessRequest {
   rheuma.common.v1.RequestContext context = 1;
   string action = 2;
   rheuma.common.v1.ResourceReference resource = 3;
-  string command_id = 4; // UUIDv7 from the accepted ContentCommand.
+  string command_id = 4; // UUIDv7 from the verified command.
   string operation_id = 5; // UUIDv7 from the same command.
   // Required, within the actor's session lifetime and not in the future.
   google.protobuf.Timestamp issued_at = 6;

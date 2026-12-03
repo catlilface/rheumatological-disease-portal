@@ -43,6 +43,7 @@ services:
     networks:
       - edge
     environment:
+      PORTAL_ADMIN_PATH: ${PORTAL_ADMIN_PATH-/admin}
       NGINX_BACKEND_URL: ${NGINX_BACKEND_URL:-http://bff:8000}
       NGINX_CLIENT_MAX_BODY_SIZE: ${NGINX_CLIENT_MAX_BODY_SIZE:-100m}
       NGINX_RESOLVER: ${NGINX_RESOLVER:-127.0.0.11}
@@ -58,10 +59,14 @@ services:
         aliases: [server] # Совместимость с NGINX_BACKEND_URL=http://server:8000
       rpc:
       broker:
+      databases:
     volumes:
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/bff:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v6/bff:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/cabinet-command-key:/run/cabinet-auth/key:ro
       - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
-      - patient_archive:/var/lib/portal
+      - ${MIS_SECRET_DIR:-./.secrets}/db/apps/bff:/run/secrets/db-password:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/snapshot-command-key:/run/report-auth/key:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/screening-command-key:/run/screening-command-auth/key:ro
     environment:
       - APP_NAME
       - DEBUG
@@ -78,6 +83,8 @@ services:
       - BFF_CONTENT_COMMAND_TOPIC=${BFF_CONTENT_COMMAND_TOPIC:-dev.content.commands.v1}
       - BFF_CONTENT_COMMAND_KEY_FILE=/run/command-auth/key
       - CONTENT_GRPC_ADDRESS=content:50051
+      - REPORT_PUBLIC_ORIGIN=${NGINX_PUBLIC_ORIGIN:-}
+      - SCREENING_KAFKA_BROKERS=${SCREENING_KAFKA_BROKERS:-kafka:19092}
     healthcheck:
       <<: *health
       test: [CMD, wget, -q, -T, "4", -O, /dev/null, http://127.0.0.1:8000/health]
@@ -93,12 +100,25 @@ services:
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/iam:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/iam-key:/run/secrets/iam-key:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/iam:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v6/iam:/run/iam-tls:ro
     healthcheck:
       <<: *health
       test: [CMD, python, -c, "import socket; socket.create_connection(('localhost',50051),3).close()"]
 
+  documents:
+    image: rdp-documents:mvp
+    build: {context: ., dockerfile: services/documents/Dockerfile}
+    restart: unless-stopped
+    networks: [rpc, databases, broker, objects]
+    environment: {REPORT_BROKERS: 'kafka:19092'}
+    volumes:
+      - ${MIS_SECRET_DIR:-./.secrets}/db/apps/files:/run/secrets/db-password:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v5/documents:/run/documents-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/artifact-signing-v1/public.pem:/run/artifact-signing/public.pem:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/report-command-key:/run/report-auth/key:ro
+
   files:
+    profiles: [legacy]
     <<: *grpc
     image: rdp-files:mvp
     build: {<<: *build, args: {SERVICE: files}}
@@ -112,21 +132,56 @@ services:
     <<: *worker
     image: rdp-screening:mvp
     build: {<<: *build, args: {SERVICE: screening}}
+    environment:
+      PGHOST: postgres
+      KAFKA_BOOTSTRAP_SERVERS: ${SCREENING_KAFKA_BROKERS:-kafka:19092}
+      SCREENING_DEFAULT_SURVEY: ${SCREENING_DEFAULT_SURVEY:-rheuma_screening_v1}
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/screening:/run/secrets/db-password:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/screening:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v5/screening:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/screening-command-key:/run/screening-command-auth/key:ro
+    healthcheck:
+      <<: *health
+      test: [CMD, python, private_health.py, screening]
+
+  content-cache:
+    image: valkey/valkey:9.2.1-alpine
+    restart: unless-stopped
+    command: [valkey-server, --bind, 0.0.0.0, --protected-mode, 'no', --save, '', --appendonly, 'no', --maxmemory, 32mb, --maxmemory-policy, allkeys-lru]
+    networks: [content-cache]
+    tmpfs: [/data:size=1m]
+    mem_limit: 96m
+    cpus: 0.5
+
+  cabinet:
+    <<: *worker
+    image: rdp-bff:mvp
+    command: [cabinet]
+    volumes:
+      - ${MIS_SECRET_DIR:-./.secrets}/db/apps/cabinet:/run/secrets/db-password:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-cabinet-v4/cabinet:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/cabinet-command-key:/run/cabinet-auth/key:ro
+    healthcheck:
+      <<: *health
+      test: [CMD, nc, -z, localhost, '50051']
 
   content:
     <<: *worker
+    networks: [rpc, broker, databases, content-cache]
+    depends_on:
+      kafka: {condition: service_healthy}
+      content-cache: {condition: service_started, required: false}
     image: rdp-content:mvp
     build: {<<: *build, args: {SERVICE: content}}
     environment:
       PGHOST: postgres
       CONTENT_COMMANDS_ENABLED: "true"
+      CONTENT_PUBLIC_CACHE_HOST: content-cache
       KAFKA_BOOTSTRAP_SERVERS: ${BFF_CONTENT_BROKERS:-kafka:19092}
       CONTENT_COMMAND_TOPIC: ${BFF_CONTENT_COMMAND_TOPIC:-dev.content.commands.v1}
       CONTENT_COMMAND_KEY_FILE: /run/command-auth/key
     volumes:
+      - site-assets:/var/lib/portal-site
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/content:/run/secrets/db-password:ro
       - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v3/content:/run/iam-tls:ro
       - ${MIS_SECRET_DIR:-./.secrets}/content-command-key:/run/command-auth/key:ro
@@ -135,10 +190,18 @@ services:
       test: [CMD, python, private_health.py, content]
 
   reporting:
-    <<: *worker
+    restart: unless-stopped
+    environment: {REPORT_BROKERS: 'kafka:19092'}
+    networks: [rpc, databases, broker, objects]
+    healthcheck: {<<: *health, test: [CMD, nc, -z, localhost, '50051']}
     image: rdp-reporting:mvp
-    build: {<<: *build, args: {SERVICE: reporting}}
-    volumes: ["${MIS_SECRET_DIR:-./.secrets}/db/apps/reporting:/run/secrets/db-password:ro"]
+    build: {context: ., dockerfile: services/documents/Dockerfile, args: {COMMAND: reporting}}
+    volumes:
+      - ${MIS_SECRET_DIR:-./.secrets}/db/apps/reporting:/run/secrets/db-password:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-cabinet-v4/reporting:/run/reporting-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/artifact-signing-v1/private.pem:/run/artifact-signing/private.pem:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/snapshot-command-key:/run/snapshot-auth/key:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/report-command-key:/run/report-auth/key:ro
 
   ai:
     image: rdp-ai:mvp
@@ -157,7 +220,7 @@ services:
     networks: [rpc, databases, ai_egress, vectors]
     volumes:
       - ${MIS_SECRET_DIR:-./.secrets}/db/apps/ai:/run/secrets/db-password:ro
-      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v4/ai:/run/iam-tls:ro
+      - ${MIS_SECRET_DIR:-./.secrets}/portal-tls-v6/ai:/run/iam-tls:ro
     healthcheck:
       <<: *health
       test: [CMD, python, private_health.py, ai]
@@ -226,6 +289,8 @@ secrets:
   postgres-password:
     file: ${MIS_SECRET_DIR:-./.secrets}/postgres-password
 networks:
+  content-cache:
+    internal: true
   edge:
   ai_egress:
   rpc:
@@ -239,7 +304,7 @@ networks:
   vectors:
     internal: true
 volumes:
-  patient_archive:
+  site-assets:
   kafka-data:
   postgres-data:
   objects-data:

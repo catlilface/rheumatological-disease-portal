@@ -38,19 +38,27 @@ def _invalid_json_constant(value):
 def load_rules(path: str | Path) -> dict:
     """Read a UTF-8 JSON file and return its validated definition."""
     path = Path(path)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        raise RuleConfigError('<unknown>', '$', f'cannot read {path}: {exc}') from exc
+    return parse_rules(text, str(path))
+
+
+def parse_rules(text: str, source: str = 'definition') -> dict:
     unknown_version = "<unknown>"
     try:
         raw = json.loads(
-            path.read_text(encoding="utf-8"),
+            text,
             object_pairs_hook=_ObjectPairs,
             parse_constant=_invalid_json_constant,
         )
     except json.JSONDecodeError as exc:
         raise RuleConfigError(
-            unknown_version, "$", f"invalid JSON in {path}: {exc}",
+            unknown_version, "$", f"invalid JSON in {source}: {exc}",
         ) from exc
     except (OSError, ValueError) as exc:
-        raise RuleConfigError(unknown_version, "$", f"cannot read {path}: {exc}") from exc
+        raise RuleConfigError(unknown_version, "$", f"cannot read {source}: {exc}") from exc
 
     version = next(
         (value for key, value in raw if key == "weights_version" and isinstance(value, str)),

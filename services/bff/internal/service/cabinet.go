@@ -40,7 +40,7 @@ func (p PatientCabinet) Finish(x models.OnboardingInput) ([]models.Resource, err
 
 func (p PatientCabinet) Reminders() models.ReminderSettings { return p.record.Reminders() }
 func (p PatientCabinet) SetReminders(x models.ReminderSettings) error {
-	return p.record.SetReminders(x)
+	return p.record.SetRemindersAt(x, p.runtime.Now())
 }
 
 func (p PatientCabinet) Medications(w models.Window) models.Page[models.Medication] {
@@ -74,7 +74,9 @@ func (p PatientCabinet) SaveEntry(id string, x models.DiaryData) ([]models.Resou
 
 func (p PatientCabinet) DeleteEntry(id string) error { return p.record.DeleteEntry(id) }
 func (p PatientCabinet) Notices(unread bool, w models.Window) models.Page[models.Notification] {
-	return p.record.Notices(unread, w)
+	return p.record.NoticesAt(unread, w, p.runtime.Now())
 }
 
-func (p PatientCabinet) Read(id string) ([]models.Resource, error) { return p.record.Read(id) }
+func (p PatientCabinet) Read(id string) ([]models.Resource, error) {
+	return p.record.ReadAt(id, p.runtime.Now())
+}

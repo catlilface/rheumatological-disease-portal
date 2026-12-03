@@ -47,6 +47,8 @@ def envelope_for(command: ContentCommand, entity_type: str) -> dict:
     action = command.WhichOneof('payload')
     if action == 'create':
         mid, version = command.create.material_id or command.metadata.command_id, 1
+    elif action in ('community', 'site_change'):
+        mid, version = command.metadata.command_id, 1
     elif action:
         reference = getattr(command, action).expected_article
         mid, version = reference.article_id, reference.version + 1
@@ -86,7 +88,8 @@ def decode_command(record: Record):
                                                  info.correlation_id or info.operation_id))
             or envelope['id'] != info.command_id or envelope['operation_id'] != info.operation_id):
         raise WireError()
-    if (envelope['stream'] not in TYPES or envelope['kind'] != 'command'
+    streams = {'community': {'community'}, 'site_change': {'site_settings'}}.get(command.WhichOneof('payload'), TYPES)
+    if (envelope['stream'] not in streams or envelope['kind'] != 'command'
             or record.key != envelope['stream'] + ':' + envelope['entity_id']
             or envelope != {**envelope, **envelope_for(command, envelope['stream'])}):
         # Identity is recoverable only after envelope IDs agree with typed IDs.
@@ -138,6 +141,9 @@ class ContentConsumer:
         from contracts.common.v1 import metadata_pb2 as meta
         with self.store.transaction() as tx:
             result = None
+            if command is not None and command.WhichOneof('payload') == 'community':
+                from .community import execute
+                return execute(tx, command, self.workflow.authorize, code)
             if command is not None:
                 result = self.workflow.execute_in_transaction(
                     tx, command, rejection_code=code, failed=failed,

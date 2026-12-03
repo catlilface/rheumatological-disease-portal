@@ -20,6 +20,7 @@ import (
 	"portal/bff/internal/repo/archive"
 	contentrpc "portal/bff/internal/repo/content"
 	"portal/bff/internal/repo/iam"
+	"portal/bff/internal/testpg"
 )
 
 // Invoked by Content's disposable PostgreSQL/Kafka/mTLS integration runner.
@@ -43,7 +44,7 @@ func liveContentAPI(t *testing.T) (http.Handler, *contentrpc.Client) {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { reads.Close() })
-	journal, e := archive.Open(filepath.Join(t.TempDir(), "content.db"))
+	journal, e := archive.Open(testpg.DSN(t))
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -209,9 +210,10 @@ func TestLegacyContentHTTPContract(t *testing.T) {
 	}
 }
 
-func TestContentHTTPFlow(t *testing.T) {
-	api, reads := liveContentAPI(t)
-	revisionContract := contentHTTPContract(t, "MaterialRevision")
+type httpRequest func(string, string, string, string, *http.Cookie) *httptest.ResponseRecorder
+
+func contentHTTPHelpers(t *testing.T, api http.Handler) (httpRequest, func(*httptest.ResponseRecorder, int), func(string) *http.Cookie, func(string, *http.Cookie, string) models.Operation) {
+	t.Helper()
 	request := func(method, path, body, key string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "https://localhost/api/v1"+path, strings.NewReader(body))
 		r.Header.Set("Origin", "https://localhost")
@@ -245,7 +247,6 @@ func TestContentHTTPFlow(t *testing.T) {
 		t.Fatal("no access cookie")
 		return nil
 	}
-	editor, admin := signin("editor"), signin("admin")
 	pollState := func(location string, cookie *http.Cookie, wanted string) models.Operation {
 		deadline := time.Now().Add(20 * time.Second)
 		for time.Now().Before(deadline) {
@@ -271,6 +272,14 @@ func TestContentHTTPFlow(t *testing.T) {
 		t.Fatal("operation did not finish")
 		return models.Operation{}
 	}
+	return request, expect, signin, pollState
+}
+
+func TestContentHTTPFlow(t *testing.T) {
+	api, reads := liveContentAPI(t)
+	revisionContract := contentHTTPContract(t, "MaterialRevision")
+	request, expect, signin, pollState := contentHTTPHelpers(t, api)
+	editor, admin := signin("editor"), signin("admin")
 	poll := func(location string, cookie *http.Cookie) models.Operation {
 		return pollState(location, cookie, "succeeded")
 	}

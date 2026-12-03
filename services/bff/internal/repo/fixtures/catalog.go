@@ -8,12 +8,11 @@ import (
 	"portal/bff/internal/service"
 )
 
-//go:embed *.json screening.pdf
+//go:embed *.json
 var data embed.FS
 
 type Catalog struct {
 	Survey   models.Survey
-	PDF      []byte
 	articles []service.Article
 	route    service.DoctorRoute
 }
@@ -32,9 +31,7 @@ func Load() (Catalog, error) {
 	if err := c.Survey.Validate(); err != nil {
 		return c, err
 	}
-	var err error
-	c.PDF, err = data.ReadFile("screening.pdf")
-	return c, err
+	return c, nil
 }
 
 func (c Catalog) Articles() []service.Article      { return c.articles }

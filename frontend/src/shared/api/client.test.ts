@@ -27,6 +27,30 @@ const signal = new AbortController().signal
 afterEach(() => vi.useRealTimers())
 
 describe('BFF client', () => {
+  it('redeems only via POST body, with no cookies, redirects or cache', async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        Response.json({ code: 'SHARE_EXPIRED_OR_REVOKED' }, { status: 410 }),
+      )
+    await expect(
+      createBffClient(fetcher).redeemShare('test-fragment', signal),
+    ).rejects.toMatchObject({
+      code: 'SHARE_EXPIRED_OR_REVOKED',
+      retryable: false,
+    })
+    expect(fetcher.mock.calls).toHaveLength(1)
+    expect(fetcher.mock.calls[0]).toMatchObject([
+      '/api/v1/shared-reports/download',
+      {
+        method: 'POST',
+        credentials: 'omit',
+        cache: 'no-store',
+        redirect: 'error',
+        body: JSON.stringify({ token: 'test-fragment' }),
+      },
+    ])
+  })
   it('keeps the key and body on transport retry and allocates a new key for a new intent', async () => {
     const fetcher = vi
       .fn<typeof fetch>()
@@ -72,7 +96,9 @@ describe('BFF client', () => {
         Response.json({ code: 'SESSION_REQUIRED' }, { status: 401 }),
       )
       .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(receipt())
+      .mockResolvedValueOnce(
+        receipt('/api/v1/operations/cabinet/' + operationId),
+      )
       .mockResolvedValueOnce(status('succeeded'))
     const api = createBffClient(fetcher)
     await api.addMedication(
@@ -116,6 +142,27 @@ describe('BFF client', () => {
     expect(fetcher.mock.calls.map(([path]) => path)).toEqual([
       '/api/v1/screenings',
       statusUrl,
+      statusUrl,
+      statusUrl,
+    ])
+  })
+
+  it('waits for the Screening owner to commit an acknowledged operation without resubmitting', async () => {
+    vi.useFakeTimers()
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(receipt())
+      .mockResolvedValueOnce(
+        Response.json({ code: 'NOT_FOUND' }, { status: 404 }),
+      )
+      .mockResolvedValueOnce(status('succeeded'))
+    const done = expect(
+      createBffClient(fetcher).start(start)(signal, pending),
+    ).resolves.toMatchObject({ state: 'succeeded' })
+    await vi.advanceTimersByTimeAsync(1000)
+    await done
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/screenings',
       statusUrl,
       statusUrl,
     ])

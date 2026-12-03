@@ -414,7 +414,7 @@ class MockTransportTests(unittest.IsolatedAsyncioTestCase):
         callback.assert_awaited_once_with(body)
 
     async def test_command_and_grpc_paths_share_the_same_mock_storage(self):
-        from services.screening.main import build_mock_screening
+        from services.screening.tests.support import build_mock_screening
 
         handler = build_mock_screening()
         server = grpc.aio.server()
@@ -439,6 +439,9 @@ class MockTransportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(unauthenticated.exception.code(), grpc.StatusCode.UNAUTHENTICATED)
             # Transport and IAM are exercised separately; isolate storage/ownership here.
             verified = patch('services.screening.main.principal_for', AsyncMock(return_value=message.metadata.actor))
+            read_check = patch('services.screening.main.check_read', AsyncMock())
+            read_check.start()
+            self.addCleanup(read_check.stop)
             verified.start()
             self.addCleanup(verified.stop)
             operation = await client.GetOperation(operation_request, timeout=5)

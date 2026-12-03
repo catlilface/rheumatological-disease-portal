@@ -1,16 +1,33 @@
 import react from '@vitejs/plugin-react'
+import { loadEnv } from 'vite'
+import { fileURLToPath } from 'node:url'
+import { validateAdminPath } from './src/shared/adminPath.ts'
 import { defineConfig } from 'vitest/config'
 import { t } from './src/shared/i18n/index.ts'
 
 const bff = new URL(process.env.BFF_PROXY_TARGET ?? 'https://mis.clfs.wtf')
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     {
       name: 'portal-metadata',
       transformIndexHtml() {
         return [
+          {
+            tag: 'meta',
+            attrs: {
+              name: 'portal-admin-path',
+              content: validateAdminPath(
+                loadEnv(
+                  mode,
+                  fileURLToPath(new URL('../', import.meta.url)),
+                  'PORTAL_ADMIN_PATH',
+                ).PORTAL_ADMIN_PATH ?? '/admin',
+              ),
+            },
+            injectTo: 'head',
+          },
           { tag: 'title', children: t('portal.title'), injectTo: 'head' },
           {
             tag: 'meta',
@@ -48,4 +65,4 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/app/testing/setup.ts'],
   },
-})
+}))

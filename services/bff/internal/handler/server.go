@@ -19,22 +19,27 @@ import (
 	"portal/bff/cmd/config"
 	"portal/bff/internal/handler/middleware"
 	"portal/bff/internal/models"
+	"portal/bff/internal/repo/reports"
+	"portal/bff/internal/repo/screening"
 	"portal/bff/internal/service"
 	"portal/bff/pkg/idempotency"
 )
 
 type API struct {
-	cfg        config.Settings
-	mux        *http.ServeMux
-	handler    http.Handler
-	pending    contract
-	tx         service.UnitOfWork
-	auth       Identity
-	commands   Operations
-	editorial  ContentEditor
-	screenings Screenings
-	reports    service.Reports
-	demo       bool // Only the contract-test binary enables in-memory identity and demo routes.
+	cfg             config.Settings
+	mux             *http.ServeMux
+	handler         http.Handler
+	pending         contract
+	tx              service.UnitOfWork
+	auth            Identity
+	commands        Operations
+	reportDocs      *reports.Client
+	community       CommunityPort
+	editorial       ContentEditor
+	cabinet         CabinetOwner
+	remoteScreening *screening.Client
+	reports         service.Reports
+	demo            bool // Only the contract-test binary enables in-memory identity and demo routes.
 }
 
 func New(cfg config.Settings, files fs.FS, tx service.UnitOfWork, auth Identity, commands Operations, demo bool) (*API, error) {
@@ -86,11 +91,13 @@ const (
 	registered
 	member
 	moderator
+	administrator
 )
 
 type call struct {
 	ctx                         context.Context
 	validUntil                  time.Time
+	exactResult                 *models.Result // request-scoped owner read, never shared across sessions
 	login                       *service.Login
 	actor                       *models.Actor
 	values                      map[string]string
@@ -104,6 +111,8 @@ type call struct {
 }
 
 type handler func(*call) (any, error)
+type sitePNG []byte
+
 type pdf struct {
 	filename string
 	data     []byte
@@ -281,6 +290,10 @@ func (a *API) prepare(w http.ResponseWriter, r *http.Request, e endpoint) (*call
 	return c, nil
 }
 
+func (a *API) remoteOperation(c *call, id string) bool {
+	return c.remoteOperation(id) || (id == opGetOperation && c.id("owner") == "cabinet" && a.cabinet != nil)
+}
+
 func (a *API) authorize(c *call, id string, level access) error {
 	if level == public {
 		return nil
@@ -293,7 +306,7 @@ func (a *API) authorize(c *call, id string, level access) error {
 		return models.Fail(models.Conflict, "SESSION_CHANGED")
 	}
 	c.login, c.actor = l, l.Actor
-	if !a.demo && mvpResources[id] != "" && !(id == opGetOperation && c.id("owner") == "content") {
+	if !a.demo && mvpResources[id] != "" && !a.remoteOperation(c, id) && !remoteResource(c, id) {
 		return a.checkResource(c, id)
 	}
 	if level >= registered {
@@ -303,6 +316,9 @@ func (a *API) authorize(c *call, id string, level access) error {
 	}
 	if level == member {
 		return c.actor.RequirePatient()
+	}
+	if level == administrator && (len(l.Roles) != 1 || l.Roles[0] != "admin") {
+		return models.Fail(models.Forbidden, "ADMIN_REQUIRED")
 	}
 	if level == moderator {
 		return c.actor.RequireModerator()
@@ -338,6 +354,9 @@ func (a *API) on(id string, level access, h handler) {
 				return
 			}
 			switch v := out.(type) {
+			case sitePNG:
+				contentType = "image/png"
+				data = v
 			case pdf:
 				contentType = "application/pdf"
 				c.header.Set("Content-Disposition", `attachment; filename="`+v.filename+`"`)
@@ -356,17 +375,22 @@ func (a *API) on(id string, level access, h handler) {
 				}
 			})
 		} else if err = a.authorize(c, id, level); err == nil {
-			if resource == "" || (id == opGetOperation && c.id("owner") == "content") {
+			if resource == "" || a.remoteOperation(c, id) || remoteResource(c, id) || id == opRequestPdf || (resource == "cabinet" && a.cabinet != nil && id != opListScreeningResults) {
 				dispatch()
 			} else {
-				a.tx.Within(func() {
+				checkedDispatch := func() {
 					// Ownership is immutable; handlers re-read the same owner-scoped key.
 					if c.ctx.Err() != nil || !time.Now().Before(c.validUntil) {
 						err = models.Fail(models.Unavailable, "AUTHORIZATION_UNAVAILABLE")
 						return
 					}
 					dispatch()
-				})
+				}
+				if screeningEndpoint(id) {
+					checkedDispatch()
+				} else {
+					a.tx.Within(checkedDispatch)
+				}
 			}
 		}
 		if err != nil {
@@ -420,6 +444,10 @@ func (c *call) receipt(key service.OperationKey, err error) (any, error) {
 	c.header.Set("Location", url)
 	c.status = http.StatusAccepted
 	return map[string]string{"operation_id": key.ID, "status_url": url}, nil
+}
+
+func (c *call) remoteOperation(id string) bool {
+	return id == opGetOperation && (c.id("owner") == "content" || c.id("owner") == "community" || c.id("owner") == "screening")
 }
 
 func (c *call) id(name string) string { return c.values[name] }

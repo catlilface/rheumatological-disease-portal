@@ -1,0 +1,41 @@
+syntax = "proto3";
+package rheuma.documents.v1;
+
+import "contracts/common/v1/metadata.proto";
+import "google/protobuf/timestamp.proto";
+
+// Private BFF mTLS only. Owner queries also require the current bearer session.
+service ReportDocuments {
+  rpc GetReport(ReadReport) returns (ReportInfo);
+  rpc GetShare(ReadReport) returns (ShareInfo);
+  rpc GetOperation(ReadReport) returns (rheuma.common.v1.Operation);
+  // The caller supplies only the fragment capability, not a document selector.
+  rpc Redeem(RedeemRequest) returns (SharedPDF);
+}
+
+// Owner-scoped query, served by Documents after checking the current session.
+message ReadReport {
+  rheuma.common.v1.RequestContext context = 1;
+  string id = 2;
+  string share_id = 3;
+  string operation_owner = 4;
+}
+message ReportInfo {
+  string id = 1;
+  // The immutable ReportRequest validated against the HTTP contract at ingress.
+  bytes specification_json = 2;
+  google.protobuf.Timestamp snapshot_at = 3;
+}
+message ShareInfo {
+  string id = 1;
+  string report_id = 2;
+  google.protobuf.Timestamp issued_at = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  string fragment_token = 5;
+  string issue_origin = 6;
+}
+message RedeemRequest { string token = 1; }
+message SharedPDF {
+  string report_id = 1;
+  bytes pdf = 2;
+}

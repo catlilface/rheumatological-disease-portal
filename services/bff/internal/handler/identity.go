@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	pb "portal/bff/internal/gen/cabinetv1"
 	"regexp"
 	"time"
 
@@ -110,12 +111,33 @@ func (a *API) identity() {
 		return nil, a.auth.WithdrawConsent(c.ctx, c.accessCookie)
 	})
 	a.on(opGetOperation, current, func(c *call) (any, error) {
+		if c.id("owner") == "cabinet" && a.cabinet != nil {
+			c.header.Set("Cache-Control", "no-store")
+			return a.cabinet.Read(c.ctx, c.login, &pb.CabinetQuery{Action: "getOperation", Target: c.id("operation_id")})
+		}
+		if c.id("owner") == "screening" && !a.demo {
+			c.header.Set("Cache-Control", "no-store")
+			return a.remoteScreening.Operation(c.ctx, c.login, c.id("operation_id"))
+		}
+		if c.id("owner") == "community" && !a.demo {
+			c.header.Set("Cache-Control", "no-store")
+			if a.community == nil {
+				return nil, contentUnavailable()
+			}
+			return a.community.CommunityRead(c.ctx, c.login, opGetOperation, c.id("operation_id"), c.window)
+		}
 		if c.id("owner") == "content" {
 			c.header.Set("Cache-Control", "no-store")
 			if a.editorial == nil {
 				return nil, contentUnavailable()
 			}
 			return a.editorial.Operation(c.ctx, c.login, c.id("operation_id"))
+		}
+		if !a.demo && reportOperation(c) {
+			if a.reportDocs == nil {
+				return nil, models.Fail(models.Unavailable, "REPORTS_UNAVAILABLE")
+			}
+			return a.reportDocs.Operation(c.ctx, c.login, c.id("owner"), c.id("operation_id"))
 		}
 		return a.commands.Get(c.actor, c.id("owner"), c.id("operation_id"))
 	})

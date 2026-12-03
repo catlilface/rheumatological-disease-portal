@@ -1,9 +1,7 @@
 # Screening
 
 `screening:50051` регистрирует [ScreeningQueryService](../../contracts/grpc/v1/screening.proto)
-и gRPC Health. По умолчанию `GetSurvey` возвращает демонстрационную анкету
-из `survey.json`. Локальный режим `SCREENING_MOCK=1` включает обработку
-команд и чтение сессий, результатов и операций из памяти.
+и gRPC Health по mTLS. Рабочий процесс всегда использует PostgreSQL `mis_screening`, не импортирует архив и не устанавливает пример анкеты. Пустой каталог возвращает `NOT_FOUND`. Текущая анкета (`GET /api/v1/surveys/current`) выбирается по `SCREENING_DEFAULT_SURVEY` (по умолчанию `rheuma_screening_v1`). Полученный `survey_id`, версию весов и дисклеймера BFF передаёт без подмены. Публикация не означает клинического утверждения: интерфейс помечает пороги как черновые и результат как недиагностический.
 
 [Запуск стенда](../../infra/README.md)
 
@@ -117,30 +115,17 @@ print(result.level, result.total_score, result.matched_range)
 результат сразу сохраняется с уровнем `red_flag`. После продолжения и
 завершения он сохраняет идентификатор и получает новую ревизию.
 
-События хранилища в памяти доступны через `InMemoryScreeningStore.outbox_events()`
-в виде бинарных `ScreeningEvent`. Данные хранятся до остановки процесса.
-Локальный режим с обоими хранилищами предназначен для синтетических данных
-и проверяет владельца по тестовому `ActorContext`.
+### Публикация и доступ
 
-На отдельном локальном стенде с подготовленным окружением Compose включите
-обработчик команд при запуске Screening.
+В браузере администратор открывает **Кабинет → Публикация анкеты**. `POST /api/v1/surveys/publications` возвращает квитанцию Screening. Подписанную команду исполняет Screening после проверки действующей роли в IAM; только администратор-владелец читает статус этой публикации. Это право не даёт ему читать результаты пациентов. Для нового набора правил используется новый `weights_version`; существующие сессии сохраняют свою версию. Выбор анкеты по умолчанию не меняется.
 
-```bash
-make migrate
-docker compose run --build --rm -e SCREENING_MOCK=1 screening
-```
+Альтернатива для обслуживания из командной строки: оператор явно предоставляет полный файл правил и версионированный дисклеймер. В контейнере с настройками БД и доступными файлами: `python -m service.publish /input/rules.json --disclaimer-file /input/disclaimer.txt --disclaimer-version VERSION`. Не используйте синтетические файлы тестов или фрагмент черновика как клинический источник. Невалидная или конфликтующая публикация не заменяет существующие строки.
+
+BFF журналирует намерение до отправки в `dev.screening.commands.v1`. У BFF и Screening отдельный 256-битный ключ `screening-command-key` (`make prepare`). Заголовок `mis-screening-signature` содержит HMAC-SHA256: префикс `rheuma.screening-command.v1\0`, затем topic, key, protobuf value и `mis-delivery`, каждый с 8-байтовой big-endian длиной. Только после проверки подписи Screening запрашивает `CheckScreeningCommandAccess` у IAM по mTLS, передавая действие, текущий ресурс и владельца из заблокированной сессии. Kafka не содержит access/refresh-токенов. Смещение подтверждается после фиксации исхода; сбой IAM/БД не подтверждает команду.
+
+Приватные запросы проверяют access-cookie, actor/session, владельца ресурса и решение IAM для этого чтения. Сертификатам Documents/Reporting разрешён только `GetResult` с точной парой ID/версия, собственным mTLS-сертификатом, `RequestContext.actor` и cookie `portal_session`; ID без токена не даёт доступа. `ListResults` доступен только пациенту с согласием, возвращает все его ревизии в порядке `result_id DESC, version DESC`. Результат PDF не следует искать в архиве BFF или заменять последней версией.
 
 ### PostgreSQL
-
-Для записи синтетических сессий в PostgreSQL на локальном стенде выберите
-`SCREENING_STORAGE=postgres`. При старте Screening регистрирует
-`example/v1` с дисклеймером `demo-v1`. Подключение использует `PGHOST`
-и пароль роли `mis_screening_app` из секрета Compose.
-
-```bash
-make migrate
-docker compose run --build --rm -e SCREENING_MOCK=1 -e SCREENING_STORAGE=postgres screening
-```
 
 Адаптер использует `pg8000` из существующего lock-файла и миграции
 [`001`](../../infra/db/common/001_messaging.sql) и
@@ -168,6 +153,8 @@ docker compose run --build --rm -e SCREENING_MOCK=1 -e SCREENING_STORAGE=postgre
 отказ `RESULT_SNAPSHOT_UNAVAILABLE`.
 
 ### Локальные тесты
+
+`bash services/screening/tests/run_vertical.sh` проверяет реальный путь HTTP → BFF → Kafka → IAM/Screening → PostgreSQL и точное чтение с сертификатом Documents. Нужны Docker Compose, Python 3 и OpenSSL 3 в PATH. Тест создаёт уникальный временный проект, новые ключи и тома, использует свободный loopback-порт, проверяет пустой каталог **до** явной тестовой публикации и удаляет только свои ресурсы.
 
 Загрузчик и чистый расчёт используют стандартную библиотеку Python. Для
 полного набора нужны зависимости из существующего

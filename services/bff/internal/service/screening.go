@@ -23,7 +23,7 @@ type Start = models.Start
 
 func (s Screening) Survey(id string, version *string) (models.Survey, error) {
 	v := s.Definition
-	if id != v.SurveyID || version != nil && *version != v.WeightsVersion {
+	if (id != "current" && id != v.SurveyID) || version != nil && *version != v.WeightsVersion {
 		return models.Survey{}, models.NotFound()
 	}
 	return v, nil
@@ -141,11 +141,8 @@ type SourceRef = models.SourceRef
 
 type Explanation = models.Explanation
 
-func (s Screening) Explain(owner string, ref models.ResultRef) ([]models.Resource, error) {
-	r, err := s.Exact(owner, ref)
-	if err != nil {
-		return nil, err
-	}
+func (s Screening) Explain(owner string, r models.Result) ([]models.Resource, error) {
+	ref := r.ResultRef
 	explanation := Explanation{
 		Result:     ref,
 		Mode:       "curated_fallback",
@@ -159,9 +156,6 @@ func (s Screening) Explain(owner string, ref models.ResultRef) ([]models.Resourc
 }
 
 func (s Screening) Explanation(owner string, ref models.ResultRef) (Explanation, error) {
-	if _, err := s.Exact(owner, ref); err != nil {
-		return Explanation{}, err
-	}
 	v, ok := s.Explanations.Get(OwnedResult{Owner: owner, ResultRef: ref})
 	if !ok {
 		return v, models.Fail(models.Missing, "EXPLANATION_NOT_READY")

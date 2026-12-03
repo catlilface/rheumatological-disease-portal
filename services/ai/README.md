@@ -36,7 +36,7 @@ AI_API_KEY=<ключ провайдера>
 
 Запуск стенда — `make up`. При обновлении работающего стенда выполните `make prepare`
 и `make migrate`, затем пересоздайте IAM/BFF/AI с новыми настройками образов и TLS.
-Подготовка создаёт `portal-tls-v4`, сохраняет старые ключи и не перезаписывает v2/v3.
+IAM, BFF и AI используют `portal-tls-v6`. Подготовка сохраняет существующие ключи, в том числе AI из прежнего `portal-tls-v4`, и не перезаписывает старые комплекты.
 При `AI_ENABLED=false` процесс и health работают, генерация отвечает
 `FAILED_PRECONDITION / AI_DISABLED`, внешних вызовов модели нет.
 
@@ -146,18 +146,17 @@ with grpc.secure_channel('ai:50051', credentials) as channel:
 В Kubernetes настройки читаются из необязательного ConfigMap `ai-settings` с
 ключами `AI_ENABLED`, `AI_API_HOSTNAME`, `AI_MODEL` и лимитами из таблицы; API key —
 из Secret `ai-provider`, ключ `api-key`. Без них генерация выключена. TLS Secret —
-`portal-tls-v4-ai`. Эти настройки не требуют публичного Service/Ingress.
+`portal-tls-v6-ai`. Эти настройки не требуют публичного Service/Ingress.
 
 ## Проверки
 
 ```sh
-uv sync --project packages/service-runtime --locked --group ai --group test
 make test-ai             # Все тесты + реальный временный PostgreSQL + branch coverage 100%
 make test-ai-unit        # Без PostgreSQL; DB-зависимые тесты явно skipped
 make test-ai-container   # Сборка и настоящий IAM → AI → синтетический HTTP/SSE provider
 ```
 
-Нужны Docker и OpenSSL. Контейнерные проверки создают собственные БД, временные
+Нужны Docker и OpenSSL 3. По умолчанию Make запускает Python через `uv run --locked` с группами `ai` и `test`. Контейнерные проверки создают собственные БД, временные
 сети, сертификаты и случайные тестовые пароли, затем удаляют только свои ресурсы.
 Рабочий стенд и `.secrets` не используются. Реальные анкеты и внешние LLM-ключи
 для тестов не нужны. Для Windows можно задать `AI_TEST_PYTHON` на путь Python

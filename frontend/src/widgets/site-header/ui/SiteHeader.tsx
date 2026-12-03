@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { Link, NavLink } from 'react-router'
 import { t } from '@shared/i18n'
+import { useSite, siteAsset } from '@shared/siteSettings'
 
 const NavigationGlass = lazy(() => import('./NavigationGlass'))
 
@@ -29,6 +30,7 @@ class NavigationGlassBoundary extends Component<
 
 export default function SiteHeader() {
   const headerRef = useRef<HTMLElement>(null)
+  const { settings } = useSite()
 
   useEffect(() => {
     const header = headerRef.current
@@ -50,8 +52,13 @@ export default function SiteHeader() {
     <header className="header" ref={headerRef}>
       <div className="container header__inner">
         <Link className="brand" to="/">
-          <img src="/favicon.svg" width={32} height={32} alt="" />
-          {t('portal.title')}
+          <img
+            src={settings.logo ? siteAsset(settings.logo.id) : '/favicon.svg'}
+            width={32}
+            height={32}
+            alt=""
+          />
+          {settings.title?.value ?? t('portal.title')}
         </Link>
         <nav className="header__nav" aria-label={t('nav.primary')}>
           <NavigationGlassBoundary>
@@ -64,6 +71,9 @@ export default function SiteHeader() {
           </NavLink>
           <NavLink to="/library" caseSensitive>
             {t('nav.library')}
+          </NavLink>
+          <NavLink to="/community" caseSensitive>
+            {t('nav.community')}
           </NavLink>
           <NavLink to="/doctor" end caseSensitive>
             {t('nav.doctor')}

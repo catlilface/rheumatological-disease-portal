@@ -14,7 +14,13 @@ message ScreeningEvent {
     SessionChanged session_changed = 2;
     ResultChanged result_changed = 3;
     ResultDeleted result_deleted = 4;
+    SurveyPublished survey_published = 5;
   }
+}
+
+message SurveyPublished {
+  rheuma.screening.v1.SurveyReference survey = 1;
+  string disclaimer_version = 2;
 }
 
 // entity_type = screening_session; entity_id = session_id. Every committed

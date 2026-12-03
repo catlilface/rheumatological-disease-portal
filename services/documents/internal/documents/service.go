@@ -30,6 +30,7 @@ type Actor struct {
 }
 
 type Document struct {
+	Doctor                                                bool
 	ID, OwnerID, ObjectKey, ResultID, Filename, MediaType string
 	ResultVersion                                         uint64
 	ReportID                                              string
@@ -100,7 +101,10 @@ func (s Service) authorize(ctx context.Context, actor Actor, id, action string, 
 	if document.ID != id || document.OwnerID != actor.SubjectID || grant.Revoked || !time.Now().Before(expiry) {
 		return Document{}, time.Time{}, ErrDenied
 	}
-	available, err := s.Source.Available(checkCtx, actor, document.ResultID, document.ResultVersion)
+	available := document.Doctor && document.ResultID == "" && document.ResultVersion == 0
+	if !available {
+		available, err = s.Source.Available(checkCtx, actor, document.ResultID, document.ResultVersion)
+	}
 	if err != nil || checkCtx.Err() != nil {
 		return Document{}, time.Time{}, ErrUnavailable
 	}

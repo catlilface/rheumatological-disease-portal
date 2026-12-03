@@ -64,14 +64,26 @@ func (c Client) Check(ctx context.Context, actor documents.Actor, doc documents.
 	if target == "" {
 		target, version = doc.ID, 1
 	}
+	kind := "result"
+	if doc.Doctor {
+		kind = "doctor_report"
+		target = doc.ID
+	}
+	if action == "getOperation" && !doc.Doctor {
+		kind = "report_operation"
+		target = doc.ID
+	}
 	decision, err := c.rpc.CheckAccess(ctx, &pb.CheckAccessRequest{
 		Context: &common.RequestContext{
 			RequestId: correlationID,
 			Actor:     &common.ActorContext{SubjectId: actor.SubjectID, SessionId: actor.SessionID},
 		},
 		Action: action, AccessToken: actor.Token, ResourceOwnerSubjectId: doc.OwnerID,
-		Resource: &common.ResourceReference{ResourceType: "result", ResourceId: target, Version: &version},
+		Resource: &common.ResourceReference{ResourceType: kind, ResourceId: target, Version: &version},
 	})
+	return validDecision(decision, err)
+}
+func validDecision(decision *pb.AccessDecision, err error) (time.Time, error) {
 	if status.Code(err) == codes.InvalidArgument || status.Code(err) == codes.PermissionDenied ||
 		status.Code(err) == codes.Unauthenticated || status.Code(err) == codes.NotFound {
 		return time.Time{}, documents.ErrDenied

@@ -162,6 +162,83 @@ it('retries registration with the same key after a network error and an expired 
   })
 })
 
+it('clears displayed patient data after confirmed withdrawal of medical consent', async () => {
+  let consent = true
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path === '/api/v1/auth/session') return Response.json(principal)
+    if (
+      path === '/api/v1/me/medical-data-consent' &&
+      init?.method === 'DELETE'
+    ) {
+      expect(new Headers(init.headers).get('X-Portal-Session')).toBe(
+        principal.session_id,
+      )
+      consent = false
+      return new Response(null, { status: 204 })
+    }
+    if (!consent)
+      return Response.json({ code: 'CONSENT_REQUIRED' }, { status: 403 })
+    if (path === '/api/v1/me/onboarding')
+      return Response.json({
+        completed: true,
+        name: 'Пациент А',
+        medications: [],
+        reminders: {},
+      })
+    return Response.json({ items: [], total: 0, limit: 20 })
+  })
+  renderCabinet()
+  await screen.findByText('Пациент А')
+  const submit = screen.getByRole('button', { name: 'Отозвать согласие' })
+  expect(submit).toBeDisabled()
+  fireEvent.click(
+    screen.getByLabelText(
+      'Подтверждаю отзыв согласия на обработку медицинских данных',
+    ),
+  )
+  fireEvent.click(submit)
+  await screen.findAllByText(t('api.consentRequired'))
+  expect(screen.queryByText('Пациент А')).not.toBeInTheDocument()
+})
+
+it('allows an administrator to assign a role through IAM using the current session', async () => {
+  const requests: RequestInit[] = []
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path === '/api/v1/admin/account-role') {
+      requests.push(init!)
+      return new Response(null, { status: 204 })
+    }
+    if (path === '/api/v1/content/review-queue?limit=20&offset=0')
+      return Response.json({ items: [], total: 0, limit: 20, offset: 0 })
+    if (path !== '/api/v1/auth/session') throw new Error('Unexpected ' + path)
+    return Response.json({ ...principal, kind: 'staff', roles: ['admin'] })
+  })
+  renderCabinet()
+  fireEvent.click(
+    await screen.findByRole('link', { name: 'Администрирование' }),
+  )
+  const form = within(
+    await screen.findByRole('form', { name: 'Управление ролями' }),
+  )
+  fireEvent.change(form.getByLabelText('Email пользователя'), {
+    target: { value: email },
+  })
+  fireEvent.change(form.getByLabelText('Новая роль'), {
+    target: { value: 'editor' },
+  })
+  fireEvent.click(form.getByRole('button', { name: 'Назначить роль' }))
+  expect(await screen.findByText('Роль назначена.')).toBeInTheDocument()
+  expect(requests).toHaveLength(1)
+  expect(requests[0].method).toBe('PUT')
+  expect(new Headers(requests[0].headers).get('X-Portal-Session')).toBe(
+    principal.session_id,
+  )
+  expect(JSON.parse(String(requests[0].body))).toEqual({
+    email,
+    role: 'editor',
+  })
+})
+
 it('shows invalid credentials and permits a corrected sign-in', async () => {
   let signedIn = false
   const attempts: unknown[] = []

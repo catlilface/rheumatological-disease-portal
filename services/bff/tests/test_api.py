@@ -157,8 +157,8 @@ async def test_cabinet_links_and_mutations(api):
     await register(api)
     api.headers['X-Portal-Session'] = (await api.get(BASE + '/auth/session')).json()['session_id']
     today = datetime.now(UTC).date().isoformat()
-    med = {'name': 'Демо', 'dose_text': 'Тест', 'local_times': ['08:00'], 'starts_on': today}
-    prefs = {'enabled': True, 'timezone': 'UTC', 'channels': ['email']}
+    med = {'name': 'Демо', 'dose_text': 'Тест', 'local_times': ['00:00'], 'starts_on': today}
+    prefs = {'enabled': True, 'timezone': 'UTC', 'channels': ['in_app']}
     await success(api, 'PUT', '/me/onboarding', json={'diagnosis': None, 'medications': [med], 'reminders': prefs})
     meds = (await api.get(BASE + '/me/medications')).json()['items']
     assert (await api.get(BASE + '/me/onboarding')).json()['medications'] == meds

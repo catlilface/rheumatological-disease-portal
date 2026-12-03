@@ -8,7 +8,7 @@ from pg8000.dbapi import DatabaseError, connect
 
 owner, = sys.argv[1:]
 password = Path('/run/secrets/db-password').read_text().strip()
-owners = ('iam', 'screening', 'content', 'reporting', 'files', 'ai')
+owners = ('cabinet', 'iam', 'screening', 'content', 'reporting', 'files', 'ai', 'bff')
 
 
 def connection(target):
@@ -43,4 +43,4 @@ for target in owners:
             raise AssertionError(f'Unexpected CONNECT {owner} -> {target}')
     except DatabaseError as exc:
         assert exc.args[0]['C'] == '42501', exc.args[0]['C']
-print(f'OK: {owner}, own DB, denied DDL/history, five denied foreign DBs, domain invariants')
+print(f'OK: {owner}, own DB, denied DDL/history, {len(owners) - 1} denied foreign DBs, domain invariants')

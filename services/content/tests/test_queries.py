@@ -2,6 +2,11 @@
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+from uuid import uuid4
 import unittest
 from unittest.mock import patch
 
@@ -9,6 +14,7 @@ import grpc
 from contracts.common.v1 import content_pb2 as content
 from contracts.grpc.v1 import content_pb2 as api
 from services.content.queries import ContentQueries, QueryError
+from services.content.public_cache import PublicCache
 from services.content.postgres_store import PostgresContentStore
 from services.content.workflow import ContentWorkflow
 from . import test_postgres
@@ -41,6 +47,33 @@ class PublicQueries(unittest.TestCase):
         req = api.ListPublishedArticlesRequest(disease_tag=self.tag)
         req.page.page_size = size
         return req
+
+    def test_author_directory_filters_and_returns_only_content_fields(self):
+        from .test_workflow import EDITOR
+        mid, _ = self.material(published=False)
+        page = self.queries.author_content(EDITOR, 100, 0)
+        entry = next(r for r in page['items'] if r['id'] == mid)
+        self.assertEqual(set(entry), {'id', 'kind', 'title', 'body', 'status'})
+        self.assertEqual((entry['kind'], entry['status']), ('article', 'draft'))
+        self.assertNotIn(mid, [r['id'] for r in self.queries.author_content(ADMIN, 100, 0)['items']])
+
+    def test_review_queue_only_contains_current_revisions_awaiting_admin_action(self):
+        article, _ = self.material(published=False)
+        route, _ = self.material(published=False, kind=content.MATERIAL_KIND_DOCTOR_ROUTE, section='')
+        def entries():
+            page = self.queries.review_queue(100, 0)
+            beyond = self.queries.review_queue(1, page.total)
+            self.assertEqual((len(beyond.items), beyond.total), (0, page.total))
+            return {r.material_id: r.status for r in page.items}
+        self.assertNotIn(article, entries())
+        for mid in (article, route):
+            self.workflow.execute(command('submit_for_review', mid, 1))
+        self.workflow.execute(command('approve', article, 2, actor=ADMIN))
+        current = entries()
+        self.assertEqual((current[article], current[route]), ('approved', 'under_review'))
+        self.workflow.execute(command('publish', article, 3, actor=ADMIN))
+        self.workflow.execute(command('delete', route, 2, actor=ADMIN))
+        self.assertTrue({article, route}.isdisjoint(entries()))
 
     def test_default_doctor_route_selects_latest_current_publication_without_canonical_slug(self):
         older, older_slug = self.material(kind=content.MATERIAL_KIND_DOCTOR_ROUTE, section='')
@@ -120,6 +153,76 @@ class PublicQueries(unittest.TestCase):
             with self.assertRaises(QueryError) as caught:
                 self.queries.list(req)
             self.assertEqual(caught.exception.status, grpc.StatusCode.INVALID_ARGUMENT)
+
+    def temporary_cache(self):
+        # Run the actual default Compose service, never a shared project or data volume.
+        project = 'content-cache-test-' + uuid4().hex
+        root = Path(__file__).resolve().parents[3]
+        # Only the disposable project publishes a loopback port for this host-side runner.
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        override = Path(temporary.name) / 'test.yaml'
+        override.write_text('networks: {content-cache: {internal: false}}\n', encoding='utf-8')
+        compose = ['docker', 'compose', '-p', project, '-f', str(root / 'compose.yaml'), '-f', str(override)]
+        self.addCleanup(subprocess.run, [*compose, 'down', '-v'], check=True)
+        cid = subprocess.check_output([*compose, 'run', '--detach', '--no-deps',
+                                       '-p', '127.0.0.1::6379', 'content-cache'], text=True).strip()
+        self.addCleanup(subprocess.run, ['docker', 'rm', '-f', cid], check=True)
+        def cli(*args):
+            return subprocess.check_output(['docker', 'exec', cid, 'valkey-cli', *args], text=True).strip()
+        port = subprocess.check_output(['docker', 'port', cid, '6379/tcp'], text=True).rsplit(':', 1)[1]
+        cache = PublicCache('127.0.0.1', int(port))
+        until = monotonic() + 10
+        while monotonic() < until:
+            try:
+                if cli('PING') == 'PONG':
+                    return cid, cache, cli
+            except subprocess.CalledProcessError:
+                pass
+            sleep(.1)
+        self.fail('Valkey did not start')
+
+    def test_real_valkey_warm_hit_corruption_and_withdrawal(self):
+        _, cache, cli = self.temporary_cache()
+        queries = ContentQueries(self.store, cache)
+        draft, draft_slug = self.material(published=False)
+        self.assertEqual(queries.current(draft).status, 'draft')
+        with self.assertRaises(QueryError): queries.article(draft_slug)
+        self.assertEqual(cli('DBSIZE'), '0')
+        mid, slug = self.material()
+        expected = self.queries.article(slug)
+        self.assertEqual(queries.article(slug), expected)
+        key = cli('KEYS', '*')
+        self.assertIn(mid, key)
+        self.assertGreater(int(cli('TTL', key)), 0)
+        with patch.object(queries, '_load_snapshot', side_effect=AssertionError('warm hit read DB body')):
+            self.assertEqual(queries.article(slug), expected)
+        # A valid protobuf with matching reference/status but different text must not pass.
+        forged = content.Article()
+        forged.CopyFrom(expected)
+        forged.content.title = 'X' * len(expected.content.title)
+        cache.put(key, forged.SerializeToString())
+        self.assertEqual(cache.get(key), forged.SerializeToString())
+        self.assertEqual(queries.article(slug), expected)
+        self.assertEqual(cache.get(key), expected.SerializeToString())
+        self.workflow.execute(command('unpublish', mid, 4, actor=ADMIN))
+        self.assertGreater(int(cli('EXISTS', key)), 0)
+        with patch.object(cache, 'get', side_effect=AssertionError('withheld body consulted')), self.assertRaises(QueryError) as caught:
+            queries.article(slug)
+        self.assertEqual(caught.exception.status, grpc.StatusCode.NOT_FOUND)
+
+    def test_real_valkey_stalled_and_stopped_reads_fall_back_to_postgres(self):
+        cid, cache, cli = self.temporary_cache()
+        queries = ContentQueries(self.store, cache)
+        _, slug = self.material()
+        expected = queries.article(slug)
+        self.assertEqual(cli('DBSIZE'), '1')
+        self.assertEqual(cli('CLIENT', 'PAUSE', '5000', 'ALL'), 'OK')
+        started = monotonic()
+        self.assertEqual(queries.article(slug), expected)
+        self.assertLess(monotonic() - started, 3)
+        subprocess.run(['docker', 'stop', cid], check=True)
+        self.assertEqual(queries.article(slug), expected)
 
     def test_default_page_size_and_empty_total(self):
         req = self.request(0)

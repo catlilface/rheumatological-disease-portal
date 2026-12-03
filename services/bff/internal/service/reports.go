@@ -15,6 +15,7 @@ type ResultReader interface {
 type ShareKey = models.ShareKey
 type Reports struct {
 	Runtime
+	Cabinets Cabinets
 	Results  ResultReader
 	Records  Store[OwnedID, models.Report]
 	Shares   Store[ShareKey, *models.Grant]
@@ -29,16 +30,39 @@ func (s Reports) AuthorizeCreate(actor *models.Actor, request models.ReportReque
 	return nil
 }
 
-func (s Reports) Create(a *models.Actor, x models.ReportRequest) ([]models.Resource, error) {
+func (s Reports) Snapshot(a *models.Actor, x models.ReportRequest) ([]string, error) {
 	if err := s.AuthorizeCreate(a, x); err != nil {
 		return nil, err
 	}
+	var result *models.Result
 	if x.Result != nil {
-		if _, err := s.Results.Exact(a.ID, *x.Result); err != nil {
+		v, err := s.Results.Exact(a.ID, *x.Result)
+		if err != nil {
+			return nil, err
+		}
+		result = &v
+	}
+	var cabinet PatientCabinet
+	if x.Kind == models.DoctorReport {
+		var err error
+		cabinet, err = s.Cabinets.For(a)
+		if err != nil {
 			return nil, err
 		}
 	}
-	r := models.Report{ID: s.ID(), Status: "ready", Specification: x, Snapshot: s.Now()}
+	return SelectedReportLines(x, result, cabinet)
+}
+
+func (s Reports) Create(a *models.Actor, x models.ReportRequest) ([]models.Resource, error) {
+	lines, err := s.Snapshot(a, x)
+	if err != nil {
+		return nil, err
+	}
+	data, err := renderPDF(lines)
+	if err != nil {
+		return nil, err
+	}
+	r := models.Report{ID: s.ID(), Status: "ready", Specification: x, Snapshot: s.Now(), PDF: data}
 	s.Records.Put(OwnedID{Owner: a.ID, ID: r.ID}, r)
 	return []models.Resource{models.Ref("report", r.ID)}, nil
 }
@@ -112,10 +136,14 @@ func (s Reports) Revoke(a *models.Actor, id, share string) ([]models.Resource, e
 	return []models.Resource{models.Ref("share", share)}, nil
 }
 
-func (s Reports) Redeem(token string) (models.Share, error) {
+func (s Reports) Redeem(token string) (models.Report, error) {
 	g, ok := s.Tokens.Get(token)
 	if !ok {
-		return models.Share{}, models.NotFound()
+		return models.Report{}, models.NotFound()
 	}
-	return g.Active(s.Now())
+	share, err := g.Active(s.Now())
+	if err != nil {
+		return models.Report{}, err
+	}
+	return s.Get(g.Owner, share.Report)
 }

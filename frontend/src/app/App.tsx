@@ -14,6 +14,11 @@ import {
   ScreeningPage,
   ScreeningSessionPage,
 } from '@pages'
+import { useSite } from '@shared/siteSettings'
+import { adminPath } from '@shared/adminRoute'
+import { AdminPage } from '../pages/cabinet/CabinetPage'
+import { CommunityPage } from '../pages/community/CommunityPage'
+import { ReportPage, SharedReport } from '../features/reports/Reports'
 import { SiteFooter, SiteHeader } from '@widgets'
 import { t, type MessageKey } from '@shared/i18n'
 
@@ -24,12 +29,12 @@ function PageContent({
   title?: MessageKey
   children: ReactNode
 }) {
+  const portal = useSite().settings.title?.value ?? t('portal.title')
   useEffect(() => {
-    const portal = t('portal.title')
     document.title = title
       ? t('portal.pageTitle', { page: t(title), portal })
       : portal
-  }, [title])
+  }, [title, portal])
 
   return children
 }
@@ -41,6 +46,39 @@ export default function App() {
       <SiteHeader />
       <main className="container main">
         <Routes>
+          <Route
+            path={adminPath()}
+            caseSensitive
+            element={
+              <PageContent title="nav.admin">
+                <AdminPage />
+              </PageContent>
+            }
+          />
+          <Route
+            path="reports/:id"
+            element={
+              <PageContent>
+                <ReportPage />
+              </PageContent>
+            }
+          />
+          <Route
+            path="reports/:id/shares/:share"
+            element={
+              <PageContent>
+                <ReportPage />
+              </PageContent>
+            }
+          />
+          <Route
+            path="shared-report"
+            element={
+              <PageContent>
+                <SharedReport />
+              </PageContent>
+            }
+          />
           <Route
             index
             element={
@@ -55,6 +93,24 @@ export default function App() {
             element={
               <PageContent title="nav.cabinet">
                 <CabinetPage />
+              </PageContent>
+            }
+          />
+          <Route
+            path="community/:topic?"
+            caseSensitive
+            element={
+              <PageContent title="nav.community">
+                <CommunityPage />
+              </PageContent>
+            }
+          />
+          <Route
+            path="moderation"
+            caseSensitive
+            element={
+              <PageContent title="community.queue">
+                <CommunityPage moderation />
               </PageContent>
             }
           />

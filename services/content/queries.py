@@ -2,6 +2,7 @@
 import base64
 import binascii
 import json
+from hashlib import sha256
 
 import grpc
 from contracts.common.v1 import content_pb2 as content
@@ -32,8 +33,13 @@ def missing():
 
 
 class ContentQueries:
-    def __init__(self, store):
-        self.store = store
+    def __init__(self, store, cache=None):
+        self.store, self.cache = store, cache
+
+    @staticmethod
+    def _load_snapshot(cursor, revision_id):
+        cursor.execute('SELECT snapshot FROM material_versions WHERE id=%s', (revision_id,))
+        return bytes(cursor.fetchone()[0])
 
     def _published(self, kind, *, selector=None, by_id=False):
         if selector is None:
@@ -47,12 +53,19 @@ class ContentQueries:
             params = (kind, selector)
         with self.store.transaction() as tx:
             tx.cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
-            tx.cursor.execute('SELECT m.id,m.current_version,v.snapshot ' + PUBLIC_REVISIONS + selection, params)
+            tx.cursor.execute('SELECT m.id,m.current_version,v.id,v.public_snapshot_sha256 ' + PUBLIC_REVISIONS + selection, params)
             row = tx.cursor.fetchone()
-        if row is None:
-            missing()
-        mid, version, snapshot = row
-        article = content.Article.FromString(bytes(snapshot))
+            if row is None:
+                missing()
+            mid, version, revision_id, digest = row
+            key = f'content:public:v1:{mid}:{version}'
+            snapshot = self.cache.get(key) if self.cache else None
+            miss = snapshot is None or sha256(snapshot).digest() != digest
+            if miss:
+                snapshot = self._load_snapshot(tx.cursor, revision_id)
+                if sha256(snapshot).digest() != digest:
+                    raise QueryError(grpc.StatusCode.UNAVAILABLE, 'CONTENT_SNAPSHOT_UNAVAILABLE')
+        article = content.Article.FromString(snapshot)
         expected = content.MATERIAL_KIND_ARTICLE if kind == 'article' else content.MATERIAL_KIND_DOCTOR_ROUTE
         if (article.reference.article_id != str(mid) or article.reference.version != version
                 or article.status != content.REVIEW_STATUS_PUBLISHED or article.content.kind != expected):
@@ -60,7 +73,47 @@ class ContentQueries:
         if not (article.content.sources and article.reviewer.subject_id and article.reviewer.display_name
                 and article.HasField('reviewed_at') and article.HasField('published_at')):
             missing()
+        if miss and self.cache:
+            self.cache.put(key, snapshot)
         return article
+
+    def author_content(self, author, limit, offset):
+        from google.protobuf.struct_pb2 import Struct
+        if not 1 <= limit <= 100 or not 0 <= offset <= MAX_VERSION:
+            invalid()
+        # Only editorial revisions and community text; no patient or session projections.
+        rows = '''SELECT m.id,m.kind,v.title,v.summary AS body,v.status FROM materials m
+          JOIN material_versions v ON v.material_id=m.id AND v.version=m.current_version
+          JOIN material_versions first ON first.material_id=m.id AND first.version=1
+          WHERE first.author_id=%s AND m.deleted_at IS NULL
+          UNION ALL SELECT msg.id,CASE WHEN msg.parent IS NULL THEN 'topic' ELSE 'comment' END,
+          coalesce(msg.title,parent.title),msg.body,CASE WHEN msg.hidden OR parent.hidden THEN 'hidden'
+          WHEN msg.published_at IS NOT NULL THEN 'published' WHEN c.decision='reject' THEN 'rejected' ELSE 'pending' END
+          FROM community_messages msg LEFT JOIN community_messages parent ON parent.id=msg.parent
+          LEFT JOIN community_cases c ON c.message_id=msg.id AND c.reason IS NULL WHERE msg.author=%s'''
+        with self.store.transaction() as tx:
+            tx.cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+            tx.cursor.execute('SELECT count(*) FROM (' + rows + ') entries', (author,author))
+            total = tx.cursor.fetchone()[0]
+            tx.cursor.execute(rows + ' ORDER BY id DESC LIMIT %s OFFSET %s', (author,author,limit,offset))
+            items = [dict(id=str(mid),kind=kind,title=title,body=body,status=status) for mid,kind,title,body,status in tx.cursor.fetchall()]
+        result = Struct()
+        result.update(dict(items=items,total=total,limit=limit,offset=offset))
+        return result
+
+    def review_queue(self, limit, offset):
+        if not 1 <= limit <= 100 or not 0 <= offset <= MAX_VERSION:
+            invalid()
+        current = '''FROM materials m JOIN material_versions v ON v.material_id=m.id AND v.version=m.current_version
+                     WHERE m.deleted_at IS NULL AND v.status IN ('under_review', 'approved')'''
+        with self.store.transaction() as tx:
+            tx.cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+            tx.cursor.execute('SELECT count(*) ' + current)
+            result = api.ReviewQueuePage(total=tx.cursor.fetchone()[0])
+            tx.cursor.execute('SELECT m.id,v.title,v.status ' + current + ' ORDER BY v.id,m.id LIMIT %s OFFSET %s', (limit, offset))
+            for mid, title, status in tx.cursor.fetchall():
+                result.items.add(material_id=str(mid), title=title, status=status)
+            return result
 
     def list(self, request):
         size = request.page.page_size or 20

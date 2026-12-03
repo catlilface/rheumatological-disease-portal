@@ -13,8 +13,12 @@ import (
 
 	"portal/bff/cmd/config"
 	"portal/bff/internal/repo/archive"
+	cabinetremote "portal/bff/internal/repo/cabinet"
 	contentrpc "portal/bff/internal/repo/content"
 	"portal/bff/internal/repo/iam"
+	"portal/bff/internal/repo/reports"
+	screeningrpc "portal/bff/internal/repo/screening"
+	"portal/bff/pkg/credentials"
 )
 
 func Run(args []string) error {
@@ -26,11 +30,14 @@ func production(config.Settings) (dependencies, error) {
 	if err != nil {
 		return dependencies{}, err
 	}
-	path := os.Getenv("PORTAL_ARCHIVE_PATH")
-	if path == "" {
-		path = "/var/lib/portal/patients.db"
+	dsn := os.Getenv("BFF_DATABASE_URL")
+	if dsn == "" {
+		dsn, err = config.DatabaseDSN("/run/secrets/db-password")
+		if err != nil {
+			return dependencies{}, err
+		}
 	}
-	db, err := archive.Open(path)
+	db, err := archive.Open(dsn)
 	if err != nil {
 		return dependencies{}, err
 	}
@@ -43,7 +50,43 @@ func production(config.Settings) (dependencies, error) {
 		db.Close()
 		return dependencies{}, err
 	}
-	return dependencies{auth: auth, archive: db, contentReads: reads}, nil
+	brokers := os.Getenv("SCREENING_KAFKA_BROKERS")
+	if brokers == "" {
+		brokers = "kafka:19092"
+	}
+	screeningOwner, err := screeningrpc.Open(db, brokers)
+	if err != nil {
+		reads.Close()
+		db.Close()
+		return dependencies{}, err
+	}
+	key, err := credentials.ReadCommandKey("/run/cabinet-auth/key")
+	if err != nil {
+		screeningOwner.Close()
+		reads.Close()
+		db.Close()
+		return dependencies{}, err
+	}
+	cabinet, err := cabinetremote.Dial("cabinet:50051", "/run/iam-tls", "kafka:19092", key)
+	if err != nil {
+		screeningOwner.Close()
+		reads.Close()
+		db.Close()
+		return dependencies{}, err
+	}
+	brokers = os.Getenv("REPORT_BROKERS")
+	if brokers == "" {
+		brokers = "kafka:19092"
+	}
+	docs, err := reports.Dial("documents:50051", "/run/iam-tls", brokers, "/run/report-auth/key", db)
+	if err != nil {
+		cabinet.Close()
+		screeningOwner.Close()
+		reads.Close()
+		db.Close()
+		return dependencies{}, err
+	}
+	return dependencies{auth: auth, archive: db, contentReads: reads, screeningOwner: screeningOwner, cabinet: cabinet, reportDocs: docs}, nil
 }
 
 func run(args []string, open func(config.Settings) (dependencies, error)) error {
@@ -76,6 +119,15 @@ func run(args []string, open func(config.Settings) (dependencies, error)) error 
 	}
 	if deps.archive != nil {
 		defer deps.archive.Close()
+	}
+	if deps.reportDocs != nil {
+		defer deps.reportDocs.Close()
+	}
+	if deps.cabinet != nil {
+		defer deps.cabinet.Close()
+	}
+	if deps.screeningOwner != nil {
+		defer deps.screeningOwner.Close()
 	}
 	if deps.contentReads != nil {
 		defer deps.contentReads.Close()
