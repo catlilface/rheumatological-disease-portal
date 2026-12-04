@@ -7,7 +7,10 @@ import { resultRoute } from '@shared/routes'
 import { RequestStatus } from '@shared/ui/RequestStatus'
 
 import { PatientJournal } from './PatientJournal'
-import { PatientSNILS } from './PatientSNILS'
+import {
+  PatientPersonalInformation,
+  type PersonalInformationDraft,
+} from './PatientPersonalInformation'
 
 export type Profile = Awaited<ReturnType<typeof bff.profile>>
 
@@ -29,7 +32,6 @@ function ProfileForm({
     save(
       bff.finishProfile(
         session,
-        String(fields.get('name')),
         String(fields.get('diagnosis')) || null,
         profile.reminders,
       ),
@@ -38,16 +40,6 @@ function ProfileForm({
 
   return (
     <form className="cabinet-form" onSubmit={submit}>
-      <label className="cabinet-field">
-        {t('cabinet.name')}
-        <input
-          name="name"
-          autoComplete="name"
-          maxLength={120}
-          defaultValue={profile.name}
-          required
-        />
-      </label>
       <label className="cabinet-field">
         {t('cabinet.diagnosis')}
         <input
@@ -261,6 +253,13 @@ function HistoryList({
 }
 
 export function PatientData({ session }: { session: string }) {
+  return <PatientDataForSession key={session} session={session} />
+}
+
+function PatientDataForSession({ session }: { session: string }) {
+  const [personalDraft, setPersonalDraft] = useState<PersonalInformationDraft>(
+    {},
+  )
   const profile = useBffQuery(
     useCallback(
       (signal: AbortSignal) => bff.profile(session, signal),
@@ -303,8 +302,10 @@ export function PatientData({ session }: { session: string }) {
               <ProfileForm profile={currentProfile} {...action} />
             )}
           </section>
-          <PatientSNILS
-            snils={currentProfile.snils}
+          <PatientPersonalInformation
+            profile={currentProfile}
+            draft={personalDraft}
+            setDraft={setPersonalDraft}
             {...action}
             save={(task) => save(task, false)}
           />

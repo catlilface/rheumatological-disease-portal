@@ -21,6 +21,15 @@ export const ru = {
   'nav.admin': 'Администрирование',
   'nav.cabinet': 'Личный кабинет',
   'cabinet.name': 'Имя',
+  'cabinet.lastName': 'Фамилия',
+  'cabinet.personalInformation': 'Личные данные',
+  'cabinet.emailHelp': 'Эта почта используется для входа в аккаунт.',
+  'cabinet.emailUnknown':
+    'Текущий адрес не отображается. Оставьте поле пустым, чтобы сохранить адрес для входа.',
+  'cabinet.emailTaken':
+    'Эта электронная почта уже используется. Укажите другую.',
+  'cabinet.personalInformationInvalid':
+    'Проверьте имя, фамилию и электронную почту. Заполненные поля не могут быть пустыми.',
   'cabinet.diagnosis': 'Диагноз (необязательно)',
   'cabinet.snils': 'СНИЛС (необязательно)',
   'cabinet.snilsHelp':
@@ -28,7 +37,7 @@ export const ru = {
   'cabinet.snilsFormat': 'Введите 11 цифр в формате XXX-XXX-XXX XX.',
   'cabinet.snilsTaken':
     'Этот СНИЛС уже используется. Проверьте введённый номер.',
-  'cabinet.saveSnils': 'Сохранить СНИЛС',
+  'cabinet.savePersonalInformation': 'Сохранить личные данные',
   'cabinet.save': 'Сохранить профиль',
   'cabinet.addMedication': 'Добавить препарат',
   'cabinet.drugName': 'Название препарата',

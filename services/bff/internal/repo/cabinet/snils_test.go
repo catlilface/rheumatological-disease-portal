@@ -136,3 +136,38 @@ func TestSNILSConflictLeavesTransactionUsable(t *testing.T) {
 		t.Fatal("conflicting snapshot persisted")
 	}
 }
+
+func TestSNILSPendingReservationBlocksOrdinaryWriter(t *testing.T) {
+	db := snilsDatabase(t)
+	ctx := context.Background()
+	// This fixture represents a durable reservation while the other owner is
+	// being called. It must participate in the ordinary snapshot write path.
+	_, err := db.Exec(ctx, `CREATE TABLE IF NOT EXISTS cabinet_snils_claims
+		(snils text PRIMARY KEY, subject uuid NOT NULL)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(ctx, "INSERT INTO cabinet_snils_claims(snils,subject) VALUES('001-002-003 04',$1)", uid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := models.NewCabinet()
+	value := "00100200304"
+	if err = c.SetSNILS(models.SNILSInput{SNILS: &value}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(c)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	err = saveSnapshot(ctx, tx, uid(), raw)
+	var problem *models.Problem
+	if !errors.As(err, &problem) || problem.Code != "SNILS_ALREADY_EXISTS" {
+		t.Fatalf("ordinary writer acquired a pending patient's SNILS: %v", err)
+	}
+	if _, err = tx.Exec(ctx, "SELECT 1"); err != nil {
+		t.Fatal("business conflict aborted transaction", err)
+	}
+}

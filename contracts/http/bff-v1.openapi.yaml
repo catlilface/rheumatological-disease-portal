@@ -713,7 +713,7 @@ paths:
       tags: [Кабинет и дневник]
       operationId: getOnboarding
       summary: Проверить заполнение профиля
-      description: Возвращает диагноз, препараты, настройки напоминаний и необязательный СНИЛС пациента для интеграций. Поле `completed` показывает, завершено ли первичное заполнение.
+      description: Возвращает личные данные, диагноз, препараты и настройки напоминаний пациента. Поле `completed` показывает, завершено ли первичное заполнение. В старых профилях first_name, last_name и email могут отсутствовать; прежнее name сохраняется без попытки разделить ФИО. Почта до первого изменения неизвестна профилю, поскольку IAM хранит только её HMAC.
       parameters: [*sessionHint]
       responses:
         '409': *changed409
@@ -740,21 +740,21 @@ paths:
         '422': {description: 'Ключ не является UUID или данные профиля не прошли проверку (`VALIDATION_ERROR`), например дата окончания приёма раньше начала либо часовой пояс не распознан.', content: *errorBody}
         '500': *internal500
         '503': *command503
-  /me/snils:
+  /me/personal-information/edit:
     put:
       tags: [Кабинет и дневник]
-      operationId: updateSnils
-      summary: Изменить необязательный СНИЛС для интеграций
-      description: Доступен до и после заполнения профиля. 11 цифр нормализуются к XXX-XXX-XXX XX. Пустая строка или null очищает поле. Непустой СНИЛС уникален между пациентами; конфликт сохраняется в операции с кодом SNILS_ALREADY_EXISTS.
+      operationId: updatePersonalInformation
+      summary: Изменить имя, фамилию, почту и СНИЛС пациента
+      description: 'Доступен до и после первичного заполнения профиля. Передайте хотя бы одно поле; пропущенные поля сохраняются. Имя и фамилия не могут быть пустыми. email меняет адрес для входа в IAM, сохраняя пароль и текущую сессию. Непустой СНИЛС уникален между пациентами; 11 цифр нормализуются к XXX-XXX-XXX XX, пустая строка или null очищает его. Изменения становятся видны после завершения операции. При занятой почте или СНИЛС личные данные остаются прежними; ошибки EMAIL_ALREADY_EXISTS и SNILS_ALREADY_EXISTS доступны в операции. Повтор с тем же ключом не применяет старую почту заново.'
       parameters: *cabinetCommand
-      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/SNILSInput'}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/PersonalInformationInput'}}}}
       responses:
-        '202': {description: 'Результат сохранения или отказ SNILS_ALREADY_EXISTS доступны по status_url.', headers: *receiptHeaders, content: *receiptBody}
+        '202': {description: 'Результат изменения личных данных или отказ доступны по status_url.', headers: *receiptHeaders, content: *receiptBody}
         '400': *write400
         '401': *session401
         '403': *patientWrite403
         '409': *key409
-        '422': {description: 'Неверный формат СНИЛС или отсутствует поле snils.', content: *errorBody}
+        '422': {description: 'Пустое тело изменения, неизвестные поля, пустое имя или фамилия, некорректная почта либо неверный формат СНИЛС.', content: *errorBody}
         '500': *internal500
         '503': *command503
   /me/diary-entries:

@@ -283,11 +283,14 @@ $defs:
     properties: {enabled: {type: boolean}, timezone: {type: string, description: Зона IANA}, channels: {type: array, uniqueItems: true, items: {enum: [in_app, push, email]}}}
     if: {properties: {enabled: {const: true}}}
     then: {properties: {channels: {minItems: 1}}}
-  SNILSInput:
+  PersonalInformationInput:
     type: object
     additionalProperties: false
-    required: [snils]
+    minProperties: 1
     properties:
+      first_name: &personalName {type: string, minLength: 1, maxLength: 120, pattern: '\S'}
+      last_name: *personalName
+      email: {allOf: [*email, {pattern: '^[^\s@]+@[^\s@]+\.[^\s@]+$'}]}
       snils:
         type: [string, 'null']
         maxLength: 14
@@ -301,7 +304,7 @@ $defs:
   Onboarding:
     type: object
     required: [completed, diagnosis, medications, reminders, snils]
-    properties: {snils: {type: [string, 'null'], pattern: '^[0-9]{3}-[0-9]{3}-[0-9]{3} [0-9]{2}$'}, name: *patientName, completed: {type: boolean}, diagnosis: *diagnosis, medications: {type: array, items: {$ref: '#/$defs/Medication'}}, reminders: {$ref: '#/$defs/ReminderSettings'}}
+    properties: {first_name: *personalName, last_name: *personalName, email: *email, snils: {type: [string, 'null'], pattern: '^[0-9]{3}-[0-9]{3}-[0-9]{3} [0-9]{2}$'}, name: {type: string, minLength: 1, maxLength: 241}, completed: {type: boolean}, diagnosis: *diagnosis, medications: {type: array, items: {$ref: '#/$defs/Medication'}}, reminders: {$ref: '#/$defs/ReminderSettings'}}
   DiaryInput:
     type: object
     additionalProperties: false

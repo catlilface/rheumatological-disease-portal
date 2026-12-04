@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from http.cookies import SimpleCookie
 import sys
 from pathlib import Path
+from time import monotonic, sleep
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -46,7 +47,13 @@ class Patient:
 
     def cmd(self, method, path, body=None, key=None, state='succeeded'):
         receipt = self.send(method, path, body, 202, key)
-        operation = self.send('GET', '/operations/cabinet/' + receipt['operation_id'])
+        deadline = monotonic() + 10
+        while True:
+            operation = self.send('GET', '/operations/cabinet/' + receipt['operation_id'])
+            if operation['state'] not in ('pending', 'processing'):
+                break
+            assert monotonic() < deadline, 'Cabinet operation remained pending'
+            sleep(.05)
         if state is not None:
             assert operation['state'] == state, operation
         return operation
@@ -58,8 +65,9 @@ if len(sys.argv) == 4 and sys.argv[3] == 'resume':
     b = Patient(saved['account'])
     assert b.send('GET', '/me/diary-entries')['total'] == 1
     assert b.cmd('POST', '/me/diary-entries', saved['entry'], saved['key']) == saved['op']
-    assert b.send('GET','/me/onboarding')['snils']=='004-005-006 07'
-    b.cmd('PUT','/me/snils',{'snils':None})
+    profile = b.send('GET','/me/onboarding')
+    assert profile['snils']=='004-005-006 07' and profile['first_name']=='Пётр' and profile['last_name']=='Петров' and profile['email']==b.account['email']
+    b.cmd('PUT','/me/personal-information/edit',{'snils':None})
     assert b.send('GET','/me/onboarding')['snils'] is None
     print('PASS: optional unique SNILS survives restart and can be cleared')
     print('PASS: diary state and original command receipt survive BFF and cabinet restart')
@@ -70,33 +78,61 @@ today = datetime.now(timezone.utc).date().isoformat()
 assert a.send('GET','/me/onboarding')['snils'] is None
 assert b.send('GET','/me/onboarding')['snils'] is None
 snils_key=str(uuid4())
-first_snils=a.cmd('PUT','/me/snils',{'snils':'00100200304'},snils_key)
-assert a.cmd('PUT','/me/snils',{'snils':'00100200304'},snils_key)==first_snils
+first_snils=a.cmd('PUT','/me/personal-information/edit',{'snils':'00100200304'},snils_key)
+assert a.cmd('PUT','/me/personal-information/edit',{'snils':'00100200304'},snils_key)==first_snils
 assert a.send('GET','/me/onboarding')['snils']=='001-002-003 04'
 a.cmd('PUT','/me/onboarding',{'name':'Patient A','diagnosis':None,'medications':[],
                            'reminders':{'enabled':False,'timezone':'UTC','channels':[]}})
 assert a.send('GET','/me/onboarding')['snils']=='001-002-003 04'
-a.cmd('PUT','/me/snils',{'snils':'00200300405'})
+a.cmd('PUT','/me/personal-information/edit',{'snils':'00200300405'})
 profile=a.send('GET','/me/onboarding')
 assert profile['completed'] and profile['name']=='Patient A' and profile['snils']=='002-003-004 05'
 conflict_key=str(uuid4())
-refused=b.cmd('PUT','/me/snils',{'snils':'002-003-004 05'},conflict_key,state='rejected')
+refused=b.cmd('PUT','/me/personal-information/edit',{'snils':'002-003-004 05'},conflict_key,state='rejected')
 assert refused['error']['code']=='SNILS_ALREADY_EXISTS'
-assert b.cmd('PUT','/me/snils',{'snils':'002-003-004 05'},conflict_key,state='rejected')==refused
+assert b.cmd('PUT','/me/personal-information/edit',{'snils':'002-003-004 05'},conflict_key,state='rejected')==refused
 assert b.send('GET','/me/onboarding')['snils'] is None
 for invalid in ({},{'snils':'123'},{'snils':'123-456-789-01'},{'snils':12345678901}):
-    a.send('PUT','/me/snils',invalid,expected=422)
-a.cmd('PUT','/me/snils',{'snils':''})
+    a.send('PUT','/me/personal-information/edit',invalid,expected=422)
+a.cmd('PUT','/me/personal-information/edit',{'snils':''})
 assert a.send('GET','/me/onboarding')['snils'] is None
-b.cmd('PUT','/me/snils',{'snils':'00200300405'})
+b.cmd('PUT','/me/personal-information/edit',{'snils':'00200300405'})
 assert b.send('GET','/me/onboarding')['snils']=='002-003-004 05'
 # Two independent patients race for the same normalized integration identifier.
 c,d=Patient(),Patient()
 with ThreadPoolExecutor(max_workers=2) as pool:
-    claimed=list(pool.map(lambda p:p.cmd('PUT','/me/snils',{'snils':'00900800706'},state=None),(c,d)))
+    claimed=list(pool.map(lambda p:p.cmd('PUT','/me/personal-information/edit',{'snils':'00900800706'},state=None),(c,d)))
 assert sorted(op['state'] for op in claimed)==['rejected','succeeded']
 assert next(op for op in claimed if op['state']=='rejected')['error']['code']=='SNILS_ALREADY_EXISTS'
 print('PASS: optional SNILS normalization, uniqueness, concurrent claims, clear and completed-profile editing')
+
+old_account = dict(a.account)
+new_email = f'{uuid4()}@example.test'
+personal_key = str(uuid4())
+personal_body = {'first_name': 'Анна', 'last_name': 'Иванова', 'email': new_email, 'snils': '00100200304'}
+personal_op = a.cmd('PUT', '/me/personal-information/edit', personal_body, personal_key)
+a.account['email'] = new_email
+profile = a.send('GET', '/me/onboarding')
+assert profile['first_name'] == 'Анна' and profile['last_name'] == 'Иванова' and profile['email'] == new_email
+assert profile['completed'] and profile['name'] == 'Иванова Анна'
+a.send('POST', '/auth/session', old_account, expected=401)
+new_session = Patient(a.account)
+assert new_session.send('GET', '/me/onboarding')['snils'] == '001-002-003 04'
+# Busy login email rejects the whole edit, including names and a reserved SNILS.
+conflict_body = {'email': b.account['email'], 'first_name': 'Must not be saved', 'snils': '00800700605'}
+conflict = a.cmd('PUT', '/me/personal-information/edit', conflict_body, state='rejected')
+assert conflict['error']['code'] == 'EMAIL_ALREADY_EXISTS'
+assert a.send('GET', '/me/onboarding') == profile
+c.cmd('PUT', '/me/personal-information/edit', {'snils': '00800700605'})
+# Later changes must not be undone by replaying the original idempotency key.
+newer_email = f'{uuid4()}@example.test'
+a.cmd('PUT', '/me/personal-information/edit', {'email': newer_email})
+a.account['email'] = newer_email
+assert a.cmd('PUT', '/me/personal-information/edit', personal_body, personal_key) == personal_op
+assert a.send('GET', '/me/onboarding')['email'] == newer_email
+Patient(a.account)
+print('PASS: unified personal information, changed login, unchanged password/session, atomic conflict and idempotent email replay')
+
 a.cmd('PUT', '/me/reminder-settings', {'enabled': True, 'timezone': 'UTC', 'channels': ['in_app']})
 key = str(uuid4())
 med = {'name': 'fixture', 'dose_text': 'fixture', 'local_times': ['00:00'], 'starts_on': today}
@@ -124,7 +160,7 @@ fresh = b.session
 b.session = a.session
 for stale_read in ('/me/onboarding',path, '/me/diary-entries', '/me/medications', '/me/doses', '/me/reminder-settings', '/me/notifications'):
     assert b.send('GET', stale_read, expected=409)['code'] == 'SESSION_CHANGED'
-b.send('PUT','/me/snils',{'snils':'00800700605'},expected=409)
+b.send('PUT','/me/personal-information/edit',{'snils':'00800700605'},expected=409)
 b.session = fresh
 assert b.send('GET','/me/onboarding')['snils']=='002-003-004 05'
 assert b.cmd('DELETE', path, state='rejected')['error']['code'] == 'NOT_FOUND'
@@ -134,9 +170,10 @@ a.cmd('DELETE', path)
 a.send('GET', path, expected=404)
 a.send('DELETE', '/me/medical-data-consent', expected=204)
 a.send('GET', '/me/doses', expected=403)
-a.send('PUT','/me/snils',{'snils':'00800700605'},expected=403)
+a.send('PUT','/me/personal-information/edit',{'snils':'00800700605'},expected=403)
 a.send('GET', '/operations/cabinet/' + added['operation_id'], expected=403)
-b.cmd('PUT','/me/snils',{'snils':'00400500607'})
+b.account['email'] = f'{uuid4()}@example.test'
+b.cmd('PUT','/me/personal-information/edit',{'first_name':'Пётр','last_name':'Петров','email':b.account['email'],'snils':'00400500607'})
 durable_key = str(uuid4())
 durable_op = b.cmd('POST', '/me/diary-entries', entry, durable_key)
 fixture.write_text(json.dumps(dict(account=b.account, entry=entry, key=durable_key, op=durable_op)))

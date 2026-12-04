@@ -455,17 +455,23 @@ export function createBffClient(
       })
       notifySessionChange(true)
     },
-    updateSnils: (session: string, snils: string | null) =>
-      command('/me/snils', { snils }, 'PUT', session),
+    updatePersonalInformation: (
+      session: string,
+      patch: {
+        first_name?: string
+        last_name?: string
+        email?: string
+        snils?: string | null
+      },
+    ) => command('/me/personal-information/edit', patch, 'PUT', session),
     finishProfile: (
       session: string,
-      name: string,
       diagnosis: string | null,
       reminders: { enabled: boolean; timezone: string; channels: string[] },
     ) =>
       command(
         '/me/onboarding',
-        { name, diagnosis, reminders, medications: [] },
+        { diagnosis, reminders, medications: [] },
         'PUT',
         session,
       ),
@@ -551,6 +557,9 @@ export function createBffClient(
     profile: (session: string, signal: AbortSignal) =>
       get<{
         name?: string
+        first_name?: string | null
+        last_name?: string | null
+        email?: string | null
         completed: boolean
         reminders: { enabled: boolean; timezone: string; channels: string[] }
         diagnosis: string | null

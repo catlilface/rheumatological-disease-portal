@@ -57,9 +57,9 @@ func TestRemoteAuthorizationOutsideStoreTransaction(t *testing.T) {
 	}
 }
 
-func TestSNILSResolvesToAuthenticatedPatientsCabinet(t *testing.T) {
+func TestPersonalInformationResolvesToAuthenticatedPatientsCabinet(t *testing.T) {
 	api := &API{}
-	ref, err := api.resolveResource(&call{actor: &models.Actor{ID: "patient", Kind: "member", Consent: true}}, opUpdateSNILS)
+	ref, err := api.resolveResource(&call{actor: &models.Actor{ID: "patient", Kind: "member", Consent: true}}, opUpdatePersonalInformation)
 	if err != nil || ref.Type != "cabinet" || ref.ID != "patient" {
 		t.Fatal("SNILS update must authorize the current patient's cabinet")
 	}

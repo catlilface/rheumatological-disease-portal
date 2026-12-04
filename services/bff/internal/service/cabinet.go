@@ -1,6 +1,9 @@
 package service
 
-import "portal/bff/internal/models"
+import (
+	"portal/bff/internal/models"
+	"strings"
+)
 
 type Cabinets struct {
 	Runtime
@@ -98,4 +101,28 @@ func (p PatientCabinet) SetSNILS(x models.SNILSInput) error {
 		}
 	}
 	return p.record.SetSNILS(x)
+}
+
+func (p PatientCabinet) SetPersonalInformation(x models.PersonalInformationInput) error {
+	if err := x.Validate(); err != nil {
+		return err
+	}
+	if p.others != nil {
+		var snils *string
+		if x.SNILSSet {
+			snils, _ = (models.SNILSInput{SNILS: x.SNILS}).Normalized()
+		}
+		for _, other := range p.others() {
+			if other == p.record {
+				continue
+			}
+			if snils != nil && other.HasSNILS(*snils) {
+				return models.Fail(models.Conflict, "SNILS_ALREADY_EXISTS")
+			}
+			if x.Email != nil && strings.EqualFold(other.Onboarding().Email, *x.Email) {
+				return models.Fail(models.Conflict, "EMAIL_ALREADY_EXISTS")
+			}
+		}
+	}
+	return p.record.SetPersonalInformation(x)
 }

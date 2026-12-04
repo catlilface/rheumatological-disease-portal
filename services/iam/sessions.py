@@ -6,6 +6,7 @@ import hmac
 import os
 from pathlib import Path
 import secrets
+import re
 from uuid import UUID, uuid7
 
 from google.protobuf.timestamp_pb2 import Timestamp
@@ -21,12 +22,12 @@ FAMILY_TTL = timedelta(days=30)
 CONTENT_COMMAND_CLOCK_SKEW = timedelta(seconds=5)
 POLICY = 'demo-medical-v1'
 CABINET_ACTIONS = {
-    'getOnboarding', 'finishOnboarding', 'updateSnils', 'listMedications', 'addMedication', 'updateMedication',
+    'getOnboarding', 'finishOnboarding', 'updatePersonalInformation', 'listMedications', 'addMedication', 'updateMedication',
     'stopMedication', 'listDoses', 'markIntake', 'getReminderSettings', 'updateReminderSettings',
     'listNotifications', 'readNotification', 'listDiaryEntries', 'getDiaryEntry', 'createDiaryEntry',
     'replaceDiaryEntry', 'deleteDiaryEntry', 'listScreeningResults', 'requestPdf',
 }
-CABINET_COMMANDS = {'finishOnboarding', 'updateSnils', 'addMedication', 'updateMedication', 'stopMedication', 'markIntake',
+CABINET_COMMANDS = {'finishOnboarding', 'updatePersonalInformation', 'addMedication', 'updateMedication', 'stopMedication', 'markIntake',
                     'updateReminderSettings', 'readNotification', 'createDiaryEntry', 'replaceDiaryEntry', 'deleteDiaryEntry'}
 CABINET_READS = {'getOnboarding', 'listMedications', 'listDoses', 'getReminderSettings', 'listNotifications',
                  'listDiaryEntries', 'getDiaryEntry', 'requestPdf'}
@@ -410,6 +411,87 @@ class Authority:
 
     def check_content_command(self, request):
         return self.check_command(request, audience='content')
+
+    def update_cabinet_email(self, request):
+        """Commit the login lookup and an immutable cross-owner recovery receipt."""
+        command = request.command
+        actor, resource = command.context.actor, command.resource
+        subject, session, command_id, operation_id, target = [identifier(value, 7) for value in (
+            actor.subject_id, actor.session_id, command.command_id, command.operation_id, resource.resource_id)]
+        email = request.email.strip().casefold()
+        if (len(request.fingerprint) != 32 or not 0 < len(request.email) <= 254
+                or re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email) is None
+                or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in email)
+                or not command.HasField('issued_at')
+                or not all(0 < len(value) <= 100 and '\x00' not in value
+                           for value in (command.action, resource.resource_type))):
+            raise Denied(StatusCode.INVALID_ARGUMENT)
+        try:
+            issued = command.issued_at.ToDatetime(UTC)
+        except (ValueError, OverflowError):
+            raise Denied(StatusCode.INVALID_ARGUMENT) from None
+        email_hmac = self.email_key(email)
+        with self.transaction() as cur:
+            # Serialize all commands for this subject, including concurrent
+            # retries with a different operation ID but the same command ID.
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended('iam-cabinet-email:' || %s,0))", (str(subject),))
+            cur.execute('''SELECT operation_id,command_id,session_id,issued_at,fingerprint,email_hmac,
+                resource_type,resource_id,action,error_code FROM cabinet_email_receipts
+                WHERE subject_id=%s AND (operation_id=%s OR command_id=%s)''', (subject, operation_id, command_id))
+            old = cur.fetchone()
+            if old:
+                matches = (old[0] == operation_id and old[1] == command_id and old[2] == session
+                           and old[3] == issued and hmac.compare_digest(bytes(old[4]), request.fingerprint)
+                           and hmac.compare_digest(bytes(old[5]), email_hmac)
+                           and old[6:9] == [resource.resource_type, target, command.action])
+                return api.CabinetEmailResult(error_code=old[9] if matches else 'IDEMPOTENCY_KEY_REUSED', replayed=matches)
+            # Use the same principal -> session lock order as account blocking.
+            # Role/consent changes also lock this principal before changing it.
+            cur.execute('SELECT id FROM principals WHERE id=%s FOR UPDATE', (subject,))
+            principal_exists = cur.fetchone() is not None
+            cur.execute('SELECT principal_id,issued_at,expires_at,revoked_at,access_expires_at '
+                        'FROM auth_sessions WHERE id=%s FOR SHARE', (session,))
+            row = cur.fetchone()
+            at = self.clock()
+            live = bool(principal_exists and row and row[0] == subject and not row[3]
+                        and at < min(row[2], row[4]))
+            allowed = False
+            if live:
+                try:
+                    principal = self.principal(cur, subject, session, row[2], at)
+                    allowed = (row[1] - issued <= CONTENT_COMMAND_CLOCK_SKEW and issued - at <= CONTENT_COMMAND_CLOCK_SKEW
+                               and command.action == 'updatePersonalInformation' and resource.resource_type == 'cabinet'
+                               and not resource.HasField('version')
+                               and can_access(principal, command.action, 'cabinet', str(target), str(subject)))
+                except Denied:
+                    pass
+            code = '' if allowed else 'ACCESS_DENIED'
+            if allowed:
+                cur.execute('SAVEPOINT cabinet_email_update')
+                try:
+                    cur.execute('UPDATE principals SET email_hmac=%s WHERE id=%s', (email_hmac, subject))
+                except DatabaseError as error:
+                    cur.execute('ROLLBACK TO SAVEPOINT cabinet_email_update')
+                    detail = error.args[0] if error.args else None
+                    if not (isinstance(detail, dict) and detail.get('C') == '23505'
+                            and detail.get('n') == 'principals_email_hmac_key'):
+                        raise
+                    code = 'EMAIL_ALREADY_EXISTS'
+                finally:
+                    cur.execute('RELEASE SAVEPOINT cabinet_email_update')
+            cur.execute('''INSERT INTO cabinet_email_receipts
+                (subject_id,operation_id,command_id,session_id,issued_at,fingerprint,email_hmac,
+                 resource_type,resource_id,action,error_code,created_at)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
+                (subject, operation_id, command_id, session, issued, request.fingerprint, email_hmac,
+                 resource.resource_type, target, command.action, code, at))
+            cur.execute('''INSERT INTO access_audit
+                (subject_id,session_id,resource_type,resource_id,action,allowed,reason_code,
+                 evaluated_at,audience,command_id,operation_id)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'cabinet',%s,%s)''',
+                (subject, session, resource.resource_type, target, command.action, not code,
+                 code or 'ALLOW', at, command_id, operation_id))
+            return api.CabinetEmailResult(error_code=code)
 
     def check_cabinet_command(self, request):
         return self.check_command(request, audience='cabinet')
