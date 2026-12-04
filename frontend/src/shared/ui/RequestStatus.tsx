@@ -16,6 +16,7 @@ export function RequestStatus({
   if (status === 'pending') return <p role="status">{t('api.pending')}</p>
   if (status !== 'error') return null
   const code = error instanceof BffError ? error.code : undefined
+  // TODO: Замените вложенные тернарные операторы на «код ошибки — сообщение».
   const message =
     code === 'EMAIL_ALREADY_EXISTS'
       ? t('cabinet.emailTaken')
