@@ -80,6 +80,16 @@ try {
   await context.clearCookies({ name: 'portal_session' })
   await page.reload()
   await page.getByLabel('Имя', { exact: true }).fill('Тестовый пациент')
+  // Personal information is saved separately from clinical onboarding.
+  const savedPersonalInformation = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'GET' &&
+      new URL(r.url()).pathname === '/api/v1/me/onboarding',
+  )
+  await page.getByRole('button', { name: 'Сохранить личные данные' }).click()
+  const profile = await savedPersonalInformation
+  assert.equal(profile.status(), 200)
+  assert.equal((await profile.json()).first_name, 'Тестовый пациент')
   await page.getByRole('button', { name: 'Сохранить профиль' }).click()
   await patientName.waitFor()
   await page.getByText('Добавить препарат', { exact: true }).click()
@@ -96,6 +106,7 @@ try {
     ),
   )
   await page.getByRole('button', { name: 'Выйти', exact: true }).click()
+  await page.getByRole('button', { name: 'Войти в кабинет' }).waitFor()
   await page.getByLabel('Электронная почта').fill(email)
   await page.getByLabel('Пароль', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Войти в кабинет' }).click()
@@ -156,6 +167,7 @@ try {
   await other.reload()
   await other.getByRole('button', { name: 'Выйти', exact: true }).click()
   await page.getByRole('button', { name: 'Войти в кабинет' }).waitFor()
+  await other.getByRole('button', { name: 'Войти в кабинет' }).waitFor()
   await other.getByLabel('Электронная почта').fill(email)
   await other.getByLabel('Пароль', { exact: true }).fill(password)
   await other.getByRole('button', { name: 'Войти в кабинет' }).click()
