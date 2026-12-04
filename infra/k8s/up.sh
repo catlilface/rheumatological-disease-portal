@@ -10,7 +10,8 @@ k=(kubectl -n rdp-mvp)
 kubectl create namespace rdp-mvp --dry-run=client -o yaml | kubectl apply -f -
 # Serialize config changes and Job recreation across installer processes.
 "${k[@]}" create configmap db-deploy-lock
-trap '"${k[@]}" delete configmap db-deploy-lock' EXIT
+rendered=
+trap '[[ -z $rendered ]] || rm -f -- "$rendered"; "${k[@]}" delete configmap db-deploy-lock' EXIT
 for job in db-bootstrap dbmate; do
   state=$("${k[@]}" get job "$job" --ignore-not-found -o 'jsonpath={.metadata.name}:{.spec.suspend}:{.status.conditions[?(@.status=="True")].type}')
   case $state in ''|*:true:*|*Complete*|*Failed*) ;; *) echo "Job $job is not finished" >&2; exit 1;; esac
@@ -81,10 +82,10 @@ wait_job() {
 wait_job db-bootstrap
 "${k[@]}" patch job dbmate --type=merge -p '{"spec":{"suspend":false}}'
 wait_job dbmate
-"${k[@]}" apply -k infra/k8s
-workloads=$("${k[@]}" get deploy,sts -o name)
-for workload in $workloads; do
-  "${k[@]}" rollout status "$workload" --timeout=300s
-done
+# Render once so all stages preserve Kustomize patches and generated references.
+# Each stage must finish, including old-pod termination, before the next applies.
+rendered=$(mktemp)
+"${k[@]}" create --dry-run=client -k infra/k8s -o json > "$rendered"
+python3 infra/k8s/rollout.py "$context" < "$rendered"
 "${k[@]}" get pods,pvc
 echo "OK: $context, eight migrated databases and backend workloads are ready"

@@ -1165,6 +1165,120 @@ func (x *CheckContentCommandAccessRequest) GetIssuedAt() *timestamppb.Timestamp 
 	return nil
 }
 
+// No raw email or bearer credential is persisted in the receipt or audit.
+type UpdateCabinetEmailRequest struct {
+	state         protoimpl.MessageState            `protogen:"open.v1"`
+	Command       *CheckContentCommandAccessRequest `protobuf:"bytes,1,opt,name=command,proto3" json:"command,omitempty"`
+	Fingerprint   []byte                            `protobuf:"bytes,2,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"` // SHA-256 of the verified complete cabinet command.
+	Email         string                            `protobuf:"bytes,3,opt,name=email,proto3" json:"email,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateCabinetEmailRequest) Reset() {
+	*x = UpdateCabinetEmailRequest{}
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateCabinetEmailRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateCabinetEmailRequest) ProtoMessage() {}
+
+func (x *UpdateCabinetEmailRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateCabinetEmailRequest.ProtoReflect.Descriptor instead.
+func (*UpdateCabinetEmailRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *UpdateCabinetEmailRequest) GetCommand() *CheckContentCommandAccessRequest {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
+func (x *UpdateCabinetEmailRequest) GetFingerprint() []byte {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return nil
+}
+
+func (x *UpdateCabinetEmailRequest) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+type CabinetEmailResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty is success; otherwise a safe stable business error code.
+	ErrorCode     string `protobuf:"bytes,1,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	Replayed      bool   `protobuf:"varint,2,opt,name=replayed,proto3" json:"replayed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CabinetEmailResult) Reset() {
+	*x = CabinetEmailResult{}
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CabinetEmailResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CabinetEmailResult) ProtoMessage() {}
+
+func (x *CabinetEmailResult) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CabinetEmailResult.ProtoReflect.Descriptor instead.
+func (*CabinetEmailResult) Descriptor() ([]byte, []int) {
+	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *CabinetEmailResult) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
+}
+
+func (x *CabinetEmailResult) GetReplayed() bool {
+	if x != nil {
+		return x.Replayed
+	}
+	return false
+}
+
 var File_contracts_grpc_v1_iam_proto protoreflect.FileDescriptor
 
 const file_contracts_grpc_v1_iam_proto_rawDesc = "" +
@@ -1257,12 +1371,20 @@ const file_contracts_grpc_v1_iam_proto_rawDesc = "" +
 	"\n" +
 	"command_id\x18\x04 \x01(\tR\tcommandId\x12!\n" +
 	"\foperation_id\x18\x05 \x01(\tR\voperationId\x127\n" +
-	"\tissued_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt*g\n" +
+	"\tissued_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\"\xa3\x01\n" +
+	"\x19UpdateCabinetEmailRequest\x12N\n" +
+	"\acommand\x18\x01 \x01(\v24.rheuma.iam.grpc.v1.CheckContentCommandAccessRequestR\acommand\x12 \n" +
+	"\vfingerprint\x18\x02 \x01(\fR\vfingerprint\x12\x14\n" +
+	"\x05email\x18\x03 \x01(\tR\x05email\"O\n" +
+	"\x12CabinetEmailResult\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\x01 \x01(\tR\terrorCode\x12\x1a\n" +
+	"\breplayed\x18\x02 \x01(\bR\breplayed*g\n" +
 	"\bUserRole\x12\x19\n" +
 	"\x15USER_ROLE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11USER_ROLE_PATIENT\x10\x01\x12\x13\n" +
 	"\x0fUSER_ROLE_ADMIN\x10\x02\x12\x14\n" +
-	"\x10USER_ROLE_EDITOR\x10\x032\xc6\v\n" +
+	"\x10USER_ROLE_EDITOR\x10\x032\xb3\f\n" +
 	"\n" +
 	"IamService\x12b\n" +
 	"\x12CreateGuestSession\x12-.rheuma.iam.grpc.v1.CreateGuestSessionRequest\x1a\x1d.rheuma.iam.grpc.v1.TokenPair\x12\\\n" +
@@ -1276,7 +1398,8 @@ const file_contracts_grpc_v1_iam_proto_rawDesc = "" +
 	"\vCheckAccess\x12&.rheuma.iam.grpc.v1.CheckAccessRequest\x1a\".rheuma.iam.grpc.v1.AccessDecision\x12u\n" +
 	"\x19CheckContentCommandAccess\x124.rheuma.iam.grpc.v1.CheckContentCommandAccessRequest\x1a\".rheuma.iam.grpc.v1.AccessDecision\x12y\n" +
 	"\x1bCheckScreeningCommandAccess\x126.rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest\x1a\".rheuma.iam.grpc.v1.AccessDecision\x12u\n" +
-	"\x19CheckCabinetCommandAccess\x124.rheuma.iam.grpc.v1.CheckContentCommandAccessRequest\x1a\".rheuma.iam.grpc.v1.AccessDecision\x12t\n" +
+	"\x19CheckCabinetCommandAccess\x124.rheuma.iam.grpc.v1.CheckContentCommandAccessRequest\x1a\".rheuma.iam.grpc.v1.AccessDecision\x12k\n" +
+	"\x12UpdateCabinetEmail\x12-.rheuma.iam.grpc.v1.UpdateCabinetEmailRequest\x1a&.rheuma.iam.grpc.v1.CabinetEmailResult\x12t\n" +
 	"\x18CheckReportCommandAccess\x124.rheuma.iam.grpc.v1.CheckContentCommandAccessRequest\x1a\".rheuma.iam.grpc.v1.AccessDecision\x12\\\n" +
 	"\x0fCheckShareOwner\x12%.rheuma.iam.grpc.v1.ShareOwnerRequest\x1a\".rheuma.iam.grpc.v1.AccessDecision\x12M\n" +
 	"\n" +
@@ -1295,7 +1418,7 @@ func file_contracts_grpc_v1_iam_proto_rawDescGZIP() []byte {
 }
 
 var file_contracts_grpc_v1_iam_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_contracts_grpc_v1_iam_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_contracts_grpc_v1_iam_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_contracts_grpc_v1_iam_proto_goTypes = []any{
 	(UserRole)(0),                              // 0: rheuma.iam.grpc.v1.UserRole
 	(*CreateGuestSessionRequest)(nil),          // 1: rheuma.iam.grpc.v1.CreateGuestSessionRequest
@@ -1314,66 +1437,71 @@ var file_contracts_grpc_v1_iam_proto_goTypes = []any{
 	(*AccessDecision)(nil),                     // 14: rheuma.iam.grpc.v1.AccessDecision
 	(*CheckScreeningCommandAccessRequest)(nil), // 15: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest
 	(*CheckContentCommandAccessRequest)(nil),   // 16: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
-	(*timestamppb.Timestamp)(nil),              // 17: google.protobuf.Timestamp
-	(*commonv1.ActorContext)(nil),              // 18: rheuma.common.v1.ActorContext
-	(*commonv1.RequestContext)(nil),            // 19: rheuma.common.v1.RequestContext
-	(*commonv1.ResourceReference)(nil),         // 20: rheuma.common.v1.ResourceReference
-	(*emptypb.Empty)(nil),                      // 21: google.protobuf.Empty
+	(*UpdateCabinetEmailRequest)(nil),          // 17: rheuma.iam.grpc.v1.UpdateCabinetEmailRequest
+	(*CabinetEmailResult)(nil),                 // 18: rheuma.iam.grpc.v1.CabinetEmailResult
+	(*timestamppb.Timestamp)(nil),              // 19: google.protobuf.Timestamp
+	(*commonv1.ActorContext)(nil),              // 20: rheuma.common.v1.ActorContext
+	(*commonv1.RequestContext)(nil),            // 21: rheuma.common.v1.RequestContext
+	(*commonv1.ResourceReference)(nil),         // 22: rheuma.common.v1.ResourceReference
+	(*emptypb.Empty)(nil),                      // 23: google.protobuf.Empty
 }
 var file_contracts_grpc_v1_iam_proto_depIdxs = []int32{
 	5,  // 0: rheuma.iam.grpc.v1.AccountDirectoryPage.items:type_name -> rheuma.iam.grpc.v1.AccountDirectoryItem
 	0,  // 1: rheuma.iam.grpc.v1.SetRoleRequest.role:type_name -> rheuma.iam.grpc.v1.UserRole
-	17, // 2: rheuma.iam.grpc.v1.TokenPair.access_expires_at:type_name -> google.protobuf.Timestamp
-	17, // 3: rheuma.iam.grpc.v1.TokenPair.refresh_expires_at:type_name -> google.protobuf.Timestamp
+	19, // 2: rheuma.iam.grpc.v1.TokenPair.access_expires_at:type_name -> google.protobuf.Timestamp
+	19, // 3: rheuma.iam.grpc.v1.TokenPair.refresh_expires_at:type_name -> google.protobuf.Timestamp
 	11, // 4: rheuma.iam.grpc.v1.TokenPair.principal:type_name -> rheuma.iam.grpc.v1.Principal
-	18, // 5: rheuma.iam.grpc.v1.Principal.actor:type_name -> rheuma.common.v1.ActorContext
+	20, // 5: rheuma.iam.grpc.v1.Principal.actor:type_name -> rheuma.common.v1.ActorContext
 	0,  // 6: rheuma.iam.grpc.v1.Principal.roles:type_name -> rheuma.iam.grpc.v1.UserRole
-	17, // 7: rheuma.iam.grpc.v1.Principal.session_expires_at:type_name -> google.protobuf.Timestamp
-	19, // 8: rheuma.iam.grpc.v1.CheckAccessRequest.context:type_name -> rheuma.common.v1.RequestContext
-	20, // 9: rheuma.iam.grpc.v1.CheckAccessRequest.resource:type_name -> rheuma.common.v1.ResourceReference
-	17, // 10: rheuma.iam.grpc.v1.AccessDecision.evaluated_at:type_name -> google.protobuf.Timestamp
-	17, // 11: rheuma.iam.grpc.v1.AccessDecision.expires_at:type_name -> google.protobuf.Timestamp
-	19, // 12: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest.context:type_name -> rheuma.common.v1.RequestContext
-	20, // 13: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest.resource:type_name -> rheuma.common.v1.ResourceReference
-	17, // 14: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest.issued_at:type_name -> google.protobuf.Timestamp
-	19, // 15: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest.context:type_name -> rheuma.common.v1.RequestContext
-	20, // 16: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest.resource:type_name -> rheuma.common.v1.ResourceReference
-	17, // 17: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest.issued_at:type_name -> google.protobuf.Timestamp
-	1,  // 18: rheuma.iam.grpc.v1.IamService.CreateGuestSession:input_type -> rheuma.iam.grpc.v1.CreateGuestSessionRequest
-	3,  // 19: rheuma.iam.grpc.v1.IamService.RegisterPatient:input_type -> rheuma.iam.grpc.v1.RegisterPatientRequest
-	4,  // 20: rheuma.iam.grpc.v1.IamService.ListAccounts:input_type -> rheuma.iam.grpc.v1.AccountDirectoryRequest
-	7,  // 21: rheuma.iam.grpc.v1.IamService.SetRole:input_type -> rheuma.iam.grpc.v1.SetRoleRequest
-	10, // 22: rheuma.iam.grpc.v1.IamService.WithdrawMedicalConsent:input_type -> rheuma.iam.grpc.v1.AuthenticateRequest
-	2,  // 23: rheuma.iam.grpc.v1.IamService.SignInStaff:input_type -> rheuma.iam.grpc.v1.SignInStaffRequest
-	8,  // 24: rheuma.iam.grpc.v1.IamService.RefreshTokens:input_type -> rheuma.iam.grpc.v1.RefreshTokensRequest
-	10, // 25: rheuma.iam.grpc.v1.IamService.Authenticate:input_type -> rheuma.iam.grpc.v1.AuthenticateRequest
-	12, // 26: rheuma.iam.grpc.v1.IamService.CheckAccess:input_type -> rheuma.iam.grpc.v1.CheckAccessRequest
-	16, // 27: rheuma.iam.grpc.v1.IamService.CheckContentCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
-	15, // 28: rheuma.iam.grpc.v1.IamService.CheckScreeningCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest
-	16, // 29: rheuma.iam.grpc.v1.IamService.CheckCabinetCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
-	16, // 30: rheuma.iam.grpc.v1.IamService.CheckReportCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
-	13, // 31: rheuma.iam.grpc.v1.IamService.CheckShareOwner:input_type -> rheuma.iam.grpc.v1.ShareOwnerRequest
-	10, // 32: rheuma.iam.grpc.v1.IamService.EndSession:input_type -> rheuma.iam.grpc.v1.AuthenticateRequest
-	9,  // 33: rheuma.iam.grpc.v1.IamService.CreateGuestSession:output_type -> rheuma.iam.grpc.v1.TokenPair
-	9,  // 34: rheuma.iam.grpc.v1.IamService.RegisterPatient:output_type -> rheuma.iam.grpc.v1.TokenPair
-	6,  // 35: rheuma.iam.grpc.v1.IamService.ListAccounts:output_type -> rheuma.iam.grpc.v1.AccountDirectoryPage
-	21, // 36: rheuma.iam.grpc.v1.IamService.SetRole:output_type -> google.protobuf.Empty
-	21, // 37: rheuma.iam.grpc.v1.IamService.WithdrawMedicalConsent:output_type -> google.protobuf.Empty
-	9,  // 38: rheuma.iam.grpc.v1.IamService.SignInStaff:output_type -> rheuma.iam.grpc.v1.TokenPair
-	9,  // 39: rheuma.iam.grpc.v1.IamService.RefreshTokens:output_type -> rheuma.iam.grpc.v1.TokenPair
-	11, // 40: rheuma.iam.grpc.v1.IamService.Authenticate:output_type -> rheuma.iam.grpc.v1.Principal
-	14, // 41: rheuma.iam.grpc.v1.IamService.CheckAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
-	14, // 42: rheuma.iam.grpc.v1.IamService.CheckContentCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
-	14, // 43: rheuma.iam.grpc.v1.IamService.CheckScreeningCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
-	14, // 44: rheuma.iam.grpc.v1.IamService.CheckCabinetCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
-	14, // 45: rheuma.iam.grpc.v1.IamService.CheckReportCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
-	14, // 46: rheuma.iam.grpc.v1.IamService.CheckShareOwner:output_type -> rheuma.iam.grpc.v1.AccessDecision
-	21, // 47: rheuma.iam.grpc.v1.IamService.EndSession:output_type -> google.protobuf.Empty
-	33, // [33:48] is the sub-list for method output_type
-	18, // [18:33] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	19, // 7: rheuma.iam.grpc.v1.Principal.session_expires_at:type_name -> google.protobuf.Timestamp
+	21, // 8: rheuma.iam.grpc.v1.CheckAccessRequest.context:type_name -> rheuma.common.v1.RequestContext
+	22, // 9: rheuma.iam.grpc.v1.CheckAccessRequest.resource:type_name -> rheuma.common.v1.ResourceReference
+	19, // 10: rheuma.iam.grpc.v1.AccessDecision.evaluated_at:type_name -> google.protobuf.Timestamp
+	19, // 11: rheuma.iam.grpc.v1.AccessDecision.expires_at:type_name -> google.protobuf.Timestamp
+	21, // 12: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest.context:type_name -> rheuma.common.v1.RequestContext
+	22, // 13: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest.resource:type_name -> rheuma.common.v1.ResourceReference
+	19, // 14: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest.issued_at:type_name -> google.protobuf.Timestamp
+	21, // 15: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest.context:type_name -> rheuma.common.v1.RequestContext
+	22, // 16: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest.resource:type_name -> rheuma.common.v1.ResourceReference
+	19, // 17: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest.issued_at:type_name -> google.protobuf.Timestamp
+	16, // 18: rheuma.iam.grpc.v1.UpdateCabinetEmailRequest.command:type_name -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
+	1,  // 19: rheuma.iam.grpc.v1.IamService.CreateGuestSession:input_type -> rheuma.iam.grpc.v1.CreateGuestSessionRequest
+	3,  // 20: rheuma.iam.grpc.v1.IamService.RegisterPatient:input_type -> rheuma.iam.grpc.v1.RegisterPatientRequest
+	4,  // 21: rheuma.iam.grpc.v1.IamService.ListAccounts:input_type -> rheuma.iam.grpc.v1.AccountDirectoryRequest
+	7,  // 22: rheuma.iam.grpc.v1.IamService.SetRole:input_type -> rheuma.iam.grpc.v1.SetRoleRequest
+	10, // 23: rheuma.iam.grpc.v1.IamService.WithdrawMedicalConsent:input_type -> rheuma.iam.grpc.v1.AuthenticateRequest
+	2,  // 24: rheuma.iam.grpc.v1.IamService.SignInStaff:input_type -> rheuma.iam.grpc.v1.SignInStaffRequest
+	8,  // 25: rheuma.iam.grpc.v1.IamService.RefreshTokens:input_type -> rheuma.iam.grpc.v1.RefreshTokensRequest
+	10, // 26: rheuma.iam.grpc.v1.IamService.Authenticate:input_type -> rheuma.iam.grpc.v1.AuthenticateRequest
+	12, // 27: rheuma.iam.grpc.v1.IamService.CheckAccess:input_type -> rheuma.iam.grpc.v1.CheckAccessRequest
+	16, // 28: rheuma.iam.grpc.v1.IamService.CheckContentCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
+	15, // 29: rheuma.iam.grpc.v1.IamService.CheckScreeningCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest
+	16, // 30: rheuma.iam.grpc.v1.IamService.CheckCabinetCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
+	17, // 31: rheuma.iam.grpc.v1.IamService.UpdateCabinetEmail:input_type -> rheuma.iam.grpc.v1.UpdateCabinetEmailRequest
+	16, // 32: rheuma.iam.grpc.v1.IamService.CheckReportCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
+	13, // 33: rheuma.iam.grpc.v1.IamService.CheckShareOwner:input_type -> rheuma.iam.grpc.v1.ShareOwnerRequest
+	10, // 34: rheuma.iam.grpc.v1.IamService.EndSession:input_type -> rheuma.iam.grpc.v1.AuthenticateRequest
+	9,  // 35: rheuma.iam.grpc.v1.IamService.CreateGuestSession:output_type -> rheuma.iam.grpc.v1.TokenPair
+	9,  // 36: rheuma.iam.grpc.v1.IamService.RegisterPatient:output_type -> rheuma.iam.grpc.v1.TokenPair
+	6,  // 37: rheuma.iam.grpc.v1.IamService.ListAccounts:output_type -> rheuma.iam.grpc.v1.AccountDirectoryPage
+	23, // 38: rheuma.iam.grpc.v1.IamService.SetRole:output_type -> google.protobuf.Empty
+	23, // 39: rheuma.iam.grpc.v1.IamService.WithdrawMedicalConsent:output_type -> google.protobuf.Empty
+	9,  // 40: rheuma.iam.grpc.v1.IamService.SignInStaff:output_type -> rheuma.iam.grpc.v1.TokenPair
+	9,  // 41: rheuma.iam.grpc.v1.IamService.RefreshTokens:output_type -> rheuma.iam.grpc.v1.TokenPair
+	11, // 42: rheuma.iam.grpc.v1.IamService.Authenticate:output_type -> rheuma.iam.grpc.v1.Principal
+	14, // 43: rheuma.iam.grpc.v1.IamService.CheckAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
+	14, // 44: rheuma.iam.grpc.v1.IamService.CheckContentCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
+	14, // 45: rheuma.iam.grpc.v1.IamService.CheckScreeningCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
+	14, // 46: rheuma.iam.grpc.v1.IamService.CheckCabinetCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
+	18, // 47: rheuma.iam.grpc.v1.IamService.UpdateCabinetEmail:output_type -> rheuma.iam.grpc.v1.CabinetEmailResult
+	14, // 48: rheuma.iam.grpc.v1.IamService.CheckReportCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
+	14, // 49: rheuma.iam.grpc.v1.IamService.CheckShareOwner:output_type -> rheuma.iam.grpc.v1.AccessDecision
+	23, // 50: rheuma.iam.grpc.v1.IamService.EndSession:output_type -> google.protobuf.Empty
+	35, // [35:51] is the sub-list for method output_type
+	19, // [19:35] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_contracts_grpc_v1_iam_proto_init() }
@@ -1387,7 +1515,7 @@ func file_contracts_grpc_v1_iam_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_grpc_v1_iam_proto_rawDesc), len(file_contracts_grpc_v1_iam_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   16,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

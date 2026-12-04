@@ -214,6 +214,32 @@ class ServiceAccess(unittest.TestCase):
         self.iam.end(patient.access_token)
         self.assertFalse(docs.CheckReportCommandAccess(req, timeout=5).allowed)
 
+    def test_only_cabinet_certificate_can_update_login_email_and_replay_its_receipt(self):
+        patient = self.iam.register(api.RegisterPatientRequest(request_id=str(uuid4()),
+            email=f'{uuid7()}@example.test', password='cabinet-service-test-password', consent_version='demo-medical-v1'))
+        req = api.UpdateCabinetEmailRequest(email=f'{uuid7()}@example.test', fingerprint=secrets.token_bytes(32))
+        req.command.CopyFrom(self.command())
+        req.command.context.actor.CopyFrom(patient.principal.actor)
+        req.command.action = 'updatePersonalInformation'
+        req.command.resource.resource_type = 'cabinet'
+        req.command.resource.resource_id = patient.principal.actor.subject_id
+        cabinet = self.client('cabinet')
+        self.assertTrue(cabinet.CheckCabinetCommandAccess(req.command, timeout=5).allowed)
+        for caller in ('bff', 'screening', 'content', 'documents', 'reporting', 'ai', 'untrusted'):
+            with self.subTest(caller=caller):
+                self.denied(self.client(caller).UpdateCabinetEmail, req)
+        result = cabinet.UpdateCabinetEmail(req, timeout=5)
+        self.assertEqual(result.error_code, '')
+        self.assertFalse(result.replayed)
+        self.assertEqual(self.iam.sign_in(req.email, 'cabinet-service-test-password').principal.actor.subject_id,
+                         patient.principal.actor.subject_id)
+        self.iam.end(patient.access_token)
+        self.assertFalse(cabinet.CheckCabinetCommandAccess(req.command, timeout=5).allowed)
+        result = cabinet.UpdateCabinetEmail(req, timeout=5)
+        self.assertEqual(result.error_code, '')
+        self.assertTrue(result.replayed)
+        self.denied(self.client('bff').UpdateCabinetEmail, req)
+
     def test_existing_service_callers_keep_their_limits(self):
         request = api.AuthenticateRequest(access_token=self.login.access_token)
         for caller in ('bff', 'screening'):

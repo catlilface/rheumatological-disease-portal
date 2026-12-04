@@ -145,6 +145,10 @@ func (x OnboardingInput) Validate() error {
 }
 
 type Onboarding struct {
+	FirstName   string           `json:"first_name,omitempty"`
+	LastName    string           `json:"last_name,omitempty"`
+	Email       string           `json:"email,omitempty"`
+	SNILS       *string          `json:"snils"`
 	Name        string           `json:"name,omitempty"`
 	Completed   bool             `json:"completed"`
 	Diagnosis   *string          `json:"diagnosis"`
@@ -162,6 +166,10 @@ type Cabinet struct {
 	slots     map[string]Dose
 	notices   map[string]Notification
 	courses   []courseRevision
+	snils     *string
+	firstName string
+	lastName  string
+	email     string
 }
 
 func NewCabinet() *Cabinet {
@@ -212,7 +220,7 @@ func (c Cabinet) medications() []Medication {
 func (c Cabinet) Onboarding() Onboarding {
 	rows := c.medications()
 	slices.SortFunc(rows, func(a, b Medication) int { return cmp.Compare(a.ID, b.ID) })
-	return Onboarding{c.name, c.completed, c.diagnosis, rows, c.reminders}
+	return Onboarding{FirstName: c.firstName, LastName: c.lastName, Email: c.email, SNILS: c.snils, Name: c.name, Completed: c.completed, Diagnosis: c.diagnosis, Medications: rows, Reminders: c.reminders}
 }
 
 func (c *Cabinet) Finish(x OnboardingInput, now time.Time, id func() string) ([]Resource, error) {
@@ -225,7 +233,10 @@ func (c *Cabinet) Finish(x OnboardingInput, now time.Time, id func() string) ([]
 	if err := c.SetRemindersAt(x.Reminders, now); err != nil {
 		return nil, err
 	}
-	c.name, c.completed, c.diagnosis = x.Name, true, x.Diagnosis
+	if c.firstName == "" && c.lastName == "" && x.Name != "" {
+		c.name = x.Name
+	}
+	c.completed, c.diagnosis = true, x.Diagnosis
 	var refs []Resource
 	for _, r := range x.Meds {
 		refs = append(refs, c.add(r, now, id))

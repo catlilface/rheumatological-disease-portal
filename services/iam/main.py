@@ -22,7 +22,7 @@ SERVICE_METHODS = {
     b'screening': frozenset({'Authenticate', 'CheckAccess', 'CheckScreeningCommandAccess'}),
     b'content': frozenset({'Authenticate', 'CheckAccess', 'CheckContentCommandAccess'}),
     b'reporting': frozenset({'CheckReportCommandAccess'}),
-    b'cabinet': frozenset({'Authenticate', 'CheckAccess', 'CheckCabinetCommandAccess'}),
+    b'cabinet': frozenset({'Authenticate', 'CheckAccess', 'CheckCabinetCommandAccess', 'UpdateCabinetEmail'}),
     b'documents': frozenset({'CheckAccess', 'CheckReportCommandAccess', 'CheckShareOwner'}),
     b'ai': frozenset({'Authenticate', 'CheckAccess'}),
 }
@@ -125,6 +125,10 @@ class IAM(rpc.IamServiceServicer):
     @service_authorized
     def CheckAccess(self, req, *, audience='bff'):
         return self.sessions.check(req, audience=audience)
+
+    @service_authorized
+    def UpdateCabinetEmail(self, req):
+        return self.sessions.update_cabinet_email(req)
 
     @service_authorized
     def CheckCabinetCommandAccess(self, req):

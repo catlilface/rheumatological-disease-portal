@@ -14,3 +14,4 @@ superpowers/
 .secrets/
 .build-cabinet/
 file/
+.DS_Store

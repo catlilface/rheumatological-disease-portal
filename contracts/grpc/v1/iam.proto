@@ -29,6 +29,9 @@ service IamService {
   rpc CheckScreeningCommandAccess(CheckScreeningCommandAccessRequest) returns (AccessDecision);
   // Cabinet mTLS only; separate policy and audit audience.
   rpc CheckCabinetCommandAccess(CheckContentCommandAccessRequest) returns (AccessDecision);
+  // Cabinet mTLS only, after validating the encrypted command. Updates the
+  // login email HMAC atomically with a durable command-bound result receipt.
+  rpc UpdateCabinetEmail(UpdateCabinetEmailRequest) returns (CabinetEmailResult);
   // Documents only: verified report command, scoped to current actor/session.
   rpc CheckReportCommandAccess(CheckContentCommandAccessRequest) returns (AccessDecision);
   // Documents only, after validating an unexpired grant for this exact PDF.
@@ -158,4 +161,16 @@ message CheckContentCommandAccessRequest {
   string operation_id = 5; // UUIDv7 from the same command.
   // Required, within the actor's session lifetime and not in the future.
   google.protobuf.Timestamp issued_at = 6;
+}
+
+// No raw email or bearer credential is persisted in the receipt or audit.
+message UpdateCabinetEmailRequest {
+  CheckContentCommandAccessRequest command = 1;
+  bytes fingerprint = 2; // SHA-256 of the verified complete cabinet command.
+  string email = 3;
+}
+message CabinetEmailResult {
+  // Empty is success; otherwise a safe stable business error code.
+  string error_code = 1;
+  bool replayed = 2;
 }

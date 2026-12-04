@@ -97,3 +97,34 @@ func TestConcurrentCabinetRetryAcrossConnections(t *testing.T) {
 		t.Fatalf("duplicate retry: %s %s (%d mutations)", first, second, applied.Load())
 	}
 }
+
+func TestSNILSUniqueConflictIsDurableBusinessRefusal(t *testing.T) {
+	s := open(t)
+	snils := "22233344455"
+	run := func(actor string) models.Operation {
+		t.Helper()
+		id, err := s.RunCabinet(actor, uid(), [32]byte{}, func(c *models.Cabinet) (models.Operation, error) {
+			return models.Operation{ID: uid(), State: "succeeded", Resources: []models.Resource{}}, c.SetSNILS(models.SNILSInput{SNILS: &snils})
+		})
+		if err != nil {
+			t.Fatal("duplicate must produce a recorded outcome", err)
+		}
+		op, err := s.CabinetOperation(actor, id.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return op
+	}
+	if op := run(uid()); op.State != "succeeded" {
+		t.Fatal(op.State)
+	}
+	second := uid()
+	op := run(second)
+	if op.State != "rejected" || op.Error == nil || op.Error.Code != "SNILS_ALREADY_EXISTS" {
+		t.Fatal("missing duplicate refusal")
+	}
+	c, err := s.Cabinet(second)
+	if err != nil || c.Onboarding().SNILS != nil {
+		t.Fatal("conflicting profile saved")
+	}
+}
