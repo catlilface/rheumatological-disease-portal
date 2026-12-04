@@ -91,6 +91,19 @@ def password_digest(password, salt):
     return hashlib.scrypt(password.encode(), salt=salt, n=2**15, r=8, p=3, maxmem=64 << 20, dklen=32)
 
 
+def verify_password_hash(password, encoded):
+    if not 0 < len(password) <= 256:
+        raise Denied()
+    salt, expected = bytes(16), bytes(32)
+    if encoded and encoded.startswith('scrypt-v1:'):
+        try:
+            salt, expected = map(bytes.fromhex, encoded.split(':')[1:])
+        except ValueError:
+            raise Denied() from None
+    if not hmac.compare_digest(password_digest(password, salt), expected) or not encoded or not encoded.startswith('scrypt-v1:'):
+        raise Denied()
+
+
 class Denied(Exception):
     def __init__(self, status=StatusCode.UNAUTHENTICATED):
         self.status = status
@@ -171,16 +184,21 @@ class Authority:
             raise Denied(StatusCode.INVALID_ARGUMENT)
         with self.transaction() as cur:
             cur.execute('SELECT pg_advisory_xact_lock(%s)', (int.from_bytes(key.bytes[:8], signed=True),))
-            cur.execute('SELECT id, principal_id, generation, access_expires_at, expires_at, revoked_at FROM auth_sessions WHERE registration_request_id=%s FOR UPDATE', (key,))
+            cur.execute('''SELECT s.id,s.principal_id,s.generation,s.access_expires_at,s.expires_at,s.revoked_at,
+                r.email_hmac,r.password_hash FROM auth_sessions s
+                LEFT JOIN registration_receipts r ON r.session_id=s.id
+                WHERE s.registration_request_id=%s FOR UPDATE OF s''', (key,))
             old = cur.fetchone()
             if old:
-                session, subject, generation, access_end, end, revoked = old
+                session, subject, generation, access_end, end, revoked, original_email, original_password = old
                 try:
-                    verified = self.verify_password(cur, req.email, req.password)
+                    if not 0 < len(req.email) <= 254 or original_email is None:
+                        raise Denied()
+                    verify_password_hash(req.password, original_password)
+                    if not hmac.compare_digest(bytes(original_email), self.email_key(req.email)):
+                        raise Denied()
                 except Denied:
                     raise Denied(StatusCode.FAILED_PRECONDITION) from None
-                if verified != subject:
-                    raise Denied(StatusCode.FAILED_PRECONDITION)
                 if revoked or self.clock() >= min(access_end, end):
                     raise Denied()
                 return self.pair(self.principal(cur, subject, session, end, self.clock()), generation, access_end)
@@ -194,6 +212,9 @@ class Authority:
                 cur.execute('UPDATE auth_sessions SET revoked_at=now() WHERE principal_id=%s AND revoked_at IS NULL', (subject,))
             tokens = self.create(cur, subject)
             cur.execute('UPDATE auth_sessions SET registration_request_id=%s WHERE id=%s', (key, tokens.principal.actor.session_id))
+            cur.execute('''INSERT INTO registration_receipts(session_id,email_hmac,password_hash)
+                SELECT %s,email_hmac,password_hash FROM principals WHERE id=%s''',
+                        (tokens.principal.actor.session_id, subject))
             return tokens
 
     def list_accounts(self, req):
@@ -309,14 +330,7 @@ class Authority:
             raise Denied()
         cur.execute("SELECT id,password_hash FROM principals WHERE email_hmac=%s AND kind='staff'", (self.email_key(email),))
         row = cur.fetchone()
-        salt, expected = bytes(16), bytes(32)
-        if row and row[1].startswith('scrypt-v1:'):
-            try:
-                salt, expected = map(bytes.fromhex, row[1].split(':')[1:])
-            except ValueError:
-                raise Denied() from None
-        if not hmac.compare_digest(password_digest(password, salt), expected) or not row:
-            raise Denied()
+        verify_password_hash(password, row[1] if row else None)
         return row[0]
 
     def sign_in(self, email, password):

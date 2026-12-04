@@ -24,10 +24,13 @@ class Patient:
             return
         self.send('POST', '/auth/guest-sessions', expected=201)
         policy = self.send('GET', '/auth/medical-data-policy')
-        self.session = self.send('POST', '/auth/registrations', {
+        self.registration_key = str(uuid4())
+        self.registration = {
             **self.account,
             'medical_data_consent': {'accepted': True, 'version': policy['version']},
-        }, expected=201)['session_id']
+        }
+        self.session = self.send('POST', '/auth/registrations', self.registration,
+                                 expected=201, key=self.registration_key)['session_id']
 
     def send(self, method, path, body=None, expected=200, key=None):
         conn = http.client.HTTPConnection(url.hostname, url.port, timeout=7)
@@ -115,6 +118,10 @@ a.account['email'] = new_email
 profile = a.send('GET', '/me/onboarding')
 assert profile['first_name'] == 'Анна' and profile['last_name'] == 'Иванова' and profile['email'] == new_email
 assert profile['completed'] and profile['name'] == 'Иванова Анна'
+replayed = a.send('POST', '/auth/registrations', a.registration, expected=201, key=a.registration_key)
+assert replayed['session_id'] == a.session
+assert a.send('POST', '/auth/registrations', dict(a.registration, email=new_email),
+              expected=409, key=a.registration_key)['code'] == 'IDEMPOTENCY_KEY_REUSED'
 a.send('POST', '/auth/session', old_account, expected=401)
 new_session = Patient(a.account)
 assert new_session.send('GET', '/me/onboarding')['snils'] == '001-002-003 04'
@@ -130,8 +137,11 @@ a.cmd('PUT', '/me/personal-information/edit', {'email': newer_email})
 a.account['email'] = newer_email
 assert a.cmd('PUT', '/me/personal-information/edit', personal_body, personal_key) == personal_op
 assert a.send('GET', '/me/onboarding')['email'] == newer_email
+assert a.send('POST', '/auth/registrations', a.registration, expected=201,
+              key=a.registration_key)['session_id'] == a.session
 Patient(a.account)
 print('PASS: unified personal information, changed login, unchanged password/session, atomic conflict and idempotent email replay')
+print('PASS: original registration HTTP replay survives login-email changes and changed registration data stays rejected')
 
 a.cmd('PUT', '/me/reminder-settings', {'enabled': True, 'timezone': 'UTC', 'channels': ['in_app']})
 key = str(uuid4())

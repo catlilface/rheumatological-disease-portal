@@ -10,7 +10,7 @@ cleanup() { docker compose down -v && rm -rf "$MIS_SECRET_DIR"; }
 trap cleanup EXIT
 owners=(iam screening content reporting files ai bff cabinet)
 tables=(
-  'principals auth_sessions session_refresh_tokens roles principal_roles role_permissions resource_grants access_audit admin_bootstrap cabinet_email_receipts'
+  'principals auth_sessions session_refresh_tokens roles principal_roles role_permissions resource_grants access_audit admin_bootstrap cabinet_email_receipts registration_receipts'
   'questionnaire_versions screening_sessions screening_answers screening_results'
   'materials material_versions material_sources material_slug_history content_operations content_dead_letters community_authors community_messages community_cases community_operations site_setting_versions' 'report_jobs report_snapshots'
   'stored_files download_grants report_exports report_doctor_shares report_operations'

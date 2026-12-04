@@ -71,6 +71,88 @@ class CabinetEmail(unittest.TestCase):
                          (req.command.context.actor.session_id, req.command.command_id))
         self.assertEqual((bytes(row[2]), bytes(row[3]), row[4]), (req.fingerprint, self.iam.email_key(req.email), ''))
 
+    def test_registration_replay_preserves_original_credentials_after_email_changes(self):
+        registration = api.RegisterPatientRequest(request_id=str(uuid4()), email=f'{uuid7()}@example.test',
+            password=self.password, consent_version=POLICY)
+        login = self.iam.register(registration)
+        for _ in range(2):
+            edit = self.request(login)
+            self.assertEqual(self.iam.update_cabinet_email(edit).error_code, '')
+            self.assertEqual(self.iam.register(registration), login)
+            self.assertEqual(self.email_hmac(login), self.iam.email_key(edit.email))
+            changed = api.RegisterPatientRequest()
+            changed.CopyFrom(registration)
+            changed.email = edit.email
+            self.denied(self.iam.register, changed, status=StatusCode.FAILED_PRECONDITION)
+            changed.CopyFrom(registration)
+            changed.password = 'different-registration-password'
+            self.denied(self.iam.register, changed, status=StatusCode.FAILED_PRECONDITION)
+        # Reusing the old email for another account must not redirect a replay.
+        reused = api.RegisterPatientRequest()
+        reused.CopyFrom(registration)
+        reused.request_id = str(uuid4())
+        other = self.iam.register(reused)
+        self.assertNotEqual(other.principal.actor.subject_id, login.principal.actor.subject_id)
+        self.assertEqual(self.iam.register(registration), login)
+        normalized = api.RegisterPatientRequest()
+        normalized.CopyFrom(registration)
+        normalized.email = '  ' + registration.email.upper() + '  '
+        self.assertEqual(self.iam.register(normalized), login)
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            self.assertEqual(list(workers.map(self.iam.register, (registration, registration))), [login, login])
+        self.assertEqual(self.iam.sign_in(edit.email, self.password).principal.actor.subject_id,
+                         login.principal.actor.subject_id)
+
+    def test_registration_replay_after_email_edit_respects_rotation_revocation_and_expiry(self):
+        registration = api.RegisterPatientRequest(request_id=str(uuid4()), email=f'{uuid7()}@example.test',
+            password=self.password, consent_version=POLICY)
+        login = self.iam.register(registration)
+        self.assertEqual(self.iam.update_cabinet_email(self.request(login)).error_code, '')
+        self.iam.withdraw_consent(login.access_token)
+        self.assertFalse(self.iam.register(registration).principal.has_medical_consent)
+        rotated = self.iam.rotate(login.refresh_token)
+        self.assertEqual(self.iam.register(registration), rotated)
+        self.iam.end(rotated.access_token)
+        self.denied(self.iam.register, registration)
+        registration.request_id, registration.email = str(uuid4()), f'{uuid7()}@example.test'
+        login = self.iam.register(registration)
+        self.assertEqual(self.iam.update_cabinet_email(self.request(login)).error_code, '')
+        self.now += timedelta(days=31)
+        self.denied(self.iam.register, registration)
+
+    def test_registration_receipt_cannot_be_rewritten_or_deleted(self):
+        session = self.login.principal.actor.session_id
+        for statement in ('UPDATE registration_receipts SET email_hmac=email_hmac WHERE session_id=%s',
+                          'DELETE FROM registration_receipts WHERE session_id=%s'):
+            with self.subTest(statement=statement):
+                with self.assertRaises(DatabaseError) as caught, self.iam.transaction() as cur:
+                    cur.execute(statement, (session,))
+                self.assertEqual(caught.exception.args[0]['C'], '42501')
+
+    def test_registration_receipt_failure_rolls_back_the_account_and_session(self):
+        registration = api.RegisterPatientRequest(request_id=str(uuid4()), email=f'{uuid7()}@example.test',
+            password=self.password, consent_version=POLICY)
+        transaction = self.iam.transaction
+        @contextmanager
+        def fail_receipt():
+            with transaction() as cursor:
+                proxy = Mock(wraps=cursor)
+                def execute(statement, *args):
+                    if 'INSERT INTO registration_receipts' in statement:
+                        raise OSError('synthetic registration receipt failure')
+                    return cursor.execute(statement, *args)
+                proxy.execute.side_effect = execute
+                yield proxy
+        with patch.object(self.iam, 'transaction', fail_receipt), self.assertRaises(OSError):
+            self.iam.register(registration)
+        with self.iam.transaction() as cur:
+            cur.execute('SELECT count(*) FROM principals WHERE email_hmac=%s', (self.iam.email_key(registration.email),))
+            self.assertEqual(cur.fetchone()[0], 0)
+            cur.execute('SELECT count(*) FROM auth_sessions WHERE registration_request_id=%s', (registration.request_id,))
+            self.assertEqual(cur.fetchone()[0], 0)
+        login = self.iam.register(registration)
+        self.assertEqual(self.iam.register(registration), login)
+
     def test_success_replays_after_revocation_without_reapplying_an_older_address(self):
         first, second = self.request(), self.request()
         self.assertEqual(self.iam.update_cabinet_email(first).error_code, '')
