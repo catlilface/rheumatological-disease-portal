@@ -31,6 +31,7 @@ test-infra:
 	bash infra/tests/smoke-guards.sh
 	bash infra/tests/secret-guards.sh
 	bash infra/tests/compose-ports.sh
+	python3 -m unittest infra.tests.test_k8s_rollout
 
 test-kind:
 	bash infra/kind/check.sh
