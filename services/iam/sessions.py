@@ -239,7 +239,17 @@ class Authority:
             cur.execute('UPDATE auth_sessions SET revoked_at=now() WHERE principal_id=%s AND revoked_at IS NULL', (row[0],))
 
     def withdraw_consent(self, token):
+        # Reject staff before taking a principal lock. authenticate() releases
+        # its session lock before the mutation transaction begins.
+        if list(self.authenticate(token).roles) != [api.USER_ROLE_PATIENT]:
+            raise Denied(StatusCode.PERMISSION_DENIED)
         with self.transaction() as cur:
+            # Match email changes/account blocking: principal before session.
+            # access() revalidates the token after waiting for this lock.
+            cur.execute('''SELECT p.id FROM principals p JOIN auth_sessions s ON s.principal_id=p.id
+                WHERE s.access_token_hash=%s FOR UPDATE OF p''', (digest(token),))
+            if cur.fetchone() is None:
+                raise Denied()
             actor = self.access(cur, token)
             if list(actor.roles) != [api.USER_ROLE_PATIENT]:
                 raise Denied(StatusCode.PERMISSION_DENIED)

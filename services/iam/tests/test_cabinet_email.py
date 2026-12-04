@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 import secrets
+from threading import Event
 import unittest
 from uuid import uuid4, uuid7
 from unittest.mock import Mock, patch
@@ -177,6 +178,130 @@ class CabinetEmail(unittest.TestCase):
         with self.iam.transaction() as cur:
             cur.execute('SELECT count(*) FROM principals WHERE email_hmac=%s', (self.iam.email_key(shared),))
             self.assertEqual(cur.fetchone()[0], 1)
+
+    def test_email_and_consent_withdrawal_complete_in_either_lock_order(self):
+        # Force the competing transaction to reach its lock while the first
+        # still holds the principal; the old session-first path deadlocks here.
+        for first in ('email', 'withdraw'):
+            with self.subTest(first=first):
+                original_email, login = self.patient()
+                request = self.request(login)
+                first_locked, second_attempted = Event(), Event()
+                authorities = {role: Authority(connect_db, self.iam.key, lambda: self.now)
+                               for role in ('email', 'withdraw')}
+
+                def observe(authority, role):
+                    transaction = authority.transaction
+                    @contextmanager
+                    def observed():
+                        with transaction() as cursor:
+                            proxy = Mock(wraps=cursor)
+                            def execute(statement, *args):
+                                sql = ' '.join(statement.split())
+                                principal_lock = (('FROM principals' in sql and 'FOR UPDATE' in sql)
+                                                  or sql.startswith('UPDATE principals SET consent_version='))
+                                if principal_lock and role != first:
+                                    second_attempted.set()
+                                result = cursor.execute(statement, *args)
+                                if principal_lock and role == first and not first_locked.is_set():
+                                    first_locked.set()
+                                    self.assertTrue(second_attempted.wait(5), 'second transaction did not reach its lock')
+                                return result
+                            proxy.execute.side_effect = execute
+                            yield proxy
+                    return observed
+
+                calls = {'email': lambda: authorities['email'].update_cabinet_email(request),
+                         'withdraw': lambda: authorities['withdraw'].withdraw_consent(login.access_token)}
+                second = 'withdraw' if first == 'email' else 'email'
+                with patch.object(authorities['email'], 'transaction', observe(authorities['email'], 'email')), \
+                        patch.object(authorities['withdraw'], 'transaction', observe(authorities['withdraw'], 'withdraw')), \
+                        ThreadPoolExecutor(max_workers=2) as pool:
+                    winner = pool.submit(calls[first])
+                    self.assertTrue(first_locked.wait(5), 'first transaction did not acquire its lock')
+                    follower = pool.submit(calls[second])
+                    results = {first: winner.result(timeout=10), second: follower.result(timeout=10)}
+                self.assertIsNone(results['withdraw'])
+                self.assertEqual(results['email'].error_code, '' if first == 'email' else 'ACCESS_DENIED')
+                self.assertEqual(self.email_hmac(login), self.iam.email_key(request.email if first == 'email' else original_email))
+                self.assertFalse(self.iam.authenticate(login.access_token).has_medical_consent)
+
+    def test_withdrawal_revalidates_token_after_locking_its_owner(self):
+        for change in ('revoke', 'rotate', 'expire'):
+            with self.subTest(change=change):
+                _, login = self.patient()
+                authority = Authority(connect_db, self.iam.key, lambda: self.now)
+                transaction = authority.transaction
+                changed = False
+                @contextmanager
+                def interleaved():
+                    nonlocal changed
+                    with transaction() as cursor:
+                        proxy = Mock(wraps=cursor)
+                        def execute(statement, *args):
+                            nonlocal changed
+                            result = cursor.execute(statement, *args)
+                            sql = ' '.join(statement.split())
+                            if 'FROM principals' in sql and 'FOR UPDATE' in sql and not changed:
+                                changed = True
+                                if change == 'revoke': self.iam.end(login.access_token)
+                                elif change == 'rotate': self.iam.rotate(login.refresh_token)
+                                else: self.now += timedelta(days=31)
+                            return result
+                        proxy.execute.side_effect = execute
+                        yield proxy
+                with patch.object(authority, 'transaction', interleaved):
+                    self.denied(authority.withdraw_consent, login.access_token)
+                self.assertTrue(changed, 'token change was not exercised')
+                with self.iam.transaction() as cur:
+                    cur.execute('SELECT consent_version FROM principals WHERE id=%s', (login.principal.actor.subject_id,))
+                    self.assertEqual(cur.fetchone()[0], POLICY)
+
+    def test_staff_withdrawal_does_not_deadlock_with_rejected_self_role_change(self):
+        # A self-role change holds the staff session before rejecting its target.
+        # Withdrawal must reject staff without taking the opposite principal lock.
+        email = f'{uuid7()}@example.test'
+        staff_fixture(self.iam, email, self.password, 'admin')
+        login = self.iam.sign_in(email, self.password)
+        request = api.SetRoleRequest(access_token=login.access_token, email=email, role=api.USER_ROLE_ADMIN)
+        session_locked, withdrawal_attempted = Event(), Event()
+        authorities = {role: Authority(connect_db, self.iam.key, lambda: self.now)
+                       for role in ('role', 'withdraw')}
+        def observe(authority, role):
+            transaction = authority.transaction
+            @contextmanager
+            def observed():
+                with transaction() as cursor:
+                    proxy = Mock(wraps=cursor)
+                    def execute(statement, *args):
+                        sql = ' '.join(statement.split())
+                        principal_lock = 'FROM principals' in sql and 'FOR UPDATE' in sql
+                        session_lock = 'FROM auth_sessions' in sql and 'FOR UPDATE' in sql
+                        if role == 'role' and principal_lock:
+                            self.assertTrue(withdrawal_attempted.wait(5), 'withdrawal did not attempt authentication')
+                        if role == 'withdraw' and session_lock:
+                            withdrawal_attempted.set()
+                        result = cursor.execute(statement, *args)
+                        if role == 'role' and session_lock:
+                            session_locked.set()
+                        if role == 'withdraw' and principal_lock:
+                            withdrawal_attempted.set()
+                        return result
+                    proxy.execute.side_effect = execute
+                    yield proxy
+            return observed
+        def denied(call, *args):
+            with self.assertRaises(Denied) as caught:
+                call(*args)
+            return caught.exception.status
+        with patch.object(authorities['role'], 'transaction', observe(authorities['role'], 'role')), \
+                patch.object(authorities['withdraw'], 'transaction', observe(authorities['withdraw'], 'withdraw')), \
+                ThreadPoolExecutor(max_workers=2) as pool:
+            role = pool.submit(denied, authorities['role'].set_role, request)
+            self.assertTrue(session_locked.wait(5), 'role change did not lock its session')
+            withdrawal = pool.submit(denied, authorities['withdraw'].withdraw_consent, login.access_token)
+            self.assertEqual(role.result(timeout=10), StatusCode.INVALID_ARGUMENT)
+            self.assertEqual(withdrawal.result(timeout=10), StatusCode.PERMISSION_DENIED)
 
     def test_invalid_fingerprint_email_and_command_identity_do_not_mutate(self):
         mutations = [lambda req: setattr(req, 'fingerprint', b''),
