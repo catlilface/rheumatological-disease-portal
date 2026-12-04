@@ -1,0 +1,218 @@
+"""Exercise receiver state/locking and sender validation without real servers."""
+import fcntl
+import base64
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tarfile
+import tempfile
+import time
+import unittest
+
+CD = Path(__file__).resolve().parent
+
+
+class DeliveryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name)
+        self.root = self.base / "portal"
+        self.incoming = self.root / "incoming" / "cd.test"
+        self.incoming.mkdir(parents=True)
+        self.bin = self.base / "bin"
+        self.bin.mkdir()
+        docker = self.bin / "docker"
+        docker.write_text("#!/bin/sh\ncat >/dev/null\nexit 0\n")
+        docker.chmod(0o755)
+        self.env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}"}
+        self.env.pop("CD_TEST_FAIL_RESTART", None)
+        self.secret = "PASSWORD='literal $(touch should-not-exist)'\n"
+        self.bundle()
+
+    def bundle(self, extra=None):
+        files = {
+            "infra/cd/restart.sh": r"""#!/usr/bin/env bash
+set -euo pipefail
+[[ ${CD_TEST_FAIL_RESTART:-0} == 0 ]] || exit 47
+[[ $TAG_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+if [[ -n ${CD_TEST_PAUSE:-} ]]; then
+    touch "$CD_TEST_PAUSE.ready"
+    while [[ ! -f "$CD_TEST_PAUSE" ]]; do sleep 0.02; done
+fi
+if [[ -n ${CD_TEST_AUTH_CAPTURE:-} ]]; then
+    cp "$DOCKER_CONFIG/config.json" "$CD_TEST_AUTH_CAPTURE"
+fi
+mkdir -p "$MIS_SECRET_DIR"
+[[ -f "$MIS_SECRET_DIR/key" ]] || printf stable-key > "$MIS_SECRET_DIR/key"
+printf '%s' "$MIS_SECRET_DIR" > "$DEPLOY_DIR/secret-location"
+""",
+        }
+        if extra:
+            files.update(extra)
+        with tarfile.open(self.incoming / "portal.tar.gz", "w:gz") as archive:
+            for name, value in files.items():
+                data = value.encode()
+                info = tarfile.TarInfo(name)
+                info.size, info.mode = len(data), 0o644
+                archive.addfile(info, io.BytesIO(data))
+        (self.incoming / ".env").write_text(self.secret)
+
+    def apply(self, tag="v1.6.2", project="cd-test"):
+        return subprocess.run(
+            ["bash", str(CD / "apply.sh"), str(self.root), tag,
+             project, str(self.incoming)],
+            env=self.env, capture_output=True, text=True, timeout=15,
+        )
+
+    def test_success_and_retry_keep_secrets_and_private_env(self):
+        result = self.apply()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        current = self.root / "current"
+        first = current.resolve()
+        self.assertEqual((current / ".env").read_text(), self.secret)
+        self.assertEqual((current / ".env").stat().st_mode & 0o777, 0o600)
+        key = self.root / "shared/secrets/key"
+        inode = key.stat().st_ino
+        self.assertFalse(self.incoming.exists())
+        self.incoming.mkdir()
+        self.bundle()
+        result = self.apply()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(first, current.resolve())
+        self.assertEqual(key.stat().st_ino, inode)
+        self.assertEqual(key.read_text(), "stable-key")
+        self.assertEqual((current / "secret-location").read_text(), str(key.parent))
+        self.assertNotIn(self.secret.strip(), result.stdout + result.stderr)
+
+    def test_failed_restart_keeps_current_pointer_and_cleans_credentials(self):
+        result = self.apply()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        previous = (self.root / "current").resolve()
+        self.incoming.mkdir()
+        self.bundle()
+        (self.incoming / "registry-token").write_text("synthetic-registry-token")
+        (self.incoming / "registry-user").write_text("test-user")
+        self.env["CD_TEST_FAIL_RESTART"] = "1"
+        result = self.apply()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.root / "current").resolve(), previous)
+        self.assertFalse(self.incoming.exists())
+        self.assertFalse(list(self.root.glob("registry.*")))
+        self.assertNotIn("synthetic-registry-token", result.stdout + result.stderr)
+
+    def test_active_lock_rejects_another_deployment(self):
+        with (self.root / "deploy.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = self.apply()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("already running", result.stderr)
+        self.assertFalse((self.root / "current").exists())
+        self.assertFalse(self.incoming.exists())
+
+    def test_path_traversal_is_rejected(self):
+        self.bundle({"../../escape": "unsafe"})
+        result = self.apply()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / "current").exists())
+        self.assertFalse((self.root / "escape").exists())
+        self.assertFalse(self.incoming.exists())
+
+    def test_lock_is_held_until_the_running_restart_finishes(self):
+        pause = self.base / "resume"
+        env = {**self.env, "CD_TEST_PAUSE": str(pause)}
+        first = subprocess.Popen(
+            ["bash", str(CD / "apply.sh"), str(self.root), "v1.6.2",
+             "cd-test", str(self.incoming)],
+            env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        try:
+            deadline = time.monotonic() + 5
+            while not Path(str(pause) + ".ready").exists():
+                self.assertIsNone(first.poll(), "First deployment exited before reaching restart")
+                self.assertLess(time.monotonic(), deadline, "First deployment did not reach restart")
+                time.sleep(0.02)
+            self.incoming = self.root / "incoming/cd.second"
+            self.incoming.mkdir()
+            self.bundle()
+            second = self.apply()
+            self.assertNotEqual(second.returncode, 0)
+            self.assertIn("already running", second.stderr)
+        finally:
+            pause.touch()
+            stdout, stderr = first.communicate(timeout=10)
+        self.assertEqual(first.returncode, 0, stdout + stderr)
+
+    def test_invalid_tag_cannot_execute_commands(self):
+        result = self.apply("v1.6.2;touch injected")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Invalid release tag", result.stderr)
+        self.assertFalse((self.root / "current").exists())
+
+    def test_project_identity_cannot_change_after_deployment(self):
+        self.assertEqual(self.apply().returncode, 0)
+        previous = (self.root / "current").resolve()
+        self.incoming.mkdir()
+        self.bundle()
+        result = self.apply(project="another-project")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("project", result.stderr.lower())
+        self.assertEqual((self.root / "current").resolve(), previous)
+        self.assertEqual(len(list((self.root / "releases").iterdir())), 1)
+
+    def test_older_release_cannot_replace_newer_successful_release(self):
+        self.assertEqual(self.apply().returncode, 0)
+        previous = (self.root / "current").resolve()
+        self.incoming.mkdir()
+        self.bundle()
+        result = self.apply(tag="v1.6.1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("older", result.stderr.lower())
+        self.assertEqual((self.root / "current").resolve(), previous)
+
+    def test_missing_persistent_keys_cannot_be_regenerated_on_update(self):
+        self.assertEqual(self.apply().returncode, 0)
+        key = self.root / "shared/secrets/key"
+        key.unlink()
+        self.incoming.mkdir()
+        self.bundle()
+        result = self.apply()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("secrets", result.stderr.lower())
+        self.assertFalse(key.exists())
+
+    def test_registry_auth_never_invokes_persistent_credential_helpers(self):
+        docker = self.bin / "docker"
+        docker.write_text("#!/bin/sh\n[ \"$1\" != login ] || exit 99\n")
+        (self.incoming / "registry-token").write_text("synthetic-registry-token")
+        (self.incoming / "registry-user").write_text("test-user")
+        capture = self.base / "captured-auth.json"
+        self.env["CD_TEST_AUTH_CAPTURE"] = str(capture)
+        result = self.apply()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = json.loads(capture.read_text())
+        auth = base64.b64decode(config["auths"]["ghcr.io"]["auth"]).decode()
+        self.assertEqual(auth, "test-user:synthetic-registry-token")
+        self.assertEqual(capture.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(list(self.root.glob("registry.*")))
+        self.assertNotIn("synthetic-registry-token", result.stdout + result.stderr)
+
+    def test_sender_rejects_missing_or_injected_settings_before_network(self):
+        for value in ("", "server\nProxyCommand touch injected", "-oProxyCommand=bad"):
+            with self.subTest(host=value):
+                env = {**self.env, "TAG_NAME": "v1.6.2", "DEPLOY_HOST": value,
+                       "DEPLOY_PORT": "22", "DEPLOY_USER": "runner",
+                       "DEPLOY_PATH": str(self.root), "DEPLOY_PROJECT_NAME": "cd-test",
+                       "DEPLOY_SSH_KEY": "synthetic", "DEPLOY_KNOWN_HOSTS": "synthetic",
+                       "DEPLOY_ENV_FILE": self.secret}
+                result = subprocess.run(["bash", str(CD / "send.sh")], env=env,
+                                        capture_output=True, text=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("DEPLOY_HOST", result.stderr)
+                self.assertNotIn(self.secret.strip(), result.stdout + result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

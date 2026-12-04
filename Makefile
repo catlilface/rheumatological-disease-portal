@@ -27,9 +27,13 @@ migrate: prepare
 down:
 	docker compose down
 
-.PHONY: test-deploy
+.PHONY: test-deploy test-cd
 test-deploy:
 	bash infra/tests/deploy.sh
+
+test-cd:
+	bash infra/cd/test-restart.sh
+	python3 infra/cd/test-delivery.py
 
 test-db:
 	bash infra/db/test.sh

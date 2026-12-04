@@ -6,6 +6,10 @@ on:
       - ".github/workflows/cd-check.yml"
       - ".github/workflows/release-images.yml"
       - "infra/cd/**"
+      - "infra/db/**"
+      - "deploy.yml"
+      - ".env.example"
+      - "Makefile"
   workflow_call:
   workflow_dispatch:
 
@@ -16,9 +20,16 @@ jobs:
   ssh:
     name: SSH connection test
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Deployment failure and state regressions
+        run: make test-cd
+
       - name: Install SSH server
         run: |
           sudo apt-get update
@@ -53,3 +64,7 @@ jobs:
             -o UserKnownHostsFile="$ssh_test_dir/known_hosts" \
             "$(id -un)@127.0.0.1" \
             'printf "CD_SSH_OK\n"'
+
+          export CD_TEST_SSH_KEY_PATH="$ssh_test_dir/client_key"
+          export CD_TEST_KNOWN_HOSTS_PATH="$ssh_test_dir/known_hosts"
+          bash infra/cd/test-update.sh --ssh
