@@ -153,6 +153,52 @@ class CabinetEmail(unittest.TestCase):
         login = self.iam.register(registration)
         self.assertEqual(self.iam.register(registration), login)
 
+    def test_registration_from_old_writer_captures_receipt_at_commit(self):
+        for from_guest in (False, True):
+            with self.subTest(from_guest=from_guest):
+                registration = api.RegisterPatientRequest(request_id=str(uuid4()), email=f'{uuid7()}@example.test',
+                    password=self.password, consent_version=POLICY)
+                guest = self.iam.guest(str(uuid4()), '') if from_guest else None
+                if guest:
+                    registration.guest_access_token = guest.access_token
+                transaction = self.iam.transaction
+                skipped = 0
+                @contextmanager
+                def old_writer():
+                    nonlocal skipped
+                    with transaction() as cursor:
+                        proxy = Mock(wraps=cursor)
+                        def execute(statement, *args):
+                            nonlocal skipped
+                            # The pre-008 binary writes the registration session
+                            # but has no explicit registration_receipts INSERT.
+                            if 'INSERT INTO registration_receipts' in statement:
+                                skipped += 1
+                                return None
+                            return cursor.execute(statement, *args)
+                        proxy.execute.side_effect = execute
+                        yield proxy
+                with patch.object(self.iam, 'transaction', old_writer):
+                    login = self.iam.register(registration)
+                self.assertEqual(skipped, 1, 'old-writer emulation did not omit the receipt insert')
+                with self.iam.transaction() as cur:
+                    cur.execute('SELECT email_hmac FROM registration_receipts WHERE session_id=%s',
+                                (login.principal.actor.session_id,))
+                    receipt = cur.fetchone()
+                self.assertIsNotNone(receipt, 'old writer committed a registration without a receipt')
+                self.assertEqual(bytes(receipt[0]), self.iam.email_key(registration.email))
+                self.assertEqual(self.iam.register(registration), login)
+                if guest:
+                    self.assertEqual(login.principal.actor.subject_id, guest.principal.actor.subject_id)
+                    self.denied(self.iam.authenticate, guest.access_token)
+                self.assertEqual(self.iam.update_cabinet_email(self.request(login)).error_code, '')
+                # Retagging the session must not overwrite the original proof
+                # with the now-current login address.
+                with self.iam.transaction() as cur:
+                    cur.execute('UPDATE auth_sessions SET registration_request_id=registration_request_id WHERE id=%s',
+                                (login.principal.actor.session_id,))
+                self.assertEqual(self.iam.register(registration), login)
+
     def test_success_replays_after_revocation_without_reapplying_an_older_address(self):
         first, second = self.request(), self.request()
         self.assertEqual(self.iam.update_cabinet_email(first).error_code, '')
