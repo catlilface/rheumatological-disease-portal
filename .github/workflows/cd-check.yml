@@ -1,0 +1,55 @@
+name: CD checks
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/cd-check.yml"
+      - ".github/workflows/release-images.yml"
+      - "infra/cd/**"
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ssh:
+    name: SSH connection test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Install SSH server
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openssh-server
+          sudo systemctl start ssh
+
+      - name: Connect using a temporary SSH key
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ssh_test_dir=$(mktemp -d "$RUNNER_TEMP/cd-ssh.XXXXXX")
+          trap 'rm -rf "$ssh_test_dir"' EXIT
+
+          ssh-keygen -q -t ed25519 -N '' \
+            -f "$ssh_test_dir/client_key"
+
+          install -d -m 700 "$HOME/.ssh"
+          cat "$ssh_test_dir/client_key.pub" \
+            >> "$HOME/.ssh/authorized_keys"
+          chmod 600 "$HOME/.ssh/authorized_keys"
+
+          awk '{print "127.0.0.1 " $1 " " $2}' \
+            /etc/ssh/ssh_host_ed25519_key.pub \
+            > "$ssh_test_dir/known_hosts"
+
+          ssh -F /dev/null \
+            -i "$ssh_test_dir/client_key" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$ssh_test_dir/known_hosts" \
+            "$(id -un)@127.0.0.1" \
+            'printf "CD_SSH_OK\n"'
