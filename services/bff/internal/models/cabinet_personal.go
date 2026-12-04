@@ -60,8 +60,12 @@ func (x PersonalInformationInput) Validate() error {
 		}
 	}
 	if x.Email != nil {
+		// Match IAM's Unicode whitespace and ASCII control-character checks.
+		invalidCharacters := strings.ContainsFunc(*x.Email, func(ch rune) bool {
+			return unicode.IsSpace(ch) || ch < 32 || ch == 127
+		})
 		parsed, err := mail.ParseAddress(*x.Email)
-		if err != nil || parsed.Address != *x.Email || len(*x.Email) > 254 || !personalEmail.MatchString(*x.Email) || strings.ContainsAny(*x.Email, "\r\n\x00") {
+		if err != nil || parsed.Address != *x.Email || len(*x.Email) > 254 || !personalEmail.MatchString(*x.Email) || invalidCharacters {
 			return Fail(Invalid, "VALIDATION_ERROR")
 		}
 	}

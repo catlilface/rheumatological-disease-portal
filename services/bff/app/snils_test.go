@@ -82,6 +82,20 @@ func TestPatientPersonalInformationUpdateClearUniquenessAndValidation(t *testing
 	for _, invalid := range []string{`{}`, `{"snils":"123"}`, `{"snils":12345678901}`, `{"snils":"123-456-789-01"}`, `{"snils":"00100200304","owner_id":"other"}`, `{"first_name":null}`, `{"last_name":" "}`, `{"email":"invalid"}`, `{"email":"mail@localhost"}`} {
 		send("PUT", "/api/v1/me/personal-information/edit", invalid, uuid.NewString(), 422)
 	}
+	for _, email := range []string{"a\u00a0b@example.com", "a\u0085b@example.com", "a\u2028b@example.com", "a\u202fb@example.com", "a\x1fb@example.com"} {
+		invalid, _ := json.Marshal(map[string]string{"email": email})
+		unusedKey := uuid.NewString()
+		response := send("PUT", "/api/v1/me/personal-information/edit", string(invalid), unusedKey, 422)
+		var problem models.Problem
+		if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil || problem.Code != "VALIDATION_ERROR" {
+			t.Fatalf("missing synchronous validation error: %s", response.Body.String())
+		}
+		if p := profile(); p.Email != "anna@example.org" {
+			t.Fatal("invalid email changed the profile")
+		}
+		// A rejected body must not reserve the command's idempotency key.
+		command(`{"email":"anna@example.org"}`, unusedKey, "succeeded")
+	}
 	identity.subject = uuid.Must(uuid.NewV7()).String()
 	if profile().SNILS != nil {
 		t.Fatal("SNILS leaked across patients")

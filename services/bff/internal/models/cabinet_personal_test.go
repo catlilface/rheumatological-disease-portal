@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -55,6 +56,40 @@ func TestPersonalInformationRejectsInvalidPatchWithoutMutation(t *testing.T) {
 			var in PersonalInformationInput
 			if err := json.Unmarshal([]byte(raw), &in); err == nil {
 				t.Fatal("accepted invalid personal information")
+			}
+		})
+	}
+}
+
+func TestPersonalEmailRejectsWhitespaceAndControls(t *testing.T) {
+	for _, ch := range []rune{' ', '\t', '\n', '\r', '\x00', '\x1c', '\x1f', '\x7f', '\u0085', '\u00a0', '\u1680', '\u2000', '\u2003', '\u2009', '\u2028', '\u2029', '\u202f', '\u205f', '\u3000'} {
+		for _, part := range []string{"local", "domain"} {
+			t.Run(fmt.Sprintf("U+%04X/%s", ch, part), func(t *testing.T) {
+				email := "a" + string(ch) + "b@example.com"
+				if part == "domain" {
+					email = "ab@ex" + string(ch) + "ample.com"
+				}
+				if err := (PersonalInformationInput{Email: &email}).Validate(); err == nil {
+					t.Fatal("email with whitespace/control accepted by direct validation")
+				}
+				raw, err := json.Marshal(map[string]string{"email": email})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var input PersonalInformationInput
+				if err := json.Unmarshal(raw, &input); err == nil {
+					t.Fatal("invalid email accepted from JSON")
+				}
+			})
+		}
+	}
+}
+
+func TestPersonalEmailKeepsValidUnicodeAndTaggedAddresses(t *testing.T) {
+	for _, email := range []string{"patient@example.com", "patient+tag@example.com", "почта@пример.рф"} {
+		t.Run(email, func(t *testing.T) {
+			if err := (PersonalInformationInput{Email: &email}).Validate(); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}
