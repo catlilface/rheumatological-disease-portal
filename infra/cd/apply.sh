@@ -132,9 +132,18 @@ if not isinstance(extra_dirs, list) or any(not isinstance(path, str) for path in
 credential = (incoming / "registry-user").read_text() + ":" + (incoming / "registry-token").read_text()
 auth = base64.b64encode(credential.encode()).decode()
 # Keep the original plugin search order, followed by Docker's system defaults.
-# Carry only discovery paths, never persistent credentials or credential helpers.
+# Carry only discovery paths and daemon selection, never persistent registry
+# credentials or credential helpers.
 config = {"auths": {"ghcr.io": {"auth": auth}},
           "cliPluginsExtraDirs": [*extra_dirs, str(original / "cli-plugins")]}
+if "currentContext" in original_config:
+    config["currentContext"] = original_config["currentContext"]
+# Keep metadata and TLS material available for both currentContext and an
+# explicit DOCKER_CONTEXT override, without duplicating context private keys.
+# Cleanup unlinks this reference; it does not remove the original context store.
+contexts = original / "contexts"
+if contexts.is_dir():
+    (Path(sys.argv[2]).parent / "contexts").symlink_to(contexts, target_is_directory=True)
 Path(sys.argv[2]).write_text(json.dumps(config))
 PY
 fi

@@ -1,6 +1,7 @@
 """Exercise receiver state/locking and sender validation without real servers."""
 import fcntl
 import base64
+import hashlib
 import io
 import json
 import os
@@ -26,7 +27,7 @@ class DeliveryTests(unittest.TestCase):
         self.bin.mkdir()
         docker = self.bin / "docker"
         docker.write_text('''#!/usr/bin/env python3
-import json, os, sys
+import hashlib, json, os, sys
 from pathlib import Path
 if os.environ.get("CD_TEST_DOCKER_FAIL") == sys.argv[1]:
     sys.exit(1)
@@ -44,6 +45,18 @@ elif sys.argv[1] == "compose":
         if plugin.is_file() and os.access(plugin, os.X_OK):
             os.execv(str(plugin), [str(plugin), *sys.argv[2:]])
     sys.exit(98)
+elif sys.argv[1:] == ["context", "inspect"]:
+    config_dir = Path(os.environ["DOCKER_CONFIG"])
+    config = json.loads((config_dir / "config.json").read_text())
+    name = os.environ.get("DOCKER_CONTEXT") or config.get("currentContext") or "default"
+    if name == "default":
+        context = {"Name": "default", "Endpoints": {"docker": {"Host": "unix:///var/run/docker.sock"}}}
+    else:
+        digest = hashlib.sha256(name.encode()).hexdigest()
+        context = json.loads((config_dir / "contexts/meta" / digest / "meta.json").read_text())
+        tls = config_dir / "contexts/tls" / digest / "docker"
+        context["TLSMaterial"] = {"docker": sorted(path.name for path in tls.iterdir())}
+    print(json.dumps([context]))
 else:
     sys.exit(99)
 ''')
@@ -68,6 +81,9 @@ if [[ -n ${CD_TEST_AUTH_CAPTURE:-} ]]; then
 fi
 if [[ -n ${CD_TEST_COMPOSE_CAPTURE:-} ]]; then
     docker compose version > "$CD_TEST_COMPOSE_CAPTURE"
+fi
+if [[ -n ${CD_TEST_CONTEXT_CAPTURE:-} ]]; then
+    docker context inspect > "$CD_TEST_CONTEXT_CAPTURE"
 fi
 mkdir -p "$MIS_SECRET_DIR"
 [[ -f "$MIS_SECRET_DIR/key" ]] || printf stable-key > "$MIS_SECRET_DIR/key"
@@ -392,6 +408,53 @@ printf '%s' "$MIS_SECRET_DIR" > "$DEPLOY_DIR/secret-location"
                 else:
                     self.assertEqual((original / "config.json").read_text(), original_config)
                 self.assertTrue(plugin.is_file())
+                self.assertFalse(list(self.root.glob("registry.*")))
+                self.assertNotIn("synthetic-registry-token", result.stdout + result.stderr)
+
+    def test_registry_auth_preserves_selected_context_and_tls_metadata(self):
+        for override in (False, True):
+            with self.subTest(environment_override=override):
+                self.root = self.base / f"portal-context-{override}"
+                self.incoming = self.root / "incoming/cd.test"
+                self.incoming.mkdir(parents=True)
+                self.bundle()
+                original = self.base / f"docker context config {override}"
+                for name in ("selected", "overridden"):
+                    digest = hashlib.sha256(name.encode()).hexdigest()
+                    metadata = original / "contexts/meta" / digest / "meta.json"
+                    metadata.parent.mkdir(parents=True)
+                    metadata.write_text(json.dumps({"Name": name, "Metadata": {}, "Endpoints": {
+                        "docker": {"Host": f"tcp://{name}.invalid:2376", "SkipTLSVerify": False}}}))
+                    tls = original / "contexts/tls" / digest / "docker"
+                    tls.mkdir(parents=True)
+                    for filename in ("ca.pem", "cert.pem", "key.pem"):
+                        (tls / filename).write_text("synthetic-context-tls")
+                (original / "config.json").write_text(json.dumps({"currentContext": "selected",
+                    "credsStore": "persistent-helper", "credHelpers": {"ghcr.io": "persistent-helper"}}))
+                before = {path.relative_to(original): path.read_bytes()
+                          for path in original.rglob("*") if path.is_file()}
+                (self.incoming / "registry-token").write_text("synthetic-registry-token")
+                (self.incoming / "registry-user").write_text("test-user")
+                context_capture = self.base / f"context-{override}.json"
+                auth_capture = self.base / f"auth-{override}.json"
+                self.env.update(DOCKER_CONFIG=str(original), CD_TEST_CONTEXT_CAPTURE=str(context_capture),
+                                CD_TEST_AUTH_CAPTURE=str(auth_capture))
+                self.env.pop("DOCKER_CONTEXT", None)
+                if override: self.env["DOCKER_CONTEXT"] = "overridden"
+                result = self.apply()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                context, = json.loads(context_capture.read_text())
+                selected = "overridden" if override else "selected"
+                self.assertEqual(context["Endpoints"]["docker"]["Host"], f"tcp://{selected}.invalid:2376")
+                self.assertEqual(set(context["TLSMaterial"]["docker"]), {"ca.pem", "cert.pem", "key.pem"})
+                config = json.loads(auth_capture.read_text())
+                self.assertEqual(config["currentContext"], "selected")
+                self.assertNotIn("credsStore", config)
+                self.assertNotIn("credHelpers", config)
+                self.assertEqual(set(config["auths"]), {"ghcr.io"})
+                after = {path.relative_to(original): path.read_bytes()
+                         for path in original.rglob("*") if path.is_file()}
+                self.assertEqual(after, before)
                 self.assertFalse(list(self.root.glob("registry.*")))
                 self.assertNotIn("synthetic-registry-token", result.stdout + result.stderr)
 

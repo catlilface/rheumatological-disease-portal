@@ -38,8 +38,13 @@ SSH проверяет ключ сервера через `known_hosts`; пар�
 `DOCKER_CONFIG` (по умолчанию `$HOME/.docker`): `cliPluginsExtraDirs` и
 `cli-plugins`. Поэтому поддерживается и
 [ручная установка Compose для пользователя](https://docs.docker.com/compose/install/linux/#install-the-plugin-manually).
-Постоянные credentials и настройки credential helpers в неё не переносятся;
-исходный Docker config и файлы плагинов не изменяются.
+Также сохраняется `currentContext` и добавляется ссылка на исходное хранилище
+`contexts` с метаданными endpoints и TLS-файлами. Выбранный через
+[`docker context use`](https://docs.docker.com/engine/manage-resources/contexts/#use-a-different-context)
+daemon остаётся тем же; явный `DOCKER_CONTEXT` сохраняет свой приоритет.
+Постоянные registry credentials и настройки credential helpers в неё не
+переносятся. Исходный Docker config, contexts и файлы плагинов не изменяются;
+очистка удаляет только временную ссылку на contexts, а не само хранилище.
 Ошибки с потенциально чувствительной диагностикой остаются в приватном
 `deploy.log` соответствующего релиза на сервере.
 
