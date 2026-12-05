@@ -165,19 +165,25 @@ it('retries registration with the same key after a network error and an expired 
 
 it('hides patient data on withdrawal and restores it after consent is renewed', async () => {
   let consent = true
+  const submissions: string[] = []
+  const latest = { ...policy, version: 'test-v2', text: 'Updated consent' }
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     if (path === '/api/v1/auth/session')
       return Response.json({ ...principal, has_medical_consent: consent })
     if (path === '/api/v1/auth/medical-data-policy')
-      return Response.json(policy)
+      return Response.json(submissions.length ? latest : policy)
     if (path === '/api/v1/me/medical-data-consent' && init?.method === 'PUT') {
       expect(new Headers(init.headers).get('X-Portal-Session')).toBe(
         principal.session_id,
       )
-      expect(JSON.parse(String(init.body))).toEqual({
-        accepted: true,
-        version: policy.version,
-      })
+      const { version, accepted } = JSON.parse(String(init.body))
+      expect(accepted).toBe(true)
+      submissions.push(version)
+      if (version !== latest.version)
+        return Response.json(
+          { code: 'CONSENT_VERSION_MISMATCH' },
+          { status: 422 },
+        )
       consent = true
       return new Response(null, { status: 204 })
     }
@@ -220,7 +226,18 @@ it('hides patient data on withdrawal and restores it after consent is renewed', 
   fireEvent.click(
     screen.getByRole('button', { name: t('cabinet.saveConsent') }),
   )
+  await screen.findByText(latest.text)
+  const checkbox = screen.getByRole('checkbox', {
+    name: t('cabinet.acceptConsent'),
+  })
+  expect(checkbox).not.toBeChecked()
+  expect(submissions).toEqual([policy.version])
+  fireEvent.click(checkbox)
+  fireEvent.click(
+    screen.getByRole('button', { name: t('cabinet.saveConsent') }),
+  )
   expect(await screen.findByText('Пациент А')).toBeInTheDocument()
+  expect(submissions).toEqual([policy.version, latest.version])
 })
 
 it('allows an administrator to assign a role through IAM using the current session', async () => {

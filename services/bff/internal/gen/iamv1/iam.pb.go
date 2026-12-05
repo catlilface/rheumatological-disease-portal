@@ -749,6 +749,7 @@ type Principal struct {
 	Roles             []UserRole             `protobuf:"varint,3,rep,packed,name=roles,proto3,enum=rheuma.iam.grpc.v1.UserRole" json:"roles,omitempty"`
 	SessionExpiresAt  *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=session_expires_at,json=sessionExpiresAt,proto3" json:"session_expires_at,omitempty"`
 	HasMedicalConsent bool                   `protobuf:"varint,5,opt,name=has_medical_consent,json=hasMedicalConsent,proto3" json:"has_medical_consent,omitempty"`
+	ConsentGeneration int64                  `protobuf:"varint,6,opt,name=consent_generation,json=consentGeneration,proto3" json:"consent_generation,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -816,6 +817,13 @@ func (x *Principal) GetHasMedicalConsent() bool {
 		return x.HasMedicalConsent
 	}
 	return false
+}
+
+func (x *Principal) GetConsentGeneration() int64 {
+	if x != nil {
+		return x.ConsentGeneration
+	}
+	return 0
 }
 
 type CheckAccessRequest struct {
@@ -897,12 +905,13 @@ func (x *CheckAccessRequest) GetAccessToken() string {
 }
 
 type ShareOwnerRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OwnerId       string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
-	ReportId      string                 `protobuf:"bytes,2,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
-	ShareId       string                 `protobuf:"bytes,3,opt,name=share_id,json=shareId,proto3" json:"share_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId           string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	ReportId          string                 `protobuf:"bytes,2,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
+	ShareId           string                 `protobuf:"bytes,3,opt,name=share_id,json=shareId,proto3" json:"share_id,omitempty"`
+	ConsentGeneration int64                  `protobuf:"varint,4,opt,name=consent_generation,json=consentGeneration,proto3" json:"consent_generation,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ShareOwnerRequest) Reset() {
@@ -956,6 +965,13 @@ func (x *ShareOwnerRequest) GetShareId() string {
 	return ""
 }
 
+func (x *ShareOwnerRequest) GetConsentGeneration() int64 {
+	if x != nil {
+		return x.ConsentGeneration
+	}
+	return 0
+}
+
 type AccessDecision struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	DecisionId string                 `protobuf:"bytes,1,opt,name=decision_id,json=decisionId,proto3" json:"decision_id,omitempty"`
@@ -964,9 +980,11 @@ type AccessDecision struct {
 	ReasonCode  string                 `protobuf:"bytes,3,opt,name=reason_code,json=reasonCode,proto3" json:"reason_code,omitempty"`
 	EvaluatedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=evaluated_at,json=evaluatedAt,proto3" json:"evaluated_at,omitempty"`
 	// Single-call decision, bound to the authenticated caller and request. Not a bearer grant.
-	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// Set only for an allowed doctor-link issuance. Zero means absent.
+	ConsentGeneration int64 `protobuf:"varint,6,opt,name=consent_generation,json=consentGeneration,proto3" json:"consent_generation,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *AccessDecision) Reset() {
@@ -1032,6 +1050,13 @@ func (x *AccessDecision) GetExpiresAt() *timestamppb.Timestamp {
 		return x.ExpiresAt
 	}
 	return nil
+}
+
+func (x *AccessDecision) GetConsentGeneration() int64 {
+	if x != nil {
+		return x.ConsentGeneration
+	}
+	return 0
 }
 
 // An internal command-execution check, never a browser authentication method.
@@ -1384,23 +1409,25 @@ const file_contracts_grpc_v1_iam_proto_rawDesc = "" +
 	"\faccess_token\x18\x02 \x01(\tR\vaccessToken\"i\n" +
 	"\x1bAcceptMedicalConsentRequest\x12!\n" +
 	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12'\n" +
-	"\x0fconsent_version\x18\x02 \x01(\tR\x0econsentVersion\"\x8a\x02\n" +
+	"\x0fconsent_version\x18\x02 \x01(\tR\x0econsentVersion\"\xb9\x02\n" +
 	"\tPrincipal\x124\n" +
 	"\x05actor\x18\x01 \x01(\v2\x1e.rheuma.common.v1.ActorContextR\x05actor\x12\x19\n" +
 	"\bis_guest\x18\x02 \x01(\bR\aisGuest\x122\n" +
 	"\x05roles\x18\x03 \x03(\x0e2\x1c.rheuma.iam.grpc.v1.UserRoleR\x05roles\x12H\n" +
 	"\x12session_expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x10sessionExpiresAt\x12.\n" +
-	"\x13has_medical_consent\x18\x05 \x01(\bR\x11hasMedicalConsent\"\x87\x02\n" +
+	"\x13has_medical_consent\x18\x05 \x01(\bR\x11hasMedicalConsent\x12-\n" +
+	"\x12consent_generation\x18\x06 \x01(\x03R\x11consentGeneration\"\x87\x02\n" +
 	"\x12CheckAccessRequest\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x12\x16\n" +
 	"\x06action\x18\x02 \x01(\tR\x06action\x12?\n" +
 	"\bresource\x18\x03 \x01(\v2#.rheuma.common.v1.ResourceReferenceR\bresource\x129\n" +
 	"\x19resource_owner_subject_id\x18\x04 \x01(\tR\x16resourceOwnerSubjectId\x12!\n" +
-	"\faccess_token\x18\x05 \x01(\tR\vaccessToken\"f\n" +
+	"\faccess_token\x18\x05 \x01(\tR\vaccessToken\"\x95\x01\n" +
 	"\x11ShareOwnerRequest\x12\x19\n" +
 	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1b\n" +
 	"\treport_id\x18\x02 \x01(\tR\breportId\x12\x19\n" +
-	"\bshare_id\x18\x03 \x01(\tR\ashareId\"\xe6\x01\n" +
+	"\bshare_id\x18\x03 \x01(\tR\ashareId\x12-\n" +
+	"\x12consent_generation\x18\x04 \x01(\x03R\x11consentGeneration\"\x95\x02\n" +
 	"\x0eAccessDecision\x12\x1f\n" +
 	"\vdecision_id\x18\x01 \x01(\tR\n" +
 	"decisionId\x12\x18\n" +
@@ -1409,7 +1436,8 @@ const file_contracts_grpc_v1_iam_proto_rawDesc = "" +
 	"reasonCode\x12=\n" +
 	"\fevaluated_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\vevaluatedAt\x129\n" +
 	"\n" +
-	"expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xef\x02\n" +
+	"expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12-\n" +
+	"\x12consent_generation\x18\x06 \x01(\x03R\x11consentGeneration\"\xef\x02\n" +
 	"\"CheckScreeningCommandAccessRequest\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x12\x16\n" +
 	"\x06action\x18\x02 \x01(\tR\x06action\x12?\n" +

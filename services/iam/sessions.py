@@ -282,10 +282,12 @@ class Authority:
             actor = self.access(cur, token)
             if list(actor.roles) != [api.USER_ROLE_PATIENT]:
                 raise Denied(StatusCode.PERMISSION_DENIED)
-            cur.execute('UPDATE principals SET consent_version=%s WHERE id=%s', (version, actor.actor.subject_id))
+            cur.execute('''UPDATE principals SET consent_version=%s, consent_generation=consent_generation +
+                CASE WHEN %s::text IS NULL AND consent_version IS NOT NULL THEN 1 ELSE 0 END
+                WHERE id=%s''', (version, version, actor.actor.subject_id))
 
     def principal(self, cur, subject, session, expires, at):
-        cur.execute('''SELECT p.kind,r.code,p.consent_version FROM principals p
+        cur.execute('''SELECT p.kind,r.code,p.consent_version,p.consent_generation FROM principals p
             LEFT JOIN principal_roles pr ON pr.principal_id=p.id AND pr.revoked_at IS NULL AND pr.expires_at>%s
             LEFT JOIN roles r ON r.id=pr.role_id WHERE p.id=%s AND p.blocked_at IS NULL''', (at, subject))
         row = cur.fetchone()
@@ -293,7 +295,8 @@ class Authority:
             raise Denied()
         return api.Principal(actor=ActorContext(subject_id=str(subject), session_id=str(session)), is_guest=row[0] == 'guest',
                              roles=[] if row[0] == 'guest' else [ROLES[row[1]]], session_expires_at=ts(expires),
-                             has_medical_consent=row[1] == 'patient' and row[2] == POLICY)
+                             has_medical_consent=row[1] == 'patient' and row[2] == POLICY,
+                             consent_generation=row[3])
 
     def pair(self, principal, generation, access_end):
         # Recover the current pair for a proven guest retry, without storing bearer secrets.
@@ -431,7 +434,8 @@ class Authority:
             at = self.clock()
             try:
                 principal = self.principal(cur, subject, '', at, at)
-                allowed = list(principal.roles) == [api.USER_ROLE_PATIENT] and principal.has_medical_consent
+                allowed = (list(principal.roles) == [api.USER_ROLE_PATIENT] and principal.has_medical_consent
+                           and request.consent_generation == principal.consent_generation)
             except Denied:
                 allowed = False
             reason = 'ALLOW' if allowed else 'ACCESS_DENIED'
@@ -551,6 +555,7 @@ class Authority:
             if live and audience == 'screening':
                 live = at < row[4]
             allowed = False
+            generation = 0
             if live:
                 try:
                     principal = self.principal(cur, subject, session, row[2], at)
@@ -573,6 +578,8 @@ class Authority:
                              ('requestPdf', 'issueDoctorLink', 'revokeDoctorLink')) or
                             (resource.resource_type == 'result' and resource.version > 0 and request.action == 'requestPdf'
                              and (principal.is_guest or patient)))
+                        if allowed and request.action == 'issueDoctorLink':
+                            generation = principal.consent_generation
                     elif audience == 'cabinet':
                         allowed = (within_issue_window and resource.resource_type == 'cabinet'
                                    and request.action in CABINET_COMMANDS and not resource.HasField('version')
@@ -592,5 +599,5 @@ class Authority:
                         (subject, session, resource.resource_type, target, request.action, allowed,
                          reason, at, audience, command_id, operation_id))
             return api.AccessDecision(decision_id=str(cur.fetchone()[0]), allowed=allowed, reason_code=reason,
-                                      evaluated_at=ts(at),
+                                      evaluated_at=ts(at), consent_generation=generation,
                                       expires_at=ts(min(at + timedelta(seconds=5), row[2], row[4] if audience == 'screening' else row[2]) if allowed else at))

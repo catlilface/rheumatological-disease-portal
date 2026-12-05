@@ -115,6 +115,7 @@ message Principal {
   repeated UserRole roles = 3;
   google.protobuf.Timestamp session_expires_at = 4;
   bool has_medical_consent = 5;
+  int64 consent_generation = 6;
 }
 
 message CheckAccessRequest {
@@ -131,6 +132,7 @@ message ShareOwnerRequest {
   string owner_id = 1;
   string report_id = 2;
   string share_id = 3;
+  int64 consent_generation = 4;
 }
 
 message AccessDecision {
@@ -141,6 +143,8 @@ message AccessDecision {
   google.protobuf.Timestamp evaluated_at = 4;
   // Single-call decision, bound to the authenticated caller and request. Not a bearer grant.
   google.protobuf.Timestamp expires_at = 5;
+  // Set only for an allowed doctor-link issuance. Zero means absent.
+  int64 consent_generation = 6;
 }
 
 // An internal command-execution check, never a browser authentication method.

@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func (c Client) ReportCommand(ctx context.Context, cmd wire.Command) (time.Time, error) {
+func (c Client) ReportCommand(ctx context.Context, cmd wire.Command) (time.Time, int64, error) {
 	kind, target := "doctor_report", cmd.Report
 	if !cmd.Doctor {
 		kind, target = "result", cmd.Result
@@ -18,8 +18,10 @@ func (c Client) ReportCommand(ctx context.Context, cmd wire.Command) (time.Time,
 	if cmd.Version > 0 {
 		resource.Version = &cmd.Version
 	}
-	return validDecision(c.rpc.CheckReportCommandAccess(ctx, &pb.CheckContentCommandAccessRequest{Context: &common.RequestContext{Actor: &common.ActorContext{SubjectId: cmd.Subject, SessionId: cmd.Session}}, Action: cmd.Action, Resource: resource, CommandId: cmd.ID, OperationId: cmd.Operation, IssuedAt: timestamppb.New(cmd.At)}))
+	decision, err := c.rpc.CheckReportCommandAccess(ctx, &pb.CheckContentCommandAccessRequest{Context: &common.RequestContext{Actor: &common.ActorContext{SubjectId: cmd.Subject, SessionId: cmd.Session}}, Action: cmd.Action, Resource: resource, CommandId: cmd.ID, OperationId: cmd.Operation, IssuedAt: timestamppb.New(cmd.At)})
+	lease, err := validDecision(decision, err)
+	return lease, decision.GetConsentGeneration(), err
 }
-func (c Client) ShareOwner(ctx context.Context, owner, report, share string) (time.Time, error) {
-	return validDecision(c.rpc.CheckShareOwner(ctx, &pb.ShareOwnerRequest{OwnerId: owner, ReportId: report, ShareId: share}))
+func (c Client) ShareOwner(ctx context.Context, owner, report, share string, generation int64) (time.Time, error) {
+	return validDecision(c.rpc.CheckShareOwner(ctx, &pb.ShareOwnerRequest{OwnerId: owner, ReportId: report, ShareId: share, ConsentGeneration: generation}))
 }

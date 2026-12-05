@@ -247,7 +247,7 @@ paths:
         '401': *session401
         '403': *browser403
         '409': *changed409
-        '422': {description: Недопустимое согласие или устаревшая версия, content: *errorBody}
+        '422': {description: Недопустимое согласие или устаревшая версия (`CONSENT_VERSION_MISMATCH`), content: *errorBody}
         '500': *internal500
         '503': *iam503
     delete:

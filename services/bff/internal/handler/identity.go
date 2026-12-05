@@ -107,8 +107,11 @@ func (a *API) identity() {
 		return nil, nil
 	})
 	a.on(opAcceptMedicalConsent, registered, bind(func(c *call, consent models.MedicalConsent) (any, error) {
-		if !consent.Accepted || consent.Version != service.PolicyVersion {
-			return nil, invalid("body.version")
+		if !consent.Accepted {
+			return nil, invalid("body.accepted")
+		}
+		if consent.Version != service.PolicyVersion {
+			return nil, models.Fail(models.Invalid, "CONSENT_VERSION_MISMATCH")
 		}
 		if err := a.auth.AcceptConsent(c.ctx, c.accessCookie, consent.Version); err != nil {
 			return nil, err

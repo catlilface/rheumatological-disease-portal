@@ -222,6 +222,9 @@ async def test_doctor_report_and_revocable_link(api):
     policy = (await api.get(BASE + '/auth/medical-data-policy')).json()
     consent = {'accepted': True, 'version': policy['version']}
     headers = {'X-Portal-Session': session}
+    stale = await api.put(BASE + '/me/medical-data-consent', json={**consent, 'version': 'old-version'}, headers=headers)
+    assert stale.status_code == 422
+    assert stale.json()['code'] == 'CONSENT_VERSION_MISMATCH'
     assert (await api.put(BASE + '/me/medical-data-consent', json=consent, headers=headers)).status_code == 204
     assert (await api.get(BASE + '/auth/session')).json()['has_medical_consent']
     assert (await api.get(report['download_url'])).content == pdf.content

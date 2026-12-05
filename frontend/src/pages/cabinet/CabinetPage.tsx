@@ -4,7 +4,7 @@ import { adminPath } from '@shared/adminRoute'
 import { AccountDirectory } from './AccountDirectory'
 import { SiteSettings } from './SiteSettings'
 import { SurveyPublication } from './SurveyPublication'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { AccountAuth, AccountAuthSkeleton } from '@features'
 import { bff, BffError } from '@shared/api/client'
 import type { Principal } from '@shared/api/contracts'
@@ -19,22 +19,40 @@ import { EditorialDesk } from './EditorialDesk'
 function MedicalConsent({ session }: { session: string }) {
   const policy = useBffQuery(bff.medicalDataPolicy)
   const action = useBffCommand<void>()
+  const [policyChanged, setPolicyChanged] = useState(false)
+
+  async function submit(version: string) {
+    let stale = false
+    await action.run(async (signal) => {
+      try {
+        await bff.acceptMedicalConsent(session, version, signal)
+      } catch (error) {
+        if (
+          !(error instanceof BffError) ||
+          error.code !== 'CONSENT_VERSION_MISMATCH'
+        )
+          throw error
+        if (signal.aborted) return
+        stale = true
+        setPolicyChanged(true)
+        policy.reload()
+      }
+    }, false)
+    if (stale) action.reset()
+  }
 
   return (
     <>
       <h2>{t('cabinet.medicalConsent')}</h2>
       <p>{t('cabinet.consentRequired')}</p>
+      {policyChanged && <p role="status">{t('auth.consentChanged')}</p>}
       {policy.state.status === 'success' ? (
         <form
           className="portal-flow"
           onSubmit={(event) => {
             event.preventDefault()
             if (policy.state.status === 'success') {
-              const version = policy.state.data.version
-              void action.run(
-                (signal) => bff.acceptMedicalConsent(session, version, signal),
-                false,
-              )
+              void submit(policy.state.data.version)
             }
           }}
         >

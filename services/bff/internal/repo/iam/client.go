@@ -228,7 +228,7 @@ func (c *Client) AcceptConsent(ctx context.Context, token, version string) error
 	case codes.PermissionDenied:
 		return models.Fail(models.Forbidden, "PATIENT_REQUIRED")
 	case codes.InvalidArgument:
-		return models.Fail(models.Invalid, "VALIDATION_ERROR")
+		return models.Fail(models.Invalid, "CONSENT_VERSION_MISMATCH")
 	default:
 		return failure(err, "SESSION_REQUIRED")
 	}

@@ -80,8 +80,9 @@ class BrowserIdentity(unittest.TestCase):
         policy, _ = self.request('GET', '/auth/medical-data-policy', 200)
         headers = {'X-Portal-Session': principal['session_id']}
         self.assertFalse(self.request('GET', '/auth/session', 200, cookie=first['portal_session'].value)[0]['has_medical_consent'])
-        self.request('PUT', '/me/medical-data-consent', 422, cookie=first['portal_session'].value,
-                     headers=headers, data={'accepted': True, 'version': 'old-version'})
+        error, _ = self.request('PUT', '/me/medical-data-consent', 422, cookie=first['portal_session'].value,
+                                headers=headers, data={'accepted': True, 'version': 'old-version'})
+        self.assertEqual(error['code'], 'CONSENT_VERSION_MISMATCH')
         self.request('PUT', '/me/medical-data-consent', 204, cookie=first['portal_session'].value,
                      headers=headers, data={'accepted': True, 'version': policy['version']})
         for jar in (first, second, new_login):

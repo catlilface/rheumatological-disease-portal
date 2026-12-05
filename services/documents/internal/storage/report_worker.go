@@ -14,7 +14,7 @@ import (
 )
 
 type ReportAuthority interface {
-	ReportCommand(context.Context, wire.Command) (time.Time, error)
+	ReportCommand(context.Context, wire.Command) (time.Time, int64, error)
 }
 type Worker struct {
 	Postgres
@@ -56,7 +56,7 @@ func (w Worker) Apply(ctx context.Context, key string, value []byte) error {
 	if e = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT FROM report_operations WHERE id=$1)", c.Operation).Scan(&exists); e != nil || exists {
 		return e
 	}
-	lease, e := w.Authority.ReportCommand(ctx, c)
+	lease, generation, e := w.Authority.ReportCommand(ctx, c)
 	denied := errors.Is(e, documents.ErrDenied)
 	if e != nil && !denied {
 		return e
@@ -81,8 +81,11 @@ func (w Worker) Apply(ctx context.Context, key string, value []byte) error {
 				_, e = tx.ExecContext(ctx, `INSERT INTO download_grants(file_id,subject_id,token_hash,expires_at) VALUES($1,$2,sha256(uuid_send(uuidv7())),now()+interval '30 days')`, c.Report, c.Subject)
 			}
 		case wire.Issue:
+			if generation <= 0 {
+				return documents.ErrUnavailable
+			}
 			var res sql.Result
-			res, e = tx.ExecContext(ctx, `INSERT INTO report_doctor_shares(id,file_id,origin,issued_at,expires_at) SELECT $3,f.id,$4,statement_timestamp(),least(g.expires_at,statement_timestamp()+interval '24 hours') FROM stored_files f JOIN LATERAL(SELECT expires_at,revoked_at FROM download_grants WHERE file_id=f.id AND subject_id=f.owner_id AND issued_at<=now() ORDER BY issued_at DESC,id DESC LIMIT 1)g ON true WHERE f.id=$1 AND f.owner_id=$2 AND doctor AND g.revoked_at IS NULL AND g.expires_at>statement_timestamp()`, c.Report, c.Subject, c.Share, c.Origin)
+			res, e = tx.ExecContext(ctx, `INSERT INTO report_doctor_shares(id,file_id,origin,issued_at,expires_at,consent_generation) SELECT $3,f.id,$4,statement_timestamp(),least(g.expires_at,statement_timestamp()+interval '24 hours'),$5 FROM stored_files f JOIN LATERAL(SELECT expires_at,revoked_at FROM download_grants WHERE file_id=f.id AND subject_id=f.owner_id AND issued_at<=now() ORDER BY issued_at DESC,id DESC LIMIT 1)g ON true WHERE f.id=$1 AND f.owner_id=$2 AND doctor AND g.revoked_at IS NULL AND g.expires_at>statement_timestamp()`, c.Report, c.Subject, c.Share, c.Origin, generation)
 			if e == nil {
 				n, _ := res.RowsAffected()
 				denied = n != 1
