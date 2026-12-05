@@ -690,6 +690,58 @@ func (x *AuthenticateRequest) GetAccessToken() string {
 	return ""
 }
 
+type AcceptMedicalConsentRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	AccessToken    string                 `protobuf:"bytes,1,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
+	ConsentVersion string                 `protobuf:"bytes,2,opt,name=consent_version,json=consentVersion,proto3" json:"consent_version,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *AcceptMedicalConsentRequest) Reset() {
+	*x = AcceptMedicalConsentRequest{}
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AcceptMedicalConsentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AcceptMedicalConsentRequest) ProtoMessage() {}
+
+func (x *AcceptMedicalConsentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AcceptMedicalConsentRequest.ProtoReflect.Descriptor instead.
+func (*AcceptMedicalConsentRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *AcceptMedicalConsentRequest) GetAccessToken() string {
+	if x != nil {
+		return x.AccessToken
+	}
+	return ""
+}
+
+func (x *AcceptMedicalConsentRequest) GetConsentVersion() string {
+	if x != nil {
+		return x.ConsentVersion
+	}
+	return ""
+}
+
 type Principal struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	Actor             *commonv1.ActorContext `protobuf:"bytes,1,opt,name=actor,proto3" json:"actor,omitempty"`
@@ -703,7 +755,7 @@ type Principal struct {
 
 func (x *Principal) Reset() {
 	*x = Principal{}
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[10]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -715,7 +767,7 @@ func (x *Principal) String() string {
 func (*Principal) ProtoMessage() {}
 
 func (x *Principal) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[10]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -728,7 +780,7 @@ func (x *Principal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Principal.ProtoReflect.Descriptor instead.
 func (*Principal) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{10}
+	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Principal) GetActor() *commonv1.ActorContext {
@@ -781,7 +833,7 @@ type CheckAccessRequest struct {
 
 func (x *CheckAccessRequest) Reset() {
 	*x = CheckAccessRequest{}
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[11]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -793,7 +845,7 @@ func (x *CheckAccessRequest) String() string {
 func (*CheckAccessRequest) ProtoMessage() {}
 
 func (x *CheckAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[11]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -806,7 +858,7 @@ func (x *CheckAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckAccessRequest.ProtoReflect.Descriptor instead.
 func (*CheckAccessRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{11}
+	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CheckAccessRequest) GetContext() *commonv1.RequestContext {
@@ -855,7 +907,7 @@ type ShareOwnerRequest struct {
 
 func (x *ShareOwnerRequest) Reset() {
 	*x = ShareOwnerRequest{}
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[12]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -867,7 +919,7 @@ func (x *ShareOwnerRequest) String() string {
 func (*ShareOwnerRequest) ProtoMessage() {}
 
 func (x *ShareOwnerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[12]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -880,7 +932,7 @@ func (x *ShareOwnerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShareOwnerRequest.ProtoReflect.Descriptor instead.
 func (*ShareOwnerRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{12}
+	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ShareOwnerRequest) GetOwnerId() string {
@@ -919,7 +971,7 @@ type AccessDecision struct {
 
 func (x *AccessDecision) Reset() {
 	*x = AccessDecision{}
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[13]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -931,7 +983,7 @@ func (x *AccessDecision) String() string {
 func (*AccessDecision) ProtoMessage() {}
 
 func (x *AccessDecision) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[13]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -944,7 +996,7 @@ func (x *AccessDecision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessDecision.ProtoReflect.Descriptor instead.
 func (*AccessDecision) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{13}
+	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *AccessDecision) GetDecisionId() string {
@@ -1000,7 +1052,7 @@ type CheckScreeningCommandAccessRequest struct {
 
 func (x *CheckScreeningCommandAccessRequest) Reset() {
 	*x = CheckScreeningCommandAccessRequest{}
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[14]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1012,7 +1064,7 @@ func (x *CheckScreeningCommandAccessRequest) String() string {
 func (*CheckScreeningCommandAccessRequest) ProtoMessage() {}
 
 func (x *CheckScreeningCommandAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[14]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1025,7 +1077,7 @@ func (x *CheckScreeningCommandAccessRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CheckScreeningCommandAccessRequest.ProtoReflect.Descriptor instead.
 func (*CheckScreeningCommandAccessRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{14}
+	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CheckScreeningCommandAccessRequest) GetContext() *commonv1.RequestContext {
@@ -1095,7 +1147,7 @@ type CheckContentCommandAccessRequest struct {
 
 func (x *CheckContentCommandAccessRequest) Reset() {
 	*x = CheckContentCommandAccessRequest{}
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[15]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1107,7 +1159,7 @@ func (x *CheckContentCommandAccessRequest) String() string {
 func (*CheckContentCommandAccessRequest) ProtoMessage() {}
 
 func (x *CheckContentCommandAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[15]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1120,7 +1172,7 @@ func (x *CheckContentCommandAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckContentCommandAccessRequest.ProtoReflect.Descriptor instead.
 func (*CheckContentCommandAccessRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{15}
+	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CheckContentCommandAccessRequest) GetContext() *commonv1.RequestContext {
@@ -1177,7 +1229,7 @@ type UpdateCabinetEmailRequest struct {
 
 func (x *UpdateCabinetEmailRequest) Reset() {
 	*x = UpdateCabinetEmailRequest{}
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[16]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1189,7 +1241,7 @@ func (x *UpdateCabinetEmailRequest) String() string {
 func (*UpdateCabinetEmailRequest) ProtoMessage() {}
 
 func (x *UpdateCabinetEmailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[16]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1202,7 +1254,7 @@ func (x *UpdateCabinetEmailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCabinetEmailRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCabinetEmailRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{16}
+	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *UpdateCabinetEmailRequest) GetCommand() *CheckContentCommandAccessRequest {
@@ -1237,7 +1289,7 @@ type CabinetEmailResult struct {
 
 func (x *CabinetEmailResult) Reset() {
 	*x = CabinetEmailResult{}
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[17]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1249,7 +1301,7 @@ func (x *CabinetEmailResult) String() string {
 func (*CabinetEmailResult) ProtoMessage() {}
 
 func (x *CabinetEmailResult) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[17]
+	mi := &file_contracts_grpc_v1_iam_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1262,7 +1314,7 @@ func (x *CabinetEmailResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CabinetEmailResult.ProtoReflect.Descriptor instead.
 func (*CabinetEmailResult) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{17}
+	return file_contracts_grpc_v1_iam_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CabinetEmailResult) GetErrorCode() string {
@@ -1329,7 +1381,10 @@ const file_contracts_grpc_v1_iam_proto_rawDesc = "" +
 	"\x13AuthenticateRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12!\n" +
-	"\faccess_token\x18\x02 \x01(\tR\vaccessToken\"\x8a\x02\n" +
+	"\faccess_token\x18\x02 \x01(\tR\vaccessToken\"i\n" +
+	"\x1bAcceptMedicalConsentRequest\x12!\n" +
+	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12'\n" +
+	"\x0fconsent_version\x18\x02 \x01(\tR\x0econsentVersion\"\x8a\x02\n" +
 	"\tPrincipal\x124\n" +
 	"\x05actor\x18\x01 \x01(\v2\x1e.rheuma.common.v1.ActorContextR\x05actor\x12\x19\n" +
 	"\bis_guest\x18\x02 \x01(\bR\aisGuest\x122\n" +
@@ -1384,13 +1439,14 @@ const file_contracts_grpc_v1_iam_proto_rawDesc = "" +
 	"\x15USER_ROLE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11USER_ROLE_PATIENT\x10\x01\x12\x13\n" +
 	"\x0fUSER_ROLE_ADMIN\x10\x02\x12\x14\n" +
-	"\x10USER_ROLE_EDITOR\x10\x032\xb3\f\n" +
+	"\x10USER_ROLE_EDITOR\x10\x032\x94\r\n" +
 	"\n" +
 	"IamService\x12b\n" +
 	"\x12CreateGuestSession\x12-.rheuma.iam.grpc.v1.CreateGuestSessionRequest\x1a\x1d.rheuma.iam.grpc.v1.TokenPair\x12\\\n" +
 	"\x0fRegisterPatient\x12*.rheuma.iam.grpc.v1.RegisterPatientRequest\x1a\x1d.rheuma.iam.grpc.v1.TokenPair\x12e\n" +
 	"\fListAccounts\x12+.rheuma.iam.grpc.v1.AccountDirectoryRequest\x1a(.rheuma.iam.grpc.v1.AccountDirectoryPage\x12E\n" +
-	"\aSetRole\x12\".rheuma.iam.grpc.v1.SetRoleRequest\x1a\x16.google.protobuf.Empty\x12Y\n" +
+	"\aSetRole\x12\".rheuma.iam.grpc.v1.SetRoleRequest\x1a\x16.google.protobuf.Empty\x12_\n" +
+	"\x14AcceptMedicalConsent\x12/.rheuma.iam.grpc.v1.AcceptMedicalConsentRequest\x1a\x16.google.protobuf.Empty\x12Y\n" +
 	"\x16WithdrawMedicalConsent\x12'.rheuma.iam.grpc.v1.AuthenticateRequest\x1a\x16.google.protobuf.Empty\x12T\n" +
 	"\vSignInStaff\x12&.rheuma.iam.grpc.v1.SignInStaffRequest\x1a\x1d.rheuma.iam.grpc.v1.TokenPair\x12X\n" +
 	"\rRefreshTokens\x12(.rheuma.iam.grpc.v1.RefreshTokensRequest\x1a\x1d.rheuma.iam.grpc.v1.TokenPair\x12V\n" +
@@ -1418,7 +1474,7 @@ func file_contracts_grpc_v1_iam_proto_rawDescGZIP() []byte {
 }
 
 var file_contracts_grpc_v1_iam_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_contracts_grpc_v1_iam_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_contracts_grpc_v1_iam_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_contracts_grpc_v1_iam_proto_goTypes = []any{
 	(UserRole)(0),                              // 0: rheuma.iam.grpc.v1.UserRole
 	(*CreateGuestSessionRequest)(nil),          // 1: rheuma.iam.grpc.v1.CreateGuestSessionRequest
@@ -1431,74 +1487,77 @@ var file_contracts_grpc_v1_iam_proto_goTypes = []any{
 	(*RefreshTokensRequest)(nil),               // 8: rheuma.iam.grpc.v1.RefreshTokensRequest
 	(*TokenPair)(nil),                          // 9: rheuma.iam.grpc.v1.TokenPair
 	(*AuthenticateRequest)(nil),                // 10: rheuma.iam.grpc.v1.AuthenticateRequest
-	(*Principal)(nil),                          // 11: rheuma.iam.grpc.v1.Principal
-	(*CheckAccessRequest)(nil),                 // 12: rheuma.iam.grpc.v1.CheckAccessRequest
-	(*ShareOwnerRequest)(nil),                  // 13: rheuma.iam.grpc.v1.ShareOwnerRequest
-	(*AccessDecision)(nil),                     // 14: rheuma.iam.grpc.v1.AccessDecision
-	(*CheckScreeningCommandAccessRequest)(nil), // 15: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest
-	(*CheckContentCommandAccessRequest)(nil),   // 16: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
-	(*UpdateCabinetEmailRequest)(nil),          // 17: rheuma.iam.grpc.v1.UpdateCabinetEmailRequest
-	(*CabinetEmailResult)(nil),                 // 18: rheuma.iam.grpc.v1.CabinetEmailResult
-	(*timestamppb.Timestamp)(nil),              // 19: google.protobuf.Timestamp
-	(*commonv1.ActorContext)(nil),              // 20: rheuma.common.v1.ActorContext
-	(*commonv1.RequestContext)(nil),            // 21: rheuma.common.v1.RequestContext
-	(*commonv1.ResourceReference)(nil),         // 22: rheuma.common.v1.ResourceReference
-	(*emptypb.Empty)(nil),                      // 23: google.protobuf.Empty
+	(*AcceptMedicalConsentRequest)(nil),        // 11: rheuma.iam.grpc.v1.AcceptMedicalConsentRequest
+	(*Principal)(nil),                          // 12: rheuma.iam.grpc.v1.Principal
+	(*CheckAccessRequest)(nil),                 // 13: rheuma.iam.grpc.v1.CheckAccessRequest
+	(*ShareOwnerRequest)(nil),                  // 14: rheuma.iam.grpc.v1.ShareOwnerRequest
+	(*AccessDecision)(nil),                     // 15: rheuma.iam.grpc.v1.AccessDecision
+	(*CheckScreeningCommandAccessRequest)(nil), // 16: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest
+	(*CheckContentCommandAccessRequest)(nil),   // 17: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
+	(*UpdateCabinetEmailRequest)(nil),          // 18: rheuma.iam.grpc.v1.UpdateCabinetEmailRequest
+	(*CabinetEmailResult)(nil),                 // 19: rheuma.iam.grpc.v1.CabinetEmailResult
+	(*timestamppb.Timestamp)(nil),              // 20: google.protobuf.Timestamp
+	(*commonv1.ActorContext)(nil),              // 21: rheuma.common.v1.ActorContext
+	(*commonv1.RequestContext)(nil),            // 22: rheuma.common.v1.RequestContext
+	(*commonv1.ResourceReference)(nil),         // 23: rheuma.common.v1.ResourceReference
+	(*emptypb.Empty)(nil),                      // 24: google.protobuf.Empty
 }
 var file_contracts_grpc_v1_iam_proto_depIdxs = []int32{
 	5,  // 0: rheuma.iam.grpc.v1.AccountDirectoryPage.items:type_name -> rheuma.iam.grpc.v1.AccountDirectoryItem
 	0,  // 1: rheuma.iam.grpc.v1.SetRoleRequest.role:type_name -> rheuma.iam.grpc.v1.UserRole
-	19, // 2: rheuma.iam.grpc.v1.TokenPair.access_expires_at:type_name -> google.protobuf.Timestamp
-	19, // 3: rheuma.iam.grpc.v1.TokenPair.refresh_expires_at:type_name -> google.protobuf.Timestamp
-	11, // 4: rheuma.iam.grpc.v1.TokenPair.principal:type_name -> rheuma.iam.grpc.v1.Principal
-	20, // 5: rheuma.iam.grpc.v1.Principal.actor:type_name -> rheuma.common.v1.ActorContext
+	20, // 2: rheuma.iam.grpc.v1.TokenPair.access_expires_at:type_name -> google.protobuf.Timestamp
+	20, // 3: rheuma.iam.grpc.v1.TokenPair.refresh_expires_at:type_name -> google.protobuf.Timestamp
+	12, // 4: rheuma.iam.grpc.v1.TokenPair.principal:type_name -> rheuma.iam.grpc.v1.Principal
+	21, // 5: rheuma.iam.grpc.v1.Principal.actor:type_name -> rheuma.common.v1.ActorContext
 	0,  // 6: rheuma.iam.grpc.v1.Principal.roles:type_name -> rheuma.iam.grpc.v1.UserRole
-	19, // 7: rheuma.iam.grpc.v1.Principal.session_expires_at:type_name -> google.protobuf.Timestamp
-	21, // 8: rheuma.iam.grpc.v1.CheckAccessRequest.context:type_name -> rheuma.common.v1.RequestContext
-	22, // 9: rheuma.iam.grpc.v1.CheckAccessRequest.resource:type_name -> rheuma.common.v1.ResourceReference
-	19, // 10: rheuma.iam.grpc.v1.AccessDecision.evaluated_at:type_name -> google.protobuf.Timestamp
-	19, // 11: rheuma.iam.grpc.v1.AccessDecision.expires_at:type_name -> google.protobuf.Timestamp
-	21, // 12: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest.context:type_name -> rheuma.common.v1.RequestContext
-	22, // 13: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest.resource:type_name -> rheuma.common.v1.ResourceReference
-	19, // 14: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest.issued_at:type_name -> google.protobuf.Timestamp
-	21, // 15: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest.context:type_name -> rheuma.common.v1.RequestContext
-	22, // 16: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest.resource:type_name -> rheuma.common.v1.ResourceReference
-	19, // 17: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest.issued_at:type_name -> google.protobuf.Timestamp
-	16, // 18: rheuma.iam.grpc.v1.UpdateCabinetEmailRequest.command:type_name -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
+	20, // 7: rheuma.iam.grpc.v1.Principal.session_expires_at:type_name -> google.protobuf.Timestamp
+	22, // 8: rheuma.iam.grpc.v1.CheckAccessRequest.context:type_name -> rheuma.common.v1.RequestContext
+	23, // 9: rheuma.iam.grpc.v1.CheckAccessRequest.resource:type_name -> rheuma.common.v1.ResourceReference
+	20, // 10: rheuma.iam.grpc.v1.AccessDecision.evaluated_at:type_name -> google.protobuf.Timestamp
+	20, // 11: rheuma.iam.grpc.v1.AccessDecision.expires_at:type_name -> google.protobuf.Timestamp
+	22, // 12: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest.context:type_name -> rheuma.common.v1.RequestContext
+	23, // 13: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest.resource:type_name -> rheuma.common.v1.ResourceReference
+	20, // 14: rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest.issued_at:type_name -> google.protobuf.Timestamp
+	22, // 15: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest.context:type_name -> rheuma.common.v1.RequestContext
+	23, // 16: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest.resource:type_name -> rheuma.common.v1.ResourceReference
+	20, // 17: rheuma.iam.grpc.v1.CheckContentCommandAccessRequest.issued_at:type_name -> google.protobuf.Timestamp
+	17, // 18: rheuma.iam.grpc.v1.UpdateCabinetEmailRequest.command:type_name -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
 	1,  // 19: rheuma.iam.grpc.v1.IamService.CreateGuestSession:input_type -> rheuma.iam.grpc.v1.CreateGuestSessionRequest
 	3,  // 20: rheuma.iam.grpc.v1.IamService.RegisterPatient:input_type -> rheuma.iam.grpc.v1.RegisterPatientRequest
 	4,  // 21: rheuma.iam.grpc.v1.IamService.ListAccounts:input_type -> rheuma.iam.grpc.v1.AccountDirectoryRequest
 	7,  // 22: rheuma.iam.grpc.v1.IamService.SetRole:input_type -> rheuma.iam.grpc.v1.SetRoleRequest
-	10, // 23: rheuma.iam.grpc.v1.IamService.WithdrawMedicalConsent:input_type -> rheuma.iam.grpc.v1.AuthenticateRequest
-	2,  // 24: rheuma.iam.grpc.v1.IamService.SignInStaff:input_type -> rheuma.iam.grpc.v1.SignInStaffRequest
-	8,  // 25: rheuma.iam.grpc.v1.IamService.RefreshTokens:input_type -> rheuma.iam.grpc.v1.RefreshTokensRequest
-	10, // 26: rheuma.iam.grpc.v1.IamService.Authenticate:input_type -> rheuma.iam.grpc.v1.AuthenticateRequest
-	12, // 27: rheuma.iam.grpc.v1.IamService.CheckAccess:input_type -> rheuma.iam.grpc.v1.CheckAccessRequest
-	16, // 28: rheuma.iam.grpc.v1.IamService.CheckContentCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
-	15, // 29: rheuma.iam.grpc.v1.IamService.CheckScreeningCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest
-	16, // 30: rheuma.iam.grpc.v1.IamService.CheckCabinetCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
-	17, // 31: rheuma.iam.grpc.v1.IamService.UpdateCabinetEmail:input_type -> rheuma.iam.grpc.v1.UpdateCabinetEmailRequest
-	16, // 32: rheuma.iam.grpc.v1.IamService.CheckReportCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
-	13, // 33: rheuma.iam.grpc.v1.IamService.CheckShareOwner:input_type -> rheuma.iam.grpc.v1.ShareOwnerRequest
-	10, // 34: rheuma.iam.grpc.v1.IamService.EndSession:input_type -> rheuma.iam.grpc.v1.AuthenticateRequest
-	9,  // 35: rheuma.iam.grpc.v1.IamService.CreateGuestSession:output_type -> rheuma.iam.grpc.v1.TokenPair
-	9,  // 36: rheuma.iam.grpc.v1.IamService.RegisterPatient:output_type -> rheuma.iam.grpc.v1.TokenPair
-	6,  // 37: rheuma.iam.grpc.v1.IamService.ListAccounts:output_type -> rheuma.iam.grpc.v1.AccountDirectoryPage
-	23, // 38: rheuma.iam.grpc.v1.IamService.SetRole:output_type -> google.protobuf.Empty
-	23, // 39: rheuma.iam.grpc.v1.IamService.WithdrawMedicalConsent:output_type -> google.protobuf.Empty
-	9,  // 40: rheuma.iam.grpc.v1.IamService.SignInStaff:output_type -> rheuma.iam.grpc.v1.TokenPair
-	9,  // 41: rheuma.iam.grpc.v1.IamService.RefreshTokens:output_type -> rheuma.iam.grpc.v1.TokenPair
-	11, // 42: rheuma.iam.grpc.v1.IamService.Authenticate:output_type -> rheuma.iam.grpc.v1.Principal
-	14, // 43: rheuma.iam.grpc.v1.IamService.CheckAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
-	14, // 44: rheuma.iam.grpc.v1.IamService.CheckContentCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
-	14, // 45: rheuma.iam.grpc.v1.IamService.CheckScreeningCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
-	14, // 46: rheuma.iam.grpc.v1.IamService.CheckCabinetCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
-	18, // 47: rheuma.iam.grpc.v1.IamService.UpdateCabinetEmail:output_type -> rheuma.iam.grpc.v1.CabinetEmailResult
-	14, // 48: rheuma.iam.grpc.v1.IamService.CheckReportCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
-	14, // 49: rheuma.iam.grpc.v1.IamService.CheckShareOwner:output_type -> rheuma.iam.grpc.v1.AccessDecision
-	23, // 50: rheuma.iam.grpc.v1.IamService.EndSession:output_type -> google.protobuf.Empty
-	35, // [35:51] is the sub-list for method output_type
-	19, // [19:35] is the sub-list for method input_type
+	11, // 23: rheuma.iam.grpc.v1.IamService.AcceptMedicalConsent:input_type -> rheuma.iam.grpc.v1.AcceptMedicalConsentRequest
+	10, // 24: rheuma.iam.grpc.v1.IamService.WithdrawMedicalConsent:input_type -> rheuma.iam.grpc.v1.AuthenticateRequest
+	2,  // 25: rheuma.iam.grpc.v1.IamService.SignInStaff:input_type -> rheuma.iam.grpc.v1.SignInStaffRequest
+	8,  // 26: rheuma.iam.grpc.v1.IamService.RefreshTokens:input_type -> rheuma.iam.grpc.v1.RefreshTokensRequest
+	10, // 27: rheuma.iam.grpc.v1.IamService.Authenticate:input_type -> rheuma.iam.grpc.v1.AuthenticateRequest
+	13, // 28: rheuma.iam.grpc.v1.IamService.CheckAccess:input_type -> rheuma.iam.grpc.v1.CheckAccessRequest
+	17, // 29: rheuma.iam.grpc.v1.IamService.CheckContentCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
+	16, // 30: rheuma.iam.grpc.v1.IamService.CheckScreeningCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckScreeningCommandAccessRequest
+	17, // 31: rheuma.iam.grpc.v1.IamService.CheckCabinetCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
+	18, // 32: rheuma.iam.grpc.v1.IamService.UpdateCabinetEmail:input_type -> rheuma.iam.grpc.v1.UpdateCabinetEmailRequest
+	17, // 33: rheuma.iam.grpc.v1.IamService.CheckReportCommandAccess:input_type -> rheuma.iam.grpc.v1.CheckContentCommandAccessRequest
+	14, // 34: rheuma.iam.grpc.v1.IamService.CheckShareOwner:input_type -> rheuma.iam.grpc.v1.ShareOwnerRequest
+	10, // 35: rheuma.iam.grpc.v1.IamService.EndSession:input_type -> rheuma.iam.grpc.v1.AuthenticateRequest
+	9,  // 36: rheuma.iam.grpc.v1.IamService.CreateGuestSession:output_type -> rheuma.iam.grpc.v1.TokenPair
+	9,  // 37: rheuma.iam.grpc.v1.IamService.RegisterPatient:output_type -> rheuma.iam.grpc.v1.TokenPair
+	6,  // 38: rheuma.iam.grpc.v1.IamService.ListAccounts:output_type -> rheuma.iam.grpc.v1.AccountDirectoryPage
+	24, // 39: rheuma.iam.grpc.v1.IamService.SetRole:output_type -> google.protobuf.Empty
+	24, // 40: rheuma.iam.grpc.v1.IamService.AcceptMedicalConsent:output_type -> google.protobuf.Empty
+	24, // 41: rheuma.iam.grpc.v1.IamService.WithdrawMedicalConsent:output_type -> google.protobuf.Empty
+	9,  // 42: rheuma.iam.grpc.v1.IamService.SignInStaff:output_type -> rheuma.iam.grpc.v1.TokenPair
+	9,  // 43: rheuma.iam.grpc.v1.IamService.RefreshTokens:output_type -> rheuma.iam.grpc.v1.TokenPair
+	12, // 44: rheuma.iam.grpc.v1.IamService.Authenticate:output_type -> rheuma.iam.grpc.v1.Principal
+	15, // 45: rheuma.iam.grpc.v1.IamService.CheckAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
+	15, // 46: rheuma.iam.grpc.v1.IamService.CheckContentCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
+	15, // 47: rheuma.iam.grpc.v1.IamService.CheckScreeningCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
+	15, // 48: rheuma.iam.grpc.v1.IamService.CheckCabinetCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
+	19, // 49: rheuma.iam.grpc.v1.IamService.UpdateCabinetEmail:output_type -> rheuma.iam.grpc.v1.CabinetEmailResult
+	15, // 50: rheuma.iam.grpc.v1.IamService.CheckReportCommandAccess:output_type -> rheuma.iam.grpc.v1.AccessDecision
+	15, // 51: rheuma.iam.grpc.v1.IamService.CheckShareOwner:output_type -> rheuma.iam.grpc.v1.AccessDecision
+	24, // 52: rheuma.iam.grpc.v1.IamService.EndSession:output_type -> google.protobuf.Empty
+	36, // [36:53] is the sub-list for method output_type
+	19, // [19:36] is the sub-list for method input_type
 	19, // [19:19] is the sub-list for extension type_name
 	19, // [19:19] is the sub-list for extension extendee
 	0,  // [0:19] is the sub-list for field type_name
@@ -1515,7 +1574,7 @@ func file_contracts_grpc_v1_iam_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_grpc_v1_iam_proto_rawDesc), len(file_contracts_grpc_v1_iam_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   18,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

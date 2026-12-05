@@ -8,6 +8,7 @@ const email = 'patient@example.test'
 const password = 'example-password'
 const principal = {
   kind: 'member',
+  has_medical_consent: true,
   roles: ['patient'],
   session_id: 'test-session',
 }
@@ -162,10 +163,24 @@ it('retries registration with the same key after a network error and an expired 
   })
 })
 
-it('clears displayed patient data after confirmed withdrawal of medical consent', async () => {
+it('hides patient data on withdrawal and restores it after consent is renewed', async () => {
   let consent = true
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-    if (path === '/api/v1/auth/session') return Response.json(principal)
+    if (path === '/api/v1/auth/session')
+      return Response.json({ ...principal, has_medical_consent: consent })
+    if (path === '/api/v1/auth/medical-data-policy')
+      return Response.json(policy)
+    if (path === '/api/v1/me/medical-data-consent' && init?.method === 'PUT') {
+      expect(new Headers(init.headers).get('X-Portal-Session')).toBe(
+        principal.session_id,
+      )
+      expect(JSON.parse(String(init.body))).toEqual({
+        accepted: true,
+        version: policy.version,
+      })
+      consent = true
+      return new Response(null, { status: 204 })
+    }
     if (
       path === '/api/v1/me/medical-data-consent' &&
       init?.method === 'DELETE'
@@ -197,8 +212,15 @@ it('clears displayed patient data after confirmed withdrawal of medical consent'
     ),
   )
   fireEvent.click(submit)
-  await screen.findAllByText(t('api.consentRequired'))
+  await screen.findByRole('heading', { name: t('cabinet.medicalConsent') })
   expect(screen.queryByText('Пациент А')).not.toBeInTheDocument()
+  fireEvent.click(
+    await screen.findByRole('checkbox', { name: t('cabinet.acceptConsent') }),
+  )
+  fireEvent.click(
+    screen.getByRole('button', { name: t('cabinet.saveConsent') }),
+  )
+  expect(await screen.findByText('Пациент А')).toBeInTheDocument()
 })
 
 it('allows an administrator to assign a role through IAM using the current session', async () => {

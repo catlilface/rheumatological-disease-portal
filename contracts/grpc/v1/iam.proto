@@ -16,6 +16,7 @@ service IamService {
   rpc RegisterPatient(RegisterPatientRequest) returns (TokenPair);
   rpc ListAccounts(AccountDirectoryRequest) returns (AccountDirectoryPage);
   rpc SetRole(SetRoleRequest) returns (google.protobuf.Empty);
+  rpc AcceptMedicalConsent(AcceptMedicalConsentRequest) returns (google.protobuf.Empty);
   rpc WithdrawMedicalConsent(AuthenticateRequest) returns (google.protobuf.Empty);
   rpc SignInStaff(SignInStaffRequest) returns (TokenPair);
   rpc RefreshTokens(RefreshTokensRequest) returns (TokenPair);
@@ -101,6 +102,11 @@ message AuthenticateRequest {
   string request_id = 1;
   // The BFF exchanges the browser credential for trusted identity context.
   string access_token = 2;
+}
+
+message AcceptMedicalConsentRequest {
+  string access_token = 1;
+  string consent_version = 2;
 }
 
 message Principal {

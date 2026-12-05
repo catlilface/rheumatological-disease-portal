@@ -16,9 +16,50 @@ import { CreateReport } from '../../features/reports/Reports'
 import { PatientData } from './PatientData'
 import { EditorialDesk } from './EditorialDesk'
 
+function MedicalConsent({ session }: { session: string }) {
+  const policy = useBffQuery(bff.medicalDataPolicy)
+  const action = useBffCommand<void>()
+
+  return (
+    <>
+      <h2>{t('cabinet.medicalConsent')}</h2>
+      <p>{t('cabinet.consentRequired')}</p>
+      {policy.state.status === 'success' ? (
+        <form
+          className="portal-flow"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (policy.state.status === 'success') {
+              const version = policy.state.data.version
+              void action.run(
+                (signal) => bff.acceptMedicalConsent(session, version, signal),
+                false,
+              )
+            }
+          }}
+        >
+          <p>{policy.state.data.text}</p>
+          <a href={policy.state.data.document_url}>
+            {t('cabinet.consentDocument')}
+          </a>
+          <label>
+            <input type="checkbox" required /> {t('cabinet.acceptConsent')}
+          </label>
+          <button disabled={action.busy}>{t('cabinet.saveConsent')}</button>
+        </form>
+      ) : (
+        <RequestStatus {...policy.state} onRetry={policy.reload} />
+      )}
+      <RequestStatus {...action.state} />
+    </>
+  )
+}
+
 function useCabinetSession() {
   const { state, reload } = useBffQuery(bff.principal)
   const session = state.status === 'success' ? state.data.session_id : undefined
+  const consent =
+    state.status === 'success' ? state.data.has_medical_consent : undefined
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -27,7 +68,12 @@ function useCabinetSession() {
       if (document.visibilityState === 'hidden') return
       void bff.principal(signal).then(
         (current) => {
-          if (!signal.aborted && session !== current.session_id) reload()
+          if (
+            !signal.aborted &&
+            (session !== current.session_id ||
+              consent !== current.has_medical_consent)
+          )
+            reload()
         },
         () => {
           if (!signal.aborted && session !== undefined) reload()
@@ -42,7 +88,7 @@ function useCabinetSession() {
       controller.abort()
       unsubscribe()
     }
-  }, [session, reload])
+  }, [session, consent, reload])
   return { state, reload }
 }
 
@@ -141,7 +187,9 @@ function SignedInCabinet({ principal }: { principal: Principal }) {
         </button>
       }
     >
-      {principal.roles.includes('patient') ? (
+      {principal.roles.includes('patient') && !principal.has_medical_consent ? (
+        <MedicalConsent session={principal.session_id} />
+      ) : principal.roles.includes('patient') ? (
         <>
           <CreateReport session={principal.session_id} />
           <PatientData

@@ -43,13 +43,14 @@ type Share struct {
 }
 
 type Grant struct {
-	Owner   *Actor
-	Share   Share
-	Revoked bool
+	Owner              *Actor
+	Share              Share
+	Revoked            bool
+	ConsentRevocations uint64
 }
 
 func (g Grant) Active(at time.Time) (Share, error) {
-	if g.Revoked || !g.Owner.Consent || !at.Before(g.Share.Expires) {
+	if g.Revoked || g.ConsentRevocations != g.Owner.ConsentRevocations || !g.Owner.Consent || !at.Before(g.Share.Expires) {
 		return Share{}, Fail(Gone, "SHARE_EXPIRED_OR_REVOKED")
 	}
 	return g.Share, nil

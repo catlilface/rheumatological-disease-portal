@@ -259,7 +259,15 @@ class Authority:
             self.assign(cur, row[0], role)
             cur.execute('UPDATE auth_sessions SET revoked_at=now() WHERE principal_id=%s AND revoked_at IS NULL', (row[0],))
 
+    def accept_consent(self, token, version):
+        if version != POLICY:
+            raise Denied(StatusCode.INVALID_ARGUMENT)
+        self.set_consent(token, version)
+
     def withdraw_consent(self, token):
+        self.set_consent(token, None)
+
+    def set_consent(self, token, version):
         # Reject staff before taking a principal lock. authenticate() releases
         # its session lock before the mutation transaction begins.
         if list(self.authenticate(token).roles) != [api.USER_ROLE_PATIENT]:
@@ -274,7 +282,7 @@ class Authority:
             actor = self.access(cur, token)
             if list(actor.roles) != [api.USER_ROLE_PATIENT]:
                 raise Denied(StatusCode.PERMISSION_DENIED)
-            cur.execute('UPDATE principals SET consent_version=NULL WHERE id=%s', (actor.actor.subject_id,))
+            cur.execute('UPDATE principals SET consent_version=%s WHERE id=%s', (version, actor.actor.subject_id))
 
     def principal(self, cur, subject, session, expires, at):
         cur.execute('''SELECT p.kind,r.code,p.consent_version FROM principals p

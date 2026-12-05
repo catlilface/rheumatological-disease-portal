@@ -1,6 +1,7 @@
 package handler
 
 const (
+	opAcceptMedicalConsent      = "acceptMedicalConsent"
 	opCreateGuestSession        = "createGuestSession"
 	opDeleteDiaryEntry          = "deleteDiaryEntry"
 	opDownloadOwnPdf            = "downloadOwnPdf"

@@ -235,6 +235,21 @@ paths:
         '500': *internal500
         '503': *iam503
   /me/medical-data-consent:
+    put:
+      tags: [Сессии и согласие]
+      operationId: acceptMedicalConsent
+      summary: Принять действующую редакцию согласия
+      parameters: [*csrf, *formSession]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/Consent'}}}}
+      responses:
+        '204': {description: Согласие сохранено для всех сессий пациента}
+        '400': *write400
+        '401': *session401
+        '403': *browser403
+        '409': *changed409
+        '422': {description: Недопустимое согласие или устаревшая версия, content: *errorBody}
+        '500': *internal500
+        '503': *iam503
     delete:
       tags: [Сессии и согласие]
       operationId: withdrawMedicalConsent

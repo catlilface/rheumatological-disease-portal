@@ -102,7 +102,7 @@ func (s Reports) Issue(a *models.Actor, id, origin string) ([]models.Resource, e
 		Expires: issued.Add(s.ShareTTL),
 		URL:     origin + reportSharePath + "#" + token,
 	}
-	g := &models.Grant{Owner: a, Share: share}
+	g := &models.Grant{Owner: a, Share: share, ConsentRevocations: a.ConsentRevocations}
 	s.Shares.Put(ShareKey{Owner: a.ID, Report: id, Share: share.ID}, g)
 	s.Tokens.Put(token, g)
 	return []models.Resource{models.Ref("share", share.ID)}, nil
