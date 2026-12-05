@@ -15,7 +15,7 @@ cat > "$tmp/test.yml" <<EOF
 services:
   bff:
     image: $COMPOSE_PROJECT_NAME-bff:test
-    environment: {BFF_CONTENT_COMMANDS_ENABLED: 'false'}
+    environment: {BFF_CONTENT_COMMANDS_ENABLED: 'false', DEBUG: 'false'}
     ports: ['127.0.0.1::8000']
   frontend:
     image: $COMPOSE_PROJECT_NAME-frontend:test
@@ -24,7 +24,7 @@ services:
   iam: {image: $COMPOSE_PROJECT_NAME-iam:test}
 EOF
 dc=(docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" -f compose.yaml -f "$tmp/test.yml")
-cleanup(){ "${dc[@]}" down -v --remove-orphans; docker image rm "$COMPOSE_PROJECT_NAME-bff:test" "$COMPOSE_PROJECT_NAME-iam:test" "$COMPOSE_PROJECT_NAME-frontend:test" >/dev/null 2>&1 || :; rm -rf -- "$tmp"; }; trap cleanup EXIT
+cleanup(){ code=$?; if [ "$code" != 0 ]; then "${dc[@]}" logs --no-color --tail 60 bff cabinet iam >&2 || :; fi; "${dc[@]}" down -v --remove-orphans; docker image rm "$COMPOSE_PROJECT_NAME-bff:test" "$COMPOSE_PROJECT_NAME-iam:test" "$COMPOSE_PROJECT_NAME-frontend:test" >/dev/null 2>&1 || :; rm -rf -- "$tmp"; exit "$code"; }; trap cleanup EXIT
 "${dc[@]}" build bff iam
 "${dc[@]}" up -d --wait postgres kafka
 "${dc[@]}" run --rm db-bootstrap
@@ -32,6 +32,14 @@ sh infra/db/migrate.sh --docker "$("${dc[@]}" ps -q postgres)"
 "${dc[@]}" up -d --wait iam cabinet bff
 url=http://$("${dc[@]}" port bff 8000)
 python3 services/cabinet/test-flow.py "$url" "$tmp/restart.json"
+"${dc[@]}" logs --no-color postgres > "$tmp/postgres.log"
+python3 - "$tmp/postgres.log" <<'CHECK_SNILS_LOG'
+from pathlib import Path
+import sys
+log = Path(sys.argv[1]).read_text()
+assert '002-003-004 05' not in log and '009-008-007 06' not in log, 'Duplicate SNILS leaked into PostgreSQL logs'
+print('PASS: expected SNILS conflicts do not expose identifiers in PostgreSQL logs')
+CHECK_SNILS_LOG
 "${dc[@]}" restart cabinet bff
 "${dc[@]}" up -d --wait cabinet bff
 python3 services/cabinet/test-flow.py "http://$("${dc[@]}" port bff 8000)" "$tmp/restart.json" resume

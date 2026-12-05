@@ -16,13 +16,20 @@ import (
 
 	pb "portal/bff/internal/gen/cabinetv1"
 	"portal/bff/internal/models"
-	"portal/bff/internal/repo/iam"
+	"portal/bff/internal/service"
 )
+
+type cabinetIAM interface {
+	Session(context.Context, string) (*service.Login, error)
+	Check(context.Context, *service.Login, string, models.Resource, string) (time.Time, error)
+	CheckCabinetCommand(context.Context, string, string, string, string, string, time.Time) (bool, time.Time, error)
+	UpdateCabinetEmail(context.Context, string, string, string, string, time.Time, [32]byte, string) error
+}
 
 type Owner struct {
 	pb.UnimplementedCabinetQueriesServer
 	DB  *pgxpool.Pool
-	IAM *iam.Client
+	IAM cabinetIAM
 }
 
 func decode[T any](body []byte, apply func(T) ([]models.Resource, error)) ([]models.Resource, error) {
@@ -34,6 +41,12 @@ func decode[T any](body []byte, apply func(T) ([]models.Resource, error)) ([]mod
 }
 func apply(c *models.Cabinet, m Command, now time.Time) ([]models.Resource, error) {
 	switch m.Action {
+	case "updatePersonalInformation":
+		return decode(m.Body, func(x models.PersonalInformationInput) ([]models.Resource, error) {
+			return nil, c.SetPersonalInformation(x)
+		})
+	case "updateSnils":
+		return decode(m.Body, func(x models.SNILSInput) ([]models.Resource, error) { return nil, c.SetSNILS(x) })
 	case "finishOnboarding":
 		return decode(m.Body, func(x models.OnboardingInput) ([]models.Resource, error) { return c.Finish(x, now, uid) })
 	case "updateReminderSettings":
@@ -90,12 +103,38 @@ func load(ctx context.Context, db queryRow, subject string) (*models.Cabinet, er
 	return c, e
 }
 func (o *Owner) execute(ctx context.Context, m Command) error {
-	return pgx.BeginFunc(ctx, o.DB, func(tx pgx.Tx) error {
+	for {
+		// A later command must never overtake a prepared email mutation, even
+		// when its original session has expired since IAM committed the email.
+		if err := o.resumePersonalUpdate(ctx, m.Subject); err != nil {
+			return err
+		}
+		staged, err := o.executeCommand(ctx, m)
+		if errors.Is(err, errPersonalUpdatePending) {
+			continue
+		}
+		if err != nil || !staged {
+			return err
+		}
+		return o.resumePersonalUpdate(ctx, m.Subject)
+	}
+}
+
+var errPersonalUpdatePending = errors.New("cabinet personal update pending")
+
+func (o *Owner) executeCommand(ctx context.Context, m Command) (bool, error) {
+	var staged bool
+	err := pgx.BeginFunc(ctx, o.DB, func(tx pgx.Tx) error {
 		// A transaction lock also serializes the first command for an empty cabinet.
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", m.Subject); err != nil {
 			return err
 		}
 		var exists bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM cabinet_personal_updates WHERE subject=$1)", m.Subject).Scan(&exists); err != nil {
+			return err
+		} else if exists {
+			return errPersonalUpdatePending
+		}
 		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM cabinet_operations WHERE subject=$1 AND intent=$2)", m.Subject, m.Key).Scan(&exists); err != nil || exists {
 			return err
 		}
@@ -105,6 +144,7 @@ func (o *Owner) execute(ctx context.Context, m Command) error {
 		}
 		now := time.Now().UTC()
 		op := models.Operation{ID: m.Operation, UpdatedAt: now, State: "rejected", Resources: []models.Resource{}, Error: models.Fail(models.Forbidden, "ACCESS_DENIED")}
+		var candidate []byte
 		if allowed {
 			c, e := load(ctx, tx, m.Subject)
 			if e != nil {
@@ -125,8 +165,32 @@ func (o *Owner) execute(ctx context.Context, m Command) error {
 				if e != nil {
 					return e
 				}
-				if _, e = tx.Exec(ctx, "INSERT INTO cabinet_records(subject,snapshot) VALUES($1,$2) ON CONFLICT(subject) DO UPDATE SET snapshot=EXCLUDED.snapshot", m.Subject, raw); e != nil {
-					return e
+				var input models.PersonalInformationInput
+				if m.Action == "updatePersonalInformation" {
+					if e = json.Unmarshal(m.Body, &input); e != nil {
+						return e
+					}
+				}
+				if input.Email != nil {
+					var reserved bool
+					e = tx.QueryRow(ctx, "SELECT public.reserve_cabinet_snils($1,$2)", m.Subject, raw).Scan(&reserved)
+					if e != nil {
+						return e
+					}
+					if reserved {
+						op.State, candidate, staged = "pending", raw, true
+					} else {
+						e = models.Fail(models.Conflict, "SNILS_ALREADY_EXISTS")
+					}
+				} else {
+					e = saveSnapshot(ctx, tx, m.Subject, raw)
+				}
+				if e != nil {
+					var problem *models.Problem
+					if !errors.As(e, &problem) {
+						return e
+					}
+					op.State, op.Error, op.Resources = "rejected", problem, []models.Resource{}
 				}
 			}
 		}
@@ -135,13 +199,24 @@ func (o *Owner) execute(ctx context.Context, m Command) error {
 			return e
 		}
 		_, e = tx.Exec(ctx, "INSERT INTO cabinet_operations(subject,intent,fingerprint,id,outcome) VALUES($1,$2,$3,$4,$5)", m.Subject, m.Key, m.Fingerprint[:], op.ID, out)
+		if e == nil && staged {
+			command, err := json.Marshal(m)
+			if err != nil {
+				return err
+			}
+			_, e = tx.Exec(ctx, "INSERT INTO cabinet_personal_updates(subject,intent,command,snapshot) VALUES($1,$2,$3,$4)", m.Subject, m.Key, command, candidate)
+		}
 		if e == nil && allowed && !time.Now().Before(until) {
 			return unavailable()
 		}
 		return e
 	})
+	return staged, err
 }
 func (o *Owner) Consume(ctx context.Context, k *kgo.Client, a cipher.AEAD) error {
+	if err := o.recoverPending(ctx); err != nil {
+		return err
+	}
 	for ctx.Err() == nil {
 		fetch := k.PollRecords(ctx, 1)
 		if ctx.Err() != nil {

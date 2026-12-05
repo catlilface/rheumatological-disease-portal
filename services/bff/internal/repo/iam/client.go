@@ -60,6 +60,42 @@ func (c *Client) CheckCabinetCommand(ctx context.Context, subject, session, acti
 	return true, d.ExpiresAt.AsTime(), nil
 }
 
+// UpdateCabinetEmail is called by the cabinet owner after verifying its command.
+// IAM replays durable results before checking the live session, so retries can
+// recover an already committed login change after logout or consent withdrawal.
+func (c *Client) UpdateCabinetEmail(ctx context.Context, subject, session, commandID, operationID string, issued time.Time, fp [32]byte, email string) error {
+	r, err := c.rpc.UpdateCabinetEmail(ctx, &pb.UpdateCabinetEmailRequest{
+		Command: &pb.CheckContentCommandAccessRequest{
+			Context:  &common.RequestContext{Actor: &common.ActorContext{SubjectId: subject, SessionId: session}},
+			Resource: &common.ResourceReference{ResourceType: "cabinet", ResourceId: subject},
+			Action:   "updatePersonalInformation", CommandId: commandID, OperationId: operationID,
+			IssuedAt: timestamppb.New(issued),
+		},
+		Fingerprint: fp[:], Email: email,
+	})
+	if err != nil {
+		if status.Code(err) == codes.InvalidArgument {
+			return models.Fail(models.Invalid, "VALIDATION_ERROR")
+		}
+		return unavailable()
+	}
+	if r == nil {
+		return unavailable()
+	}
+	switch r.ErrorCode {
+	case "":
+		return nil
+	case "ACCESS_DENIED":
+		return models.Fail(models.Forbidden, "ACCESS_DENIED")
+	case "EMAIL_ALREADY_EXISTS":
+		return models.Fail(models.Conflict, "EMAIL_ALREADY_EXISTS")
+	case "IDEMPOTENCY_KEY_REUSED":
+		return models.Fail(models.Conflict, "IDEMPOTENCY_KEY_REUSED")
+	default:
+		return unavailable()
+	}
+}
+
 func unavailable() error { return models.Fail(models.Unavailable, "AUTHORIZATION_UNAVAILABLE") }
 func failure(err error, unauthenticated string) error {
 	switch status.Code(err) {

@@ -32,6 +32,7 @@ const (
 	IamService_CheckContentCommandAccess_FullMethodName   = "/rheuma.iam.grpc.v1.IamService/CheckContentCommandAccess"
 	IamService_CheckScreeningCommandAccess_FullMethodName = "/rheuma.iam.grpc.v1.IamService/CheckScreeningCommandAccess"
 	IamService_CheckCabinetCommandAccess_FullMethodName   = "/rheuma.iam.grpc.v1.IamService/CheckCabinetCommandAccess"
+	IamService_UpdateCabinetEmail_FullMethodName          = "/rheuma.iam.grpc.v1.IamService/UpdateCabinetEmail"
 	IamService_CheckReportCommandAccess_FullMethodName    = "/rheuma.iam.grpc.v1.IamService/CheckReportCommandAccess"
 	IamService_CheckShareOwner_FullMethodName             = "/rheuma.iam.grpc.v1.IamService/CheckShareOwner"
 	IamService_EndSession_FullMethodName                  = "/rheuma.iam.grpc.v1.IamService/EndSession"
@@ -62,6 +63,9 @@ type IamServiceClient interface {
 	CheckScreeningCommandAccess(ctx context.Context, in *CheckScreeningCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error)
 	// Cabinet mTLS only; separate policy and audit audience.
 	CheckCabinetCommandAccess(ctx context.Context, in *CheckContentCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error)
+	// Cabinet mTLS only, after validating the encrypted command. Updates the
+	// login email HMAC atomically with a durable command-bound result receipt.
+	UpdateCabinetEmail(ctx context.Context, in *UpdateCabinetEmailRequest, opts ...grpc.CallOption) (*CabinetEmailResult, error)
 	// Documents only: verified report command, scoped to current actor/session.
 	CheckReportCommandAccess(ctx context.Context, in *CheckContentCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error)
 	// Documents only, after validating an unexpired grant for this exact PDF.
@@ -198,6 +202,16 @@ func (c *iamServiceClient) CheckCabinetCommandAccess(ctx context.Context, in *Ch
 	return out, nil
 }
 
+func (c *iamServiceClient) UpdateCabinetEmail(ctx context.Context, in *UpdateCabinetEmailRequest, opts ...grpc.CallOption) (*CabinetEmailResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CabinetEmailResult)
+	err := c.cc.Invoke(ctx, IamService_UpdateCabinetEmail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iamServiceClient) CheckReportCommandAccess(ctx context.Context, in *CheckContentCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AccessDecision)
@@ -253,6 +267,9 @@ type IamServiceServer interface {
 	CheckScreeningCommandAccess(context.Context, *CheckScreeningCommandAccessRequest) (*AccessDecision, error)
 	// Cabinet mTLS only; separate policy and audit audience.
 	CheckCabinetCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error)
+	// Cabinet mTLS only, after validating the encrypted command. Updates the
+	// login email HMAC atomically with a durable command-bound result receipt.
+	UpdateCabinetEmail(context.Context, *UpdateCabinetEmailRequest) (*CabinetEmailResult, error)
 	// Documents only: verified report command, scoped to current actor/session.
 	CheckReportCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error)
 	// Documents only, after validating an unexpired grant for this exact PDF.
@@ -304,6 +321,9 @@ func (UnimplementedIamServiceServer) CheckScreeningCommandAccess(context.Context
 }
 func (UnimplementedIamServiceServer) CheckCabinetCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckCabinetCommandAccess not implemented")
+}
+func (UnimplementedIamServiceServer) UpdateCabinetEmail(context.Context, *UpdateCabinetEmailRequest) (*CabinetEmailResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateCabinetEmail not implemented")
 }
 func (UnimplementedIamServiceServer) CheckReportCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckReportCommandAccess not implemented")
@@ -551,6 +571,24 @@ func _IamService_CheckCabinetCommandAccess_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IamService_UpdateCabinetEmail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateCabinetEmailRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IamServiceServer).UpdateCabinetEmail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IamService_UpdateCabinetEmail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IamServiceServer).UpdateCabinetEmail(ctx, req.(*UpdateCabinetEmailRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IamService_CheckReportCommandAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CheckContentCommandAccessRequest)
 	if err := dec(in); err != nil {
@@ -659,6 +697,10 @@ var IamService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckCabinetCommandAccess",
 			Handler:    _IamService_CheckCabinetCommandAccess_Handler,
+		},
+		{
+			MethodName: "UpdateCabinetEmail",
+			Handler:    _IamService_UpdateCabinetEmail_Handler,
 		},
 		{
 			MethodName: "CheckReportCommandAccess",

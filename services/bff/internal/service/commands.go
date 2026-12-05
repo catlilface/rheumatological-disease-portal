@@ -77,7 +77,7 @@ func (s Commands) RunCabinet(a *models.Actor, key string, fp idempotency.Fingerp
 		return OperationKey{}, models.Fail(models.Conflict, "IDEMPOTENCY_KEY_REUSED")
 	}
 	return s.Journal.RunCabinet(a.ID, key, fp, func(record *models.Cabinet) (models.Operation, error) {
-		return s.execute(func() ([]models.Resource, error) { return apply(PatientCabinet{record, s.Runtime}) })
+		return s.execute(func() ([]models.Resource, error) { return apply(PatientCabinet{record: record, runtime: s.Runtime}) })
 	})
 }
 

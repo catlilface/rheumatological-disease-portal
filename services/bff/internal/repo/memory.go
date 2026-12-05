@@ -22,3 +22,11 @@ func (t *Transactions) Within(f func()) {
 	defer t.mu.Unlock()
 	f()
 }
+
+func (s Store[K, V]) Values() []V {
+	values := make([]V, 0, len(s))
+	for _, v := range s {
+		values = append(values, v)
+	}
+	return values
+}

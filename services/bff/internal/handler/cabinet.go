@@ -58,6 +58,9 @@ func (a *API) Cabinet(s service.Cabinets) {
 	get(opListNotifications, func(p patient, c *call) (any, error) { return p.Notices(c.id("unread") == "true", c.window), nil })
 	get(opListDiaryEntries, func(p patient, c *call) (any, error) { return p.Entries(c.period(), c.window) })
 	get(opGetDiaryEntry, func(p patient, c *call) (any, error) { return p.Entry(c.id("entry_id")) })
+	cabinetCommand(a, s, opUpdatePersonalInformation, func(p patient, c *call, x models.PersonalInformationInput) ([]models.Resource, error) {
+		return nil, p.SetPersonalInformation(x)
+	})
 	cabinetCommand(a, s, opFinishOnboarding, func(p patient, c *call, x models.OnboardingInput) ([]models.Resource, error) { return p.Finish(x) })
 	cabinetCommand(a, s, opUpdateReminderSettings, func(p patient, c *call, x models.ReminderSettings) ([]models.Resource, error) {
 		return nil, p.SetReminders(x)
