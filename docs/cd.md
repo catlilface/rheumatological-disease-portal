@@ -34,6 +34,12 @@ SSH проверяет ключ сервера через `known_hosts`; пар�
 окончании. `docker login` на сервере не вызывается: он может автоматически
 выбрать постоянный системный credential helper
 ([Docker: credential stores](https://docs.docker.com/reference/cli/docker/login/#default-behavior)).
+Временная конфигурация сохраняет пути поиска плагинов из исходного
+`DOCKER_CONFIG` (по умолчанию `$HOME/.docker`): `cliPluginsExtraDirs` и
+`cli-plugins`. Поэтому поддерживается и
+[ручная установка Compose для пользователя](https://docs.docker.com/compose/install/linux/#install-the-plugin-manually).
+Постоянные credentials и настройки credential helpers в неё не переносятся;
+исходный Docker config и файлы плагинов не изменяются.
 Ошибки с потенциально чувствительной диагностикой остаются в приватном
 `deploy.log` соответствующего релиза на сервере.
 

@@ -27,6 +27,7 @@ class DeliveryTests(unittest.TestCase):
         docker = self.bin / "docker"
         docker.write_text('''#!/usr/bin/env python3
 import json, os, sys
+from pathlib import Path
 if os.environ.get("CD_TEST_DOCKER_FAIL") == sys.argv[1]:
     sys.exit(1)
 containers = json.loads(os.environ.get("CD_TEST_CONTAINERS", "[]"))
@@ -35,6 +36,14 @@ if sys.argv[1:] == ["ps", "--all", "--quiet", "--no-trunc"]:
 elif sys.argv[1] == "inspect":
     assert sys.argv[2:] == [item["Id"] for item in containers]
     print(json.dumps(containers))
+elif sys.argv[1] == "compose":
+    config_dir = Path(os.environ["DOCKER_CONFIG"])
+    config = json.loads((config_dir / "config.json").read_text())
+    for directory in [*config.get("cliPluginsExtraDirs", []), config_dir / "cli-plugins"]:
+        plugin = Path(directory) / "docker-compose"
+        if plugin.is_file() and os.access(plugin, os.X_OK):
+            os.execv(str(plugin), [str(plugin), *sys.argv[2:]])
+    sys.exit(98)
 else:
     sys.exit(99)
 ''')
@@ -56,6 +65,9 @@ if [[ -n ${CD_TEST_PAUSE:-} ]]; then
 fi
 if [[ -n ${CD_TEST_AUTH_CAPTURE:-} ]]; then
     cp "$DOCKER_CONFIG/config.json" "$CD_TEST_AUTH_CAPTURE"
+fi
+if [[ -n ${CD_TEST_COMPOSE_CAPTURE:-} ]]; then
+    docker compose version > "$CD_TEST_COMPOSE_CAPTURE"
 fi
 mkdir -p "$MIS_SECRET_DIR"
 [[ -f "$MIS_SECRET_DIR/key" ]] || printf stable-key > "$MIS_SECRET_DIR/key"
@@ -295,6 +307,56 @@ printf '%s' "$MIS_SECRET_DIR" > "$DEPLOY_DIR/secret-location"
         self.assertEqual(capture.stat().st_mode & 0o777, 0o600)
         self.assertFalse(list(self.root.glob("registry.*")))
         self.assertNotIn("synthetic-registry-token", result.stdout + result.stderr)
+
+    def test_registry_auth_preserves_user_compose_plugin_discovery(self):
+        metadata = ('if [ "$1" = docker-cli-plugin-metadata ]; then\n'
+                    '  printf \'%s\\n\' \'{"SchemaVersion":"0.1.0","Vendor":"CD test",'
+                    '"Version":"v2.24.0","ShortDescription":"Compose discovery fixture"}\'\n'
+                    '  exit 0\nfi\n')
+        for extra in (False, True, None):
+            with self.subTest(configured_extra_directory=extra):
+                self.root = self.base / f"portal-{extra}"
+                self.incoming = self.root / "incoming/cd.test"
+                self.incoming.mkdir(parents=True)
+                self.bundle()
+                original = self.base / f"docker config {extra}"
+                local = original / "cli-plugins"
+                local.mkdir(parents=True)
+                plugin = local / "docker-compose"
+                plugin.write_text("#!/bin/sh\n" + metadata + "printf 'per-user-compose\\n'\n")
+                plugin.chmod(0o755)
+                config = {"auths": {"other.example": {"auth": "private-original-auth"}},
+                          "credsStore": "persistent-helper", "credHelpers": {"ghcr.io": "persistent-helper"}}
+                if extra:
+                    custom = self.base / "extra plugins"
+                    custom.mkdir()
+                    custom_plugin = custom / "docker-compose"
+                    custom_plugin.write_text("#!/bin/sh\n" + metadata + "printf 'extra-compose\\n'\n")
+                    custom_plugin.chmod(0o755)
+                    config["cliPluginsExtraDirs"] = [str(custom)]
+                original_config = json.dumps(config)
+                if extra is not None:
+                    (original / "config.json").write_text(original_config)
+                (self.incoming / "registry-token").write_text("synthetic-registry-token")
+                (self.incoming / "registry-user").write_text("test-user")
+                capture = self.base / f"temporary-auth-{extra}.json"
+                version = self.base / f"compose-version-{extra}"
+                self.env.update(DOCKER_CONFIG=str(original), CD_TEST_AUTH_CAPTURE=str(capture),
+                                CD_TEST_COMPOSE_CAPTURE=str(version))
+                result = self.apply()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(version.read_text(), "extra-compose\n" if extra else "per-user-compose\n")
+                temporary_config = json.loads(capture.read_text())
+                self.assertNotIn("credsStore", temporary_config)
+                self.assertNotIn("credHelpers", temporary_config)
+                self.assertEqual(set(temporary_config["auths"]), {"ghcr.io"})
+                if extra is None:
+                    self.assertFalse((original / "config.json").exists())
+                else:
+                    self.assertEqual((original / "config.json").read_text(), original_config)
+                self.assertTrue(plugin.is_file())
+                self.assertFalse(list(self.root.glob("registry.*")))
+                self.assertNotIn("synthetic-registry-token", result.stdout + result.stderr)
 
     def test_sender_rejects_missing_or_injected_settings_before_network(self):
         for value in ("", "server\nProxyCommand touch injected", "-oProxyCommand=bad"):

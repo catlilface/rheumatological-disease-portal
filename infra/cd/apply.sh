@@ -105,20 +105,33 @@ printf '%s\n' "$project" > "$root/project-name"
 
 if [[ -f "$incoming/registry-token" ]]; then
     [[ -s "$incoming/registry-user" && -s "$incoming/registry-token" ]] || cd_fail 'Registry credentials required'
+    original_docker_config=${DOCKER_CONFIG:-"$HOME/.docker"}
     registry_dir=$(mktemp -d "$root/registry.XXXXXXXX")
     export DOCKER_CONFIG="$registry_dir"
     # Avoid docker login: it may auto-select a persistent credential helper.
     # An explicit auth entry keeps credentials solely in this private directory;
     # the pre-shutdown image pulls validate access to the registry.
-    python3 - "$incoming" "$registry_dir/config.json" <<'PY'
+    python3 - "$incoming" "$registry_dir/config.json" "$original_docker_config" <<'PY'
 import base64
 import json
 import sys
 from pathlib import Path
 incoming = Path(sys.argv[1])
+original = Path(sys.argv[3]).resolve()
+try:
+    original_config = json.loads((original / "config.json").read_text())
+except FileNotFoundError:
+    original_config = {}
+extra_dirs = original_config.get("cliPluginsExtraDirs") or []
+if not isinstance(extra_dirs, list) or any(not isinstance(path, str) for path in extra_dirs):
+    raise SystemExit("Invalid Docker plugin directories")
 credential = (incoming / "registry-user").read_text() + ":" + (incoming / "registry-token").read_text()
 auth = base64.b64encode(credential.encode()).decode()
-Path(sys.argv[2]).write_text(json.dumps({"auths": {"ghcr.io": {"auth": auth}}}))
+# Keep the original plugin search order, followed by Docker's system defaults.
+# Carry only discovery paths, never persistent credentials or credential helpers.
+config = {"auths": {"ghcr.io": {"auth": auth}},
+          "cliPluginsExtraDirs": [*extra_dirs, str(original / "cli-plugins")]}
+Path(sys.argv[2]).write_text(json.dumps(config))
 PY
 fi
 
