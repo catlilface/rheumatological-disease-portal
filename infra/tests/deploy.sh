@@ -6,7 +6,7 @@ set -euo pipefail
 work=$(mktemp -d)
 export COMPOSE_PROJECT_NAME="deploy-test-$(openssl rand -hex 8)"
 export PORTAL_HTTP_PORT=127.0.0.1:0 MIS_SECRET_DIR=.secrets
-compose=(docker compose -f deploy.yml)
+compose=(docker compose -f deploy.yml -f deploy.apparmor.yaml)
 cleanup() {
     status=$?
     if [[ -f $work/deploy.yml ]]; then
@@ -20,7 +20,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-tar cf - Makefile deploy.yml .env.example infra/db infra/k8s/kafka.env services/*/migrations | tar xf - -C "$work"
+tar cf - Makefile deploy.yml deploy.apparmor.yaml infra/apparmor .env.example infra/db infra/k8s/kafka.env services/*/migrations | tar xf - -C "$work"
 cd "$work"
 # Do not propagate make command-line overrides (especially secret/project paths).
 unset MAKEFLAGS MAKEOVERRIDES MFLAGS COMPOSE_PROFILES
@@ -30,7 +30,11 @@ unset MAKEFLAGS MAKEOVERRIDES MFLAGS COMPOSE_PROFILES
         length > 0 and all(.[]; endswith($tag)))' >/dev/null
 # Require the registry copies even when CI has just built images locally.
 "${compose[@]}" pull
-make deploy
+make deploy-with-armor
+
+for container in $("${compose[@]}" ps -q); do
+    [[ $(docker inspect --format '{{.AppArmorProfile}}' "$container") == mis-selfhost ]]
+done
 
 diff -u <("${compose[@]}" config --services | sort) <("${compose[@]}" ps --status running --services | sort)
 base="http://$("${compose[@]}" port frontend 80)"

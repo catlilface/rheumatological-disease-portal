@@ -33,6 +33,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir -p "$fixture/infra/cd" "$fixture/infra/db" "$DEPLOY_PATH/incoming"
 cp infra/cd/restart.sh infra/cd/common.sh "$fixture/infra/cd/"
+cp -R infra/apparmor "$fixture/infra/"
+cp Makefile "$fixture/release.mk"
 
 cat > "$fixture/deploy.yml" <<'YAML'
 x-service: &service
@@ -59,12 +61,20 @@ services:
 volumes:
   data:
 YAML
+cat > "$fixture/deploy.apparmor.yaml" <<'YAML'
+services:
+  one: &armor
+    security_opt: [apparmor=mis-selfhost]
+  two: *armor
+YAML
 cat > "$fixture/Makefile" <<'MAKE'
+deploy-with-armor:
+	$(MAKE) -f release.mk deploy-with-armor
 prepare:
 	@mkdir -p "$$MIS_SECRET_DIR"
 	@test -f "$$MIS_SECRET_DIR/test-key" || printf stable-key > "$$MIS_SECRET_DIR/test-key"
 deploy: prepare
-	docker compose -f deploy.yml up -d --no-build --wait --wait-timeout 60
+	$(COMPOSE) up -d --no-build --wait --wait-timeout 60
 MAKE
 cat > "$fixture/infra/db/migrate.sh" <<'SH'
 #!/bin/sh
@@ -104,11 +114,11 @@ key_before=$(cat "$DEPLOY_PATH/shared/secrets/test-key")
 export TAG_NAME=v0.0.2 DEPLOY_ENV_FILE='REVISION=new'
 # Change the configuration too: old service "two" is now an orphan and must be
 # stopped before either replacement starts.
-python3 - "$fixture/deploy.yml" <<'PY'
+python3 - "$fixture/deploy.yml" "$fixture/deploy.apparmor.yaml" <<'PY'
 import sys
 from pathlib import Path
-path = Path(sys.argv[1])
-path.write_text(path.read_text().replace("  two: *service", "  replacement: *service"))
+for path in map(Path, sys.argv[1:]):
+    path.write_text(path.read_text().replace("  two:", "  replacement:"))
 PY
 tar czf "$DEPLOY_BUNDLE" -C "$fixture" .
 deliver

@@ -8,6 +8,9 @@ on:
       - "infra/cd/**"
       - "infra/db/**"
       - "deploy.yml"
+      - "deploy.apparmor.yaml"
+      - "infra/apparmor/**"
+      - "infra/tests/deploy.sh"
       - ".env.example"
       - "Makefile"
   workflow_call:

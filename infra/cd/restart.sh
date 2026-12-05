@@ -12,7 +12,7 @@ umask 077
 [[ "$COMPOSE_PROJECT_NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo 'Invalid Compose project name' >&2; exit 1; }
 [[ "$DEPLOY_DIR" == /* && "$MIS_SECRET_DIR" == /* ]] || { echo 'Deployment paths must be absolute' >&2; exit 1; }
 cd "$DEPLOY_DIR"
-for file in Makefile deploy.yml .env infra/db/migrate.sh; do
+for file in Makefile deploy.yml deploy.apparmor.yaml infra/apparmor/mis-selfhost .env infra/db/migrate.sh; do
     [[ -f "$file" ]] || { echo "Missing release input: $file" >&2; exit 1; }
 done
 
@@ -34,7 +34,7 @@ run() {
         exit 1
     fi
 }
-compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" -f deploy.yml)
+compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" -f deploy.yml -f deploy.apparmor.yaml)
 
 echo "Preparing release $TAG_NAME"
 run make prepare
@@ -43,10 +43,10 @@ echo 'Downloading service and migration images'
 run "${compose[@]}" --profile tools pull
 run sh infra/db/migrate.sh --pull
 
-# down completes for every old service, including orphans, before make deploy
+# down completes for every old service, including orphans, before make deploy-with-armor
 # starts PostgreSQL, runs migrations and starts the application. No -v here.
 echo 'Stopping the previous version'
 run "${compose[@]}" --profile '*' down --remove-orphans --timeout 30
 echo 'Migrating and starting the new version'
-run make deploy
+run make deploy-with-armor
 echo "Release $TAG_NAME is ready"
