@@ -43,4 +43,6 @@ jobs:
             .secrets/kind-check.*/port-forward.log
             .secrets/kind-check.*/deployment.apps-iam.log
             .secrets/kind-check.*/deployment.apps-content.log
+            .secrets/kind-check.*/deployment.apps-bff.log
+            .secrets/kind-check.*/deployment.apps-bff.previous.log
           if-no-files-found: ignore
