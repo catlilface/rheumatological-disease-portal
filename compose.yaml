@@ -227,7 +227,7 @@ services:
 
   db-bootstrap:
     profiles: [tools]
-    image: postgres:18.7-alpine3.23
+    image: postgres:19.0-alpine3.24
     networks: [databases]
     secrets: [postgres-password]
     volumes:
@@ -248,7 +248,7 @@ services:
       test: [CMD, /opt/kafka/bin/kafka-topics.sh, --bootstrap-server, localhost:19092, --list]
 
   postgres:
-    image: postgres:18.7-alpine3.23
+    image: postgres:19.0-alpine3.24
     restart: unless-stopped
     networks:
       - databases
@@ -263,7 +263,7 @@ services:
       test: [CMD, pg_isready, -h, localhost, -U, postgres, -d, postgres]
 
   seaweedfs:
-    image: chrislusf/seaweedfs:4.54
+    image: chrislusf/seaweedfs:4.56
     command: [server, -dir=/data, -ip=localhost, -ip.bind=0.0.0.0, -filer, -master.volumeSizeLimitMB=64, -volume.max=8]
     restart: unless-stopped
     networks:
@@ -275,7 +275,7 @@ services:
       test: [CMD, wget, -q, -O, /dev/null, 'http://localhost:8888/']
 
   qdrant:
-    image: qdrant/qdrant:v1.20.2
+    image: qdrant/qdrant:v1.20.3
     restart: unless-stopped
     networks:
       - vectors

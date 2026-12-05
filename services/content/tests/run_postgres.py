@@ -1,4 +1,4 @@
-"""Generate contracts and run Content against an isolated PostgreSQL 18."""
+"""Generate contracts and run Content against an isolated PostgreSQL 19."""
 import argparse
 from contextlib import closing
 import importlib
@@ -107,7 +107,7 @@ def main():
         legacy = [str(uuid7()) for _ in range(3)]
         container = docker('run', '--detach', '--rm', '--name', 'mis34-content-test-' + uuid7().hex,
                            '--tmpfs', '/var/lib/postgresql', '--env', 'POSTGRES_PASSWORD',
-                           '--publish', '127.0.0.1::5432', 'postgres:18.7-alpine3.23',
+                           '--publish', '127.0.0.1::5432', 'postgres:19.0-alpine3.24',
                            env={**os.environ, 'POSTGRES_PASSWORD': password})
         try:
             port = int(docker('port', container, '5432/tcp').rsplit(':', 1)[1])

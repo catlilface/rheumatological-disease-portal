@@ -10,7 +10,7 @@ trap cleanup EXIT
 
 TEST_PGPASSWORD=$(openssl rand -hex 24)
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-postgres=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_PASSWORD="$TEST_PGPASSWORD" postgres:18.7-alpine3.23)
+postgres=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_PASSWORD="$TEST_PGPASSWORD" postgres:19.0-alpine3.24)
 kafka=$(docker run -d --rm -p "127.0.0.1:$port:$port" \
     -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller \
     -e "KAFKA_LISTENERS=CLIENT://:$port,CONTROLLER://:9093" \

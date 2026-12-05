@@ -24,7 +24,7 @@ jobs:
     outputs:
       tag: ${{ steps.semver.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - id: semver
@@ -42,7 +42,7 @@ jobs:
     env:
       TAG_NAME: ${{ needs.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -62,7 +62,7 @@ jobs:
       - name: Build application images
         run: docker compose -f compose.yaml --profile tools build
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -86,7 +86,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           archive="portal-$TAG_NAME.tar.gz"
-          git archive --format=tar.gz -o "$archive" HEAD -- Makefile deploy.yml deploy.apparmor.yaml .env.example infra/apparmor infra/cd infra/db infra/k8s/kafka.env 'services/*/migrations/*'
+          git archive --format=tar.gz -o "$archive" HEAD -- Makefile deploy.yml deploy.apparmor.yaml .env.example infra/README.md infra/apparmor infra/cd infra/db infra/k8s/kafka.env 'services/*/migrations/*'
           gh release create "$TAG_NAME" "$archive" --target "$GITHUB_SHA" --title "$TAG_NAME" --generate-notes
 
   # Repository variable CD_ENABLED enables deployment only after the server and
@@ -115,7 +115,7 @@ jobs:
       DEPLOY_ENV_FILE: ${{ secrets.DEPLOY_ENV_FILE }}
       DEPLOY_PROJECT_NAME: ${{ vars.DEPLOY_PROJECT_NAME || 'rheumatology-portal' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Download release bundle and deploy over SSH

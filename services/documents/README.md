@@ -31,7 +31,7 @@ BFF читает через приватные `ReportDocuments` и `FilesQueryS
 
 Для установки с нуля `make prepare` создаёт отдельный `report-command-key` и сертификат Documents. Не перезаписывайте старые наборы ключей: для несовместимого набора используйте новый каталог. Резервируйте этот ключ вместе с БД: без него старые ссылки и ожидающие команды не восстанавливаются. За обратным прокси задайте `REPORT_PUBLIC_ORIGIN` в BFF (в Compose берётся из `NGINX_PUBLIC_ORIGIN`) для абсолютных ссылок внешних API-клиентов. Заголовкам переадресации от браузера BFF не доверяет.
 
-Проверки на одноразовом локальном стеке: `uv run --with pypdf python services/documents/tests/report_flow.py <порт-BFF>` (проверяет также извлечение текста PDF) и `node frontend/tests/integration/reports.mjs http://localhost:<порт-фронтенда>` (Chrome). Тесты создают синтетических пациентов. Тест PostgreSQL ниже использует отдельный контейнер и динамический порт.
+Проверки на одноразовом локальном стеке: `uv run --project packages/service-runtime --locked --group test python services/documents/tests/report_flow.py <порт-BFF>` (проверяет также извлечение текста PDF) и `node frontend/tests/integration/reports.mjs http://localhost:<порт-фронтенда>` (Chrome). Тесты создают синтетических пациентов. Тест PostgreSQL ниже использует отдельный контейнер и динамический порт.
 
 ## Локальный стенд прежнего API
 

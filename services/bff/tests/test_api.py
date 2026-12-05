@@ -98,9 +98,12 @@ async def test_contract_inventory(api, contract):
     # response hook rejects a mux-level plain-text 404/405 or an invalid envelope.
     spec, _ = contract
     for path, methods in spec['paths'].items():
-        path = re.sub(r'\{[^}]+\}', str(uuid4()), path)
         for method in methods.keys() - {'parameters'}:
-            await api.request(method, BASE + path)
+            params = [*methods.get('parameters', []), *methods[method].get('parameters', [])]
+            values = {p['name']: p['schema']['enum'][0] for p in params
+                      if p.get('in') == 'path' and 'enum' in p['schema']}
+            url = re.sub(r'\{([^}]+)\}', lambda m: values.get(m[1], str(uuid4())), path)
+            await api.request(method, BASE + url)
 
 
 async def test_screening_result_and_explanation_are_linked(api):

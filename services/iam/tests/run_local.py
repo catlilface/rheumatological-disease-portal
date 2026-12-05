@@ -1,4 +1,4 @@
-"""Run IAM tests with generated contracts and an isolated PostgreSQL 18 container.
+"""Run IAM tests with generated contracts and an isolated PostgreSQL 19 container.
 
 No project secrets, running Compose services or persistent volumes are used.
 """
@@ -100,7 +100,7 @@ def main():
         name = 'mis34-iam-test-' + uuid4().hex
         container = docker('run', '--detach', '--rm', '--name', name,
                            '--tmpfs', '/var/lib/postgresql', '--env', 'POSTGRES_PASSWORD',
-                           '--publish', '127.0.0.1::5432', 'postgres:18.7-alpine3.23',
+                           '--publish', '127.0.0.1::5432', 'postgres:19.0-alpine3.24',
                            env={**os.environ, 'POSTGRES_PASSWORD': admin_password})
         try:
             port = int(docker('port', container, '5432/tcp').rsplit(':', 1)[1])

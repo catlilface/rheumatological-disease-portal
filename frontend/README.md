@@ -79,11 +79,11 @@ git push -u origin MIS-123
 
 ## 5. Локальный запуск и проверки
 
-Требуется Node.js 22 (версия указана в `.nvmrc`).
+Для разработки, CI и Docker-сборки используется Node.js 26.14.0 LTS (версия в `.nvmrc`) с комплектным npm. Если установлен nvm, выполните `nvm install` в каталоге `frontend`.
 
 ```bash
 cd frontend
-npm install       # заодно подключает git-хуки husky
+npm ci            # устанавливает версии из package-lock.json и подключает git-хуки husky
 npm run dev       # dev-сервер Vite
 ```
 
@@ -124,7 +124,7 @@ docker build -t rheumatology-portal-frontend .
 docker run --rm -p 8080:80 rheumatology-portal-frontend
 ```
 
-Приложение будет доступно на http://localhost:8080.
+Приложение будет доступно на http://localhost:8080. В финальный образ на базе стабильного nginx Alpine Slim попадают только статика и конфигурация nginx; Node.js и зависимости npm остаются на этапе сборки. Обе базы закреплены по версии и digest в `Dockerfile`.
 
 Настройки nginx задаются переменными окружения (значения по умолчанию указаны в `Dockerfile`, пример лежит в корневом `.env.example`):
 

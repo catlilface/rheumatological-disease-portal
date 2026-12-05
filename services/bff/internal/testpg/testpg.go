@@ -50,7 +50,7 @@ func start() error {
 	password := uuid.NewString()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "docker", "run", "--detach", "--rm", "--tmpfs", "/var/lib/postgresql", "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD", "postgres:18.7-alpine3.23")
+	cmd := exec.CommandContext(ctx, "docker", "run", "--detach", "--rm", "--tmpfs", "/var/lib/postgresql", "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD", "postgres:19.0-alpine3.24")
 	cmd.Env = append(os.Environ(), "POSTGRES_PASSWORD="+password)
 	cmd.Stderr = os.Stderr
 	out, err := cmd.Output()

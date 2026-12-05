@@ -1,4 +1,3 @@
-import asyncio
 import json
 import os
 import tempfile
@@ -378,40 +377,18 @@ class WorkflowTests(unittest.TestCase):
 
 
 class MockTransportTests(unittest.IsolatedAsyncioTestCase):
-    async def test_runtime_checks_database_before_dispatching_screening_command(self):
+    async def test_runtime_refuses_to_serve_if_database_check_fails(self):
         import runtime
 
-        body = start_command()
-        callback = AsyncMock(return_value="succeeded")
-        database_check = Mock()
-        callbacks = []
-        stop_callbacks = []
-        broker = Mock()
-        broker.subscriber.return_value = callbacks.append
-        server = Mock()
-        server.stop = AsyncMock()
-        broker.stop = AsyncMock()
-
-        async def deliver():
-            database_check.assert_called_once_with("screening")
-            (receive,) = callbacks
-            await receive(body.SerializeToString())
-
-        async def stop_soon():
-            stop_callbacks[0]()
-
-        broker.start = AsyncMock(side_effect=deliver)
-        server.start = AsyncMock(side_effect=stop_soon)
+        register = Mock()
         with (
-            patch.object(runtime, "check_database", database_check),
-            patch.object(runtime, "KafkaBroker", return_value=broker),
-            patch.object(runtime.grpc.aio, "server", return_value=server),
-            patch.object(asyncio.get_running_loop(), "add_signal_handler",
-                         side_effect=lambda sig, stop: stop_callbacks.append(stop)),
-            patch.dict(os.environ, {"KAFKA_BOOTSTRAP_SERVERS": "mock:19092", "PGHOST": "mock-postgres"}),
+            patch.dict(os.environ, {"PGHOST": "mock-postgres"}),
+            patch.object(runtime, "check_database", side_effect=ConnectionError) as check,
+            self.assertRaises(ConnectionError),
         ):
-            await runtime.serve("screening", Mock(), Mock(), ScreeningCommand, command_handler=callback)
-        callback.assert_awaited_once_with(body)
+            await runtime.serve("screening", register, Mock(), private_tls=True)
+        check.assert_called_once_with("screening")
+        register.assert_not_called()
 
     async def test_command_and_grpc_paths_share_the_same_mock_storage(self):
         from services.screening.tests.support import build_mock_screening

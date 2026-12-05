@@ -10,7 +10,7 @@ import (
 
 const (
 	scalarPath = "/scalar"
-	scalarCDN  = "https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.83.0"
+	scalarCDN  = "https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.87.0"
 )
 
 func (a *API) reference(files fs.FS) {

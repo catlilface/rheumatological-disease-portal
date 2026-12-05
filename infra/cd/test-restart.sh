@@ -23,6 +23,11 @@ cat > "$work/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
 
+case "$1" in
+    ps) printf '%s\n' "${CD_TEST_PG_CONTAINER:-}"; exit 0 ;;
+    exec) printf '%s\n' "${CD_TEST_PG_MAJOR:?}"; exit 0 ;;
+    image) [[ ${!#} == postgres-target ]] || exit 1; printf 'PG_MAJOR=19\n'; exit 0 ;;
+esac
 for arg; do
     case "$arg" in
         pull)
@@ -38,6 +43,7 @@ for arg; do
             ;;
         config)
             [[ "$CD_TEST_FAIL_CONFIG" == 0 ]] || exit 44
+            if [[ $* == *'config --images postgres' ]]; then printf 'postgres-target\n'; fi
             ;;
         -v|--volumes)
             echo "Volume deletion is forbidden during deployment" >&2
@@ -89,6 +95,16 @@ first_start = events.index("start")
 assert last_pull < first_stop < first_start, events
 print("OK: download -> stop -> start")
 PY
+
+# An unattended major upgrade must not stop a running PostgreSQL 18 cluster.
+: > "$CD_TEST_EVENTS"
+if CD_TEST_PG_CONTAINER=pg CD_TEST_PG_MAJOR=18 bash infra/cd/restart.sh > "$work/output" 2>&1; then
+    echo 'FAIL: PostgreSQL major upgrade accepted without migration' >&2; exit 1
+fi
+grep -q 'PostgreSQL' "$work/output"
+if grep -qx stop "$CD_TEST_EVENTS"; then echo 'FAIL: old database stopped' >&2; exit 1; fi
+CD_TEST_PG_CONTAINER=pg CD_TEST_PG_MAJOR=19 bash infra/cd/restart.sh > "$work/output" 2>&1
+echo 'OK: only matching PostgreSQL major can be restarted unattended'
 
 # A download error must leave the old version running.
 : > "$CD_TEST_EVENTS"

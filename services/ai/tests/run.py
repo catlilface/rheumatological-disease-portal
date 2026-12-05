@@ -96,7 +96,7 @@ def main():
         password, app_password = secrets.token_hex(24), secrets.token_hex(24)
         container = docker('run', '-d', '--rm', '--name', 'rdp-ai-test-'+uuid7().hex,
                            '--tmpfs', '/var/lib/postgresql', '-e', 'POSTGRES_PASSWORD',
-                           '-p', '127.0.0.1::5432', 'postgres:18.7-alpine3.23',
+                           '-p', '127.0.0.1::5432', 'postgres:19.0-alpine3.24',
                            env={**os.environ, 'POSTGRES_PASSWORD': password})
         try:
             port = int(docker('port', container, '5432/tcp').rsplit(':', 1)[1])

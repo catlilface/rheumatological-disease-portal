@@ -12,6 +12,8 @@ CD получает точный `TAG_NAME` из задания `version`. Ск�
 Release, созданный через `GITHUB_TOKEN`, не запускает обычные новые workflows
 ([GitHub: triggering a workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)).
 
+**При переходе с PostgreSQL 18 на 19** отключите `CD_ENABLED` до [переноса данных](../infra/README.md#postgresql-18--19). Перед шагом 6 CD сверяет major работающей БД с образом релиза и при несовпадении оставляет старые сервисы работать.
+
 1. Runner скачивает `portal-<TAG_NAME>.tar.gz` из созданного Release.
 2. По SSH создаётся уникальный входящий каталог; SCP передаёт архив, `.env`,
    скрипт приёма и временный registry token.
