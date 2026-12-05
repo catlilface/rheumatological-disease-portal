@@ -7,6 +7,7 @@ import sys
 from threading import Event, Thread
 from time import monotonic, sleep
 import unittest
+from urllib.error import HTTPError
 
 from pg8000.dbapi import connect
 from contracts.events.v1.content_pb2 import ContentEvent
@@ -61,6 +62,20 @@ class CorpusIntegration(TransportFixture, unittest.TestCase):
             client = HttpAPI(ready.read_text(encoding='utf-8'))
             for role in ('editor', 'admin'): client.login(role, self.emails[role], 'test-read-password')
             corpus, state = load_corpus(), self.tls / 'import.sqlite3'
+            # The real BFF commits/acknowledges the create, but the client sees
+            # a transient 503. Retrying must recover that same command, leaving
+            # exactly twenty events and four revisions per material below.
+            open_http = client.opener.open
+            lost_ack = []
+            def unavailable_after_acceptance(request, *args, **kwargs):
+                response = open_http(request, *args, **kwargs)
+                if request.method == 'POST' and request.full_url.endswith('/api/v1/content/materials'):
+                    lost_ack.append(response.status)
+                    response.close()
+                    client.opener.open = open_http
+                    raise HTTPError(request.full_url, 503, 'Simulated lost receipt', {}, None)
+                return response
+            client.opener.open = unavailable_after_acceptance
             send = client.send
             def lose_approval_receipt(*args):
                 receipt = send(*args)
@@ -72,6 +87,7 @@ class CorpusIntegration(TransportFixture, unittest.TestCase):
             with self.assertRaises(ImportFailure) as caught: Importer(client, state, corpus).run()
             self.assertEqual(caught.exception.code, 'SIMULATED_LOST_HTTP_RECEIPT',
                              (self.tls / 'bff.log').read_text(encoding='utf-8'))
+            self.assertEqual(lost_ack, [202])
             # A fresh client/new IAM sessions must recover the original durable intent.
             client = HttpAPI(client.base_url)
             for role in ('editor', 'admin'): client.login(role, self.emails[role], 'test-read-password')

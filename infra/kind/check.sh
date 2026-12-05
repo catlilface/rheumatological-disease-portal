@@ -28,6 +28,7 @@ cleanup() {
       for workload in $(kubectl -n rdp-mvp get deploy,sts,job -o name 2>/dev/null); do
         kubectl -n rdp-mvp logs "$workload" --all-containers=true --tail=80 >"$work/${workload//\//-}.log" 2>&1 || true
       done
+      kubectl -n rdp-mvp logs deploy/bff --previous --all-containers=true --tail=80 >"$work/deployment.apps-bff.previous.log" 2>&1 || true
     fi
   fi
   [[ -z $forward_pid ]] || { kill "$forward_pid" 2>/dev/null || true; wait "$forward_pid" 2>/dev/null || true; }

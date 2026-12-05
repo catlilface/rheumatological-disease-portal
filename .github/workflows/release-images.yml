@@ -16,6 +16,8 @@ jobs:
     uses: ./.github/workflows/frontend.yml
   services:
     uses: ./.github/workflows/services.yml
+  cd-checks:
+    uses: ./.github/workflows/cd-check.yml
 
   version:
     runs-on: ubuntu-latest
@@ -31,7 +33,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   publish:
-    needs: [version, frontend, services]
+    needs: [version, frontend, services, cd-checks]
     if: needs.version.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
@@ -84,5 +86,37 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           archive="portal-$TAG_NAME.tar.gz"
-          git archive --format=tar.gz -o "$archive" HEAD -- Makefile deploy.yml deploy.apparmor.yaml .env.example infra/apparmor infra/db infra/k8s/kafka.env 'services/*/migrations/*'
+          git archive --format=tar.gz -o "$archive" HEAD -- Makefile deploy.yml deploy.apparmor.yaml .env.example infra/apparmor infra/cd infra/db infra/k8s/kafka.env 'services/*/migrations/*'
           gh release create "$TAG_NAME" "$archive" --target "$GITHUB_SHA" --title "$TAG_NAME" --generate-notes
+
+  # Repository variable CD_ENABLED enables deployment only after the server and
+  # production environment secrets are configured. See docs/cd.md for the full
+  # list to copy into the MIS-79 task comment and PR description.
+  deploy:
+    needs: [version, publish]
+    if: needs.version.outputs.tag != '' && vars.CD_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      TAG_NAME: ${{ needs.version.outputs.tag }}
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GHCR_USER: ${{ github.actor }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      DEPLOY_ENV_FILE: ${{ secrets.DEPLOY_ENV_FILE }}
+      DEPLOY_PROJECT_NAME: ${{ vars.DEPLOY_PROJECT_NAME || 'rheumatology-portal' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download release bundle and deploy over SSH
+        run: bash infra/cd/send.sh

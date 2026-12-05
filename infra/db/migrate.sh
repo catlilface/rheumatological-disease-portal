@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 
+dbmate_image=ghcr.io/amacneil/dbmate:2.38.2
+if [ "${1:-}" = "--pull" ]; then
+    exec docker pull "$dbmate_image"
+fi
+
 if [ "${1:-}" = "--docker" ]; then
     postgres_container=${2:?PostgreSQL container ID is required}
     credentials=${MIS_SECRET_DIR:-.secrets}/db/migrators
@@ -28,7 +33,7 @@ if [ "${1:-}" = "--docker" ]; then
     if [ "${MIS_DEPLOY_WITH_ARMOR:-0}" = 1 ]; then
         set -- "$@" --security-opt apparmor=mis-selfhost
     fi
-    exec docker run "$@" --entrypoint sh ghcr.io/amacneil/dbmate:2.38.2 /db/migrate.sh
+    exec docker run "$@" --entrypoint sh "$dbmate_image" /db/migrate.sh
 fi
 
 for owner in iam screening content reporting files ai bff cabinet; do

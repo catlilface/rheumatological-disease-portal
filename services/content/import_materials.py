@@ -6,6 +6,7 @@ The SQLite file is an import journal only; Content owns all material revisions.
 import argparse
 from contextlib import AbstractContextManager
 from getpass import getpass
+from http.client import IncompleteRead
 from http.cookies import SimpleCookie
 import ipaddress
 import json
@@ -30,9 +31,17 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ImportFailure(RuntimeError):
-    def __init__(self, code):
+    def __init__(self, code, *, request=None):
         self.code = code
-        super().__init__(code)
+        detail = code
+        if request is not None:
+            method, path = request
+            # Only the method and path, never query values, headers or bodies.
+            path = path.split('?', 1)[0]
+            if not re.fullmatch(r'/api/v1/[A-Za-z0-9/_-]{1,256}', path): path = '<redacted>'
+            if method not in ('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'): method = '<redacted>'
+            detail += f' ({method} {path})'
+        super().__init__(detail)
 
 
 def is_id(value):
@@ -105,27 +114,40 @@ class HttpAPI:
         if key: headers['Idempotency-Key'] = key
         payload = None if body is None else canonical(body).encode('utf-8')
         request = Request(self.base_url + path, data=payload, headers=headers, method=method)
-        try:
-            with self.opener.open(request, timeout=self.timeout) as response:
-                # Bounded input; error bodies and token pairs are never logged/persisted.
-                raw = response.read(2 * 1024 * 1024 + 1)
-                if len(raw) > 2 * 1024 * 1024: raise ImportFailure('INVALID_HTTP_RESPONSE')
-                if response.status == 204 and not raw: return {}
-                data = json.loads(raw)
-                if not isinstance(data, dict): raise ImportFailure('INVALID_HTTP_RESPONSE')
-                if login:
-                    cookies = SimpleCookie()
-                    for header in response.headers.get_all('Set-Cookie', []): cookies.load(header)
-                    if 'portal_session' not in cookies: raise ImportFailure('SESSION_REQUIRED')
-                    self._cookies[role] = cookies['portal_session'].value
-                return data
-        except HTTPError as error:
-            # Do not include the response or exception text: it can contain credentials.
-            raise ImportFailure('HTTP_' + str(error.code)) from None
-        except (OSError, URLError):
-            raise ImportFailure('HTTP_UNAVAILABLE') from None
-        except (ValueError, UnicodeError):
-            raise ImportFailure('INVALID_HTTP_RESPONSE') from None
+        # A lost response can follow a committed command. Reuse the exact key
+        # and payload; login and writes without an idempotency key run once.
+        attempts = 4 if not login and (method == 'GET' or (method == 'POST' and key)) else 1
+        for attempt in range(attempts):
+            try:
+                with self.opener.open(request, timeout=self.timeout) as response:
+                    # Bounded input; error bodies and token pairs are never logged/persisted.
+                    raw = response.read(2 * 1024 * 1024 + 1)
+                    if len(raw) > 2 * 1024 * 1024: raise ImportFailure('INVALID_HTTP_RESPONSE')
+                    # read(amount) may return early at EOF without raising for
+                    # Content-Length responses. Check framing before JSON parsing.
+                    expected = response.headers.get('Content-Length')
+                    if expected is not None and len(raw) < int(expected):
+                        raise IncompleteRead(raw, int(expected) - len(raw))
+                    if response.status == 204 and not raw: return {}
+                    data = json.loads(raw)
+                    if not isinstance(data, dict): raise ImportFailure('INVALID_HTTP_RESPONSE')
+                    if login:
+                        cookies = SimpleCookie()
+                        for header in response.headers.get_all('Set-Cookie', []): cookies.load(header)
+                        if 'portal_session' not in cookies: raise ImportFailure('SESSION_REQUIRED')
+                        self._cookies[role] = cookies['portal_session'].value
+                    return data
+            except HTTPError as error:
+                code, transient = 'HTTP_' + str(error.code), error.code in (502, 503, 504)
+                error.close()
+            except (OSError, URLError, IncompleteRead):
+                code, transient = 'HTTP_UNAVAILABLE', True
+            except (ValueError, UnicodeError):
+                raise ImportFailure('INVALID_HTTP_RESPONSE', request=(method, path)) from None
+            if not transient or attempt + 1 == attempts:
+                # Do not include response/exception text: it can contain credentials.
+                raise ImportFailure(code, request=(method, path)) from None
+            sleep(.25 * 2**attempt)
 
     def login(self, role, email, password):
         self.confirm_origin()
