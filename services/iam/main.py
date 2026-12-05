@@ -18,7 +18,7 @@ from .sessions import Authority, CABINET_READS, Denied, connect_db
 
 SERVICE_METHODS = {
     b'bff': frozenset({'CreateGuestSession', 'RegisterPatient', 'SetRole', 'WithdrawMedicalConsent',
-                       'SignInStaff', 'RefreshTokens', 'Authenticate', 'CheckAccess', 'EndSession', 'ListAccounts'}),
+                       'SignInStaff', 'RefreshTokens', 'Authenticate', 'CheckAccess', 'EndSession', 'ListAccounts', 'SetPublicationRestriction'}),
     b'screening': frozenset({'Authenticate', 'CheckAccess', 'CheckScreeningCommandAccess'}),
     b'content': frozenset({'Authenticate', 'CheckAccess', 'CheckContentCommandAccess'}),
     b'reporting': frozenset({'CheckReportCommandAccess'}),
@@ -71,7 +71,7 @@ def service_authorized(method):
                 return method(self, request, audience=identity.decode('ascii'))
             return method(self, request)
         except Denied as error:
-            context.abort(error.status, error.status.name)
+            context.abort(error.status, error.reason)
         except (DatabaseError, OSError):
             # Driver errors may include statement parameters. Do not log them.
             logger.error('IAM database unavailable: {}', method.__name__)
@@ -99,6 +99,10 @@ class IAM(rpc.IamServiceServicer):
     def SetRole(self, req):
         self.sessions.set_role(req)
         return Empty()
+
+    @service_authorized
+    def SetPublicationRestriction(self, req):
+        return self.sessions.set_publication_restriction(req)
 
     @service_authorized
     def WithdrawMedicalConsent(self, req):

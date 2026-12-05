@@ -264,7 +264,17 @@ func (c *Client) Send(ctx context.Context, l *service.Login, key, action, id str
 		return service.OperationKey{}, unavailable()
 	}
 	kind := b.Kind
-	if action != "create" {
+	savedEntity, saved, err := c.Commands.ReservedEntity(l.Actor.ID, key)
+	if err != nil {
+		return service.OperationKey{}, unavailable()
+	}
+	if saved && savedEntity != "knowledge_article" && savedEntity != "doctor_route" {
+		return service.OperationKey{}, models.Fail(models.Conflict, "IDEMPOTENCY_KEY_REUSED")
+	}
+	if !saved && l.PublicationRestriction.Active && role == "editor" {
+		return service.OperationKey{}, models.Fail(models.Forbidden, "PUBLICATION_BANNED")
+	}
+	if action != "create" && !saved {
 		// Kind is immutable and the first revision survives deletion. Resolve only
 		// identity here; Content must persist the outcome of an expected-version conflict.
 		r, e := c.Revision(ctx, l, id, 1)
@@ -276,6 +286,9 @@ func (c *Client) Send(ctx context.Context, l *service.Login, key, action, id str
 	entity := "knowledge_article"
 	if kind == "doctor_route" {
 		entity = "doctor_route"
+	}
+	if saved && action != "create" {
+		entity = savedEntity
 	}
 	ref := &pb.ArticleReference{ArticleId: id, Version: uint64(v)}
 	cmd := &commands.ContentCommand{}
@@ -297,7 +310,13 @@ func (c *Client) Send(ctx context.Context, l *service.Login, key, action, id str
 	default:
 		return service.OperationKey{}, models.Fail(models.Invalid, "VALIDATION_ERROR")
 	}
-	receipt, e := c.Commands.Submit(ctx, Actor{SubjectID: l.Actor.ID, SessionID: l.SessionID}, key, entity, cmd)
+	check := func() error {
+		if l.PublicationRestriction.Active && role == "editor" {
+			return models.Fail(models.Forbidden, "PUBLICATION_BANNED")
+		}
+		return nil
+	}
+	receipt, e := c.Commands.SubmitChecked(ctx, Actor{SubjectID: l.Actor.ID, SessionID: l.SessionID}, key, entity, cmd, check)
 	if errors.Is(e, ErrUnavailable) {
 		e = unavailable()
 	}

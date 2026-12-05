@@ -28,9 +28,24 @@ type Receipt struct {
 	MaterialID  string `json:"material_id"`
 }
 type IntentJournal interface {
+	FindContentIntent(string, string) (models.ContentIntent, bool, error)
 	PrepareContentIntent(string, string, [32]byte, func() (models.ContentIntent, error)) (models.ContentIntent, error)
 	AcknowledgeContentIntent(string, string, [32]byte) error
 }
+
+// ReservedEntity returns a saved route; it never validates or acknowledges a retry.
+func (s *Sender) ReservedEntity(actor, key string) (string, bool, error) {
+	i, found, err := s.journal.FindContentIntent(actor, key)
+	if err != nil || !found {
+		return "", false, err
+	}
+	var envelope delivery.Metadata
+	if err := json.Unmarshal(i.Header, &envelope); err != nil {
+		return "", false, err
+	}
+	return envelope.Stream, true, nil
+}
+
 type Sender struct {
 	journal    IntentJournal
 	broker     delivery.Broker
@@ -64,6 +79,11 @@ func validID(value string) bool {
 }
 
 func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string, input *pb.ContentCommand) (Receipt, error) {
+	return s.SubmitChecked(ctx, actor, key, entityType, input, nil)
+}
+
+// Check new intents inside the journal reservation; existing receipts stay replayable.
+func (s *Sender) SubmitChecked(ctx context.Context, actor Actor, key, entityType string, input *pb.ContentCommand, check func() error) (Receipt, error) {
 	invalid := func() (Receipt, error) { return Receipt{}, models.Fail(models.Invalid, "VALIDATION_ERROR") }
 	id, err := uuid.Parse(key)
 	if err != nil || id == uuid.Nil || !validID(actor.SubjectID) || !validID(actor.SessionID) || input == nil || input.Metadata != nil ||
@@ -125,6 +145,11 @@ func (s *Sender) Submit(ctx context.Context, actor Actor, key, entityType string
 	}
 	fingerprint := sha256.Sum256(append([]byte(entityType+"\x00"), data...))
 	intent, err := s.journal.PrepareContentIntent(actor.SubjectID, key, fingerprint, func() (models.ContentIntent, error) {
+		if check != nil {
+			if err := check(); err != nil {
+				return models.ContentIntent{}, err
+			}
+		}
 		cid, err := uuid.NewV7()
 		if err != nil {
 			return models.ContentIntent{}, err
