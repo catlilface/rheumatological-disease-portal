@@ -175,8 +175,8 @@ class WorkflowTests(unittest.TestCase):
             secret.write_text(os.environ['AI_TEST_PASSWORD']+'\n')
             def mapped_connection(**kwargs):
                 return connect(**(kwargs|{'port':int(os.environ['AI_TEST_PORT'])}))
-            with patch('services.ai.store.Path',return_value=secret), \
-                 patch('services.ai.store.connect',side_effect=mapped_connection), \
+            with patch('database.Path',return_value=secret), \
+                 patch('database.connect',side_effect=mapped_connection), \
                  patch.dict(os.environ,{'PGHOST':'127.0.0.1'}):
                 with closing(connect_ai()) as db:
                     cursor = db.cursor()

@@ -9,6 +9,7 @@ on:
       - "frontend/src/shared/api/**"
       - "frontend/tests/integration/patient.mjs"
       - "packages/service-runtime/**"
+      - "packages/migrations/**"
       - "contracts/**"
       - "infra/db/**"
       - "infra/bff-delivery.compose.yaml"
@@ -41,6 +42,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 -m unittest discover -s packages/migrations
       - run: make test-db
 
   compose-smoke:
@@ -93,6 +95,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --project packages/service-runtime --locked
+      - run: PYTHONPATH=packages/service-runtime packages/service-runtime/.venv/bin/python -m unittest discover -s packages/service-runtime/tests
       - name: Verify IAM and local Content setup with existing administrators
         run: packages/service-runtime/.venv/bin/python services/iam/tests/run_local.py
       - run: make test-content

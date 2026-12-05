@@ -15,6 +15,8 @@ from uuid import uuid7
 from pg8000.dbapi import connect, DatabaseError, InterfaceError
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+from packages.migrations import up_migrations
 
 
 def docker(*args, env=None):
@@ -49,12 +51,10 @@ def prepare(port, password, app_password, legacy):
         cur.execute('ALTER DEFAULT PRIVILEGES FOR ROLE mis_content_migrator IN SCHEMA public '
                     'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO mis_content_app')
         db.commit()
-    migrations = [ROOT / 'infra/db/common/001_messaging.sql',
-                  *sorted((ROOT / 'services/content/migrations').glob('*.sql'))]
     with closing(connection('mis_content_migrator', migrator_password, 'mis_content')) as db:
         cur = db.cursor()
-        for path in migrations:
-            cur.execute(path.read_text(encoding='utf-8').split('-- migrate:down', 1)[0])
+        for path, sql in up_migrations(ROOT, 'content'):
+            cur.execute(sql)
             if path.name == '002_materials.sql':
                 cur.execute("INSERT INTO materials(id,kind,slug) VALUES (%s,'article','legacy-mis34')", (legacy[0],))
                 cur.execute("INSERT INTO material_versions(material_id,version,title,summary,body_markdown,author_id,status) "

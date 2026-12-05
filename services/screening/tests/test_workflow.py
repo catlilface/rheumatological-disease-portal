@@ -82,6 +82,17 @@ class WorkflowTests(unittest.TestCase):
         self.storage = FailingOutboxStore(self.rules)
         self.workflow = ScreeningWorkflow(self.storage)
 
+    def test_start_uses_workflow_time_for_operation_session_and_event(self):
+        now = datetime(2030, 1, 2, tzinfo=UTC)
+        workflow = ScreeningWorkflow(self.storage, clock=lambda: now)
+        message = start_command()
+        operation = workflow.execute(message)
+        self.assert_succeeded(operation)
+        self.assertEqual(operation.created_at.ToDatetime(UTC), now)
+        self.assertEqual(self.session(operation.resources[0].resource_id).started_at, now)
+        event, = self.events(message)
+        self.assertEqual(event.metadata.occurred_at.ToDatetime(UTC), now)
+
     def assert_succeeded(self, operation):
         self.assertEqual(operation.state, metadata.OPERATION_STATE_SUCCEEDED, operation.error)
 

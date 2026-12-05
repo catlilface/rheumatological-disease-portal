@@ -2,6 +2,7 @@
 set -eu
 
 dbmate_image=ghcr.io/amacneil/dbmate:2.38.2
+owners='iam screening content reporting files ai bff cabinet'
 if [ "${1:-}" = "--pull" ]; then
     exec docker pull "$dbmate_image"
 fi
@@ -26,7 +27,7 @@ if [ "${1:-}" = "--docker" ]; then
         -e DBMATE_HOST=127.0.0.1 \
         -v "$host_root/infra/db:/db:ro" -v "$credentials:/credentials:ro"
 
-    for owner in iam screening content reporting files ai bff cabinet; do
+    for owner in $owners; do
         set -- "$@" -v "$host_root/services/$owner/migrations:/services/$owner/migrations:ro"
     done
 
@@ -36,7 +37,7 @@ if [ "${1:-}" = "--docker" ]; then
     exec docker run "$@" --entrypoint sh "$dbmate_image" /db/migrate.sh
 fi
 
-for owner in iam screening content reporting files ai bff cabinet; do
+for owner in $owners; do
     echo "Migrating mis_$owner"
     PGPASSWORD=$(cat "/credentials/$owner"); export PGPASSWORD
     export DATABASE_URL="postgres://mis_${owner}_migrator@${DBMATE_HOST:-postgres}:5432/mis_${owner}?sslmode=disable&search_path=migration"

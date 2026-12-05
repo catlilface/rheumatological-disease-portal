@@ -17,6 +17,7 @@ from confluent_kafka.admin import AdminClient, NewTopic
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
+from packages.migrations import up_migrations
 from services.content.tests.run_postgres import prepare as prepare_content, docker
 from services.iam.tests.run_local import prepare as prepare_iam
 
@@ -41,8 +42,8 @@ def prepare_bff(port, password, app_password):
                     'GRANT USAGE ON SEQUENCES TO mis_bff_app')
         db.commit()
     with closing(connection('mis_bff_migrator', migrator_password, 'mis_bff')) as db:
-        for path in [ROOT / 'infra/db/common/001_messaging.sql', *sorted((ROOT / 'services/bff/migrations').glob('*.sql'))]:
-            db.cursor().execute(path.read_text(encoding='utf-8').split('-- migrate:down', 1)[0])
+        for _, sql in up_migrations(ROOT, 'bff'):
+            db.cursor().execute(sql)
             db.commit()
 
 
@@ -126,7 +127,7 @@ def main():
             prefix = 'mis34.' + suffix
             for future in admin.create_topics([NewTopic(prefix + '.' + tail, 2, 1) for tail in ('commands', 'events', 'dead')]).values():
                 future.result(timeout=20)
-            env = {**os.environ, 'PYTHONPATH': os.pathsep.join([generated, str(ROOT)]), 'PYTHONUTF8': '1',
+            env = {**os.environ, 'PYTHONPATH': os.pathsep.join([generated, str(ROOT), str(ROOT / 'packages/service-runtime')]), 'PYTHONUTF8': '1',
                    'CONTENT_TEST_PORT': str(port), 'CONTENT_TEST_PASSWORD': app_password,
                    'BFF_TEST_DSN': f'postgres://mis_bff_app:{bff_password}@127.0.0.1:{port}/mis_bff?sslmode=disable',
                    'CONTENT_TEST_LEGACY_MATERIAL': legacy[0],

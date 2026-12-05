@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -75,21 +73,8 @@ func start() error {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	_, here, _, _ := runtime.Caller(0)
-	root := filepath.Join(filepath.Dir(here), "../../../..")
-	files, err := filepath.Glob(filepath.Join(root, "services/bff/migrations/*.sql"))
-	if err != nil {
+	return ApplyMigrations("bff", true, func(up string) error {
+		_, err := db.ExecContext(ctx, up)
 		return err
-	}
-	for _, path := range append([]string{filepath.Join(root, "infra/db/common/001_messaging.sql")}, files...) {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		up, _, _ := strings.Cut(string(b), "-- migrate:down")
-		if _, err = db.ExecContext(ctx, up); err != nil {
-			return fmt.Errorf("%s: %w", filepath.Base(path), err)
-		}
-	}
-	return nil
+	})
 }

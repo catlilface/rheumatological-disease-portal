@@ -18,6 +18,8 @@ from uuid import uuid4
 from pg8000.dbapi import connect, DatabaseError, InterfaceError
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+from packages.migrations import up_migrations
 
 
 def docker(*args, env=None):
@@ -70,11 +72,9 @@ def prepare(port, admin_password, app_password):
         cur.execute('ALTER DEFAULT PRIVILEGES FOR ROLE mis_iam_migrator IN SCHEMA public '
                     'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO mis_iam_app')
         db.commit()
-    paths = [ROOT / 'infra/db/common/001_messaging.sql',
-             *sorted((ROOT / 'services/iam/migrations').glob('*.sql'))]
     with closing(connection('mis_iam_migrator', migrator_password, 'mis_iam')) as db:
-        for path in paths:
-            db.cursor().execute(path.read_text(encoding='utf-8').split('-- migrate:down', 1)[0])
+        for _, sql in up_migrations(ROOT, 'iam'):
+            db.cursor().execute(sql)
             db.commit()
 
 
