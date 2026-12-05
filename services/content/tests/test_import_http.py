@@ -15,7 +15,7 @@ class ImportHTTP(unittest.TestCase):
         delay.start()
         self.addCleanup(delay.stop)
 
-    def fixture(self, status, payload, *, headers=None, origin_status=401):
+    def fixture(self, status, payload, *, headers=None, origin_status=401, truncations=(), chunked=False):
         class Handler(BaseHTTPRequestHandler):
             calls = 0
             requests = []
@@ -43,8 +43,22 @@ class ImportHTTP(unittest.TestCase):
                     return
                 self.send_response(code)
                 for key, value in (headers or {}).items(): self.send_header(key, value)
+                encoded = response.encode() if isinstance(response, str) else json.dumps(response).encode()
+                if self.calls <= len(truncations):
+                    # Advertise a complete body, then close after headers or a
+                    # JSON prefix. Exercise real urllib/http.client framing.
+                    partial = truncations[self.calls - 1]
+                    if chunked:
+                        self.send_header('Transfer-Encoding', 'chunked')
+                    else:
+                        self.send_header('Content-Length', str(len(encoded)))
+                    self.end_headers()
+                    if chunked: self.wfile.write(f'{len(encoded):x}\r\n'.encode())
+                    self.wfile.write(partial)
+                    self.close_connection = True
+                    return
                 self.end_headers()
-                self.wfile.write(response.encode() if isinstance(response, str) else json.dumps(response).encode())
+                self.wfile.write(encoded)
             def log_message(self, *args): pass
         server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         thread = Thread(target=server.serve_forever, daemon=True)
@@ -102,6 +116,36 @@ class ImportHTTP(unittest.TestCase):
         self.assertEqual(caught.exception.code, 'HTTP_503')
         self.assertIn('GET /api/v1/knowledge-base/articles', str(caught.exception))
         self.assertNotIn('private', str(caught.exception))
+
+    def test_truncated_command_receipts_retry_with_the_original_key_and_body(self):
+        for chunked in (False, True):
+            for partial in (b'', b'{"accepted":', b'{"accepted": true}'):
+                with self.subTest(chunked=chunked, partial=partial):
+                    origin, handler = self.fixture(202, {'accepted': True, 'version': 1},
+                        truncations=[partial], chunked=chunked)
+                    result = HttpAPI(origin).request('POST', '/api/v1/content/materials',
+                        key='original-key', body={'content': 'original body'})
+                    self.assertEqual(result, {'accepted': True, 'version': 1})
+                    self.assertEqual(handler.calls, 2)
+                    self.assertEqual(handler.requests[0], handler.requests[1])
+                    self.assertEqual(handler.requests[1][1], 'original-key')
+
+    def test_truncated_read_is_retried(self):
+        origin, handler = self.fixture(200, {'items': []}, truncations=[b'{'])
+        self.assertEqual(HttpAPI(origin).public_list(), {'items': []})
+        self.assertEqual(handler.calls, 2)
+
+    def test_truncated_bodies_obey_retry_limits_without_exposing_partial_data(self):
+        for key, attempts in ((None, 1), ('original-key', 4)):
+            for chunked in (False, True):
+                with self.subTest(key=key, chunked=chunked):
+                    origin, handler = self.fixture(202, {'accepted': True, 'detail': 'x' * 50},
+                        truncations=[b'{"private-password":'] * 4, chunked=chunked)
+                    with self.assertRaises(ImportFailure) as caught:
+                        HttpAPI(origin).request('POST', '/api/v1/content/materials', key=key)
+                    self.assertEqual(caught.exception.code, 'HTTP_UNAVAILABLE')
+                    self.assertEqual(handler.calls, attempts)
+                    self.assertNotIn('private', str(caught.exception))
 
     def test_non_idempotent_writes_and_terminal_responses_are_not_retried(self):
         for method, status, key in (('POST', 503, None), ('PUT', 503, None),

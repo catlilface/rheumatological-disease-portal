@@ -6,6 +6,7 @@ The SQLite file is an import journal only; Content owns all material revisions.
 import argparse
 from contextlib import AbstractContextManager
 from getpass import getpass
+from http.client import IncompleteRead
 from http.cookies import SimpleCookie
 import ipaddress
 import json
@@ -122,6 +123,11 @@ class HttpAPI:
                     # Bounded input; error bodies and token pairs are never logged/persisted.
                     raw = response.read(2 * 1024 * 1024 + 1)
                     if len(raw) > 2 * 1024 * 1024: raise ImportFailure('INVALID_HTTP_RESPONSE')
+                    # read(amount) may return early at EOF without raising for
+                    # Content-Length responses. Check framing before JSON parsing.
+                    expected = response.headers.get('Content-Length')
+                    if expected is not None and len(raw) < int(expected):
+                        raise IncompleteRead(raw, int(expected) - len(raw))
                     if response.status == 204 and not raw: return {}
                     data = json.loads(raw)
                     if not isinstance(data, dict): raise ImportFailure('INVALID_HTTP_RESPONSE')
@@ -134,7 +140,7 @@ class HttpAPI:
             except HTTPError as error:
                 code, transient = 'HTTP_' + str(error.code), error.code in (502, 503, 504)
                 error.close()
-            except (OSError, URLError):
+            except (OSError, URLError, IncompleteRead):
                 code, transient = 'HTTP_UNAVAILABLE', True
             except (ValueError, UnicodeError):
                 raise ImportFailure('INVALID_HTTP_RESPONSE', request=(method, path)) from None
