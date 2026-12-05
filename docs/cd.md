@@ -24,7 +24,7 @@ Release, созданный через `GITHUB_TOKEN`, не запускает �
    скачиваются все используемые образы, включая bootstrap и dbmate.
 6. `docker compose --profile '*' down --remove-orphans` полностью останавливает
    старые сервисы. Команда не удаляет тома.
-7. `make deploy` поднимает PostgreSQL, выполняет bootstrap/миграции и запускает
+7. `make deploy-with-armor` загружает профиль AppArmor `mis-selfhost`, поднимает PostgreSQL, выполняет bootstrap/миграции и запускает
    сервисы с `--no-build --wait`. После успеха атомарно обновляется `current`.
 
 SSH проверяет ключ сервера через `known_hosts`; парольная аутентификация клиента
@@ -67,7 +67,9 @@ Docker не нужен.
 bash infra/cd/test-update.sh --local
 ```
 
-Нужны Docker Compose, Make, OpenSSL и Python 3. Создаёт уникальный временный
+Запускайте на тестовом Linux-хосте с Docker Compose, Make, OpenSSL, Python 3 и
+AppArmor: тест устанавливает и загружает системный профиль `mis-selfhost`, как
+при настоящем развёртывании. Создаёт уникальный временный
 проект `cd-test-*` с двумя Alpine-контейнерами и томом, выполняет два обновления
 через настоящий receiver/restart и проверяет порядок остановки, сохранность
 данных/ключей и отказ скачивания с очисткой старых релизов. В конце удаляет только свой тестовый проект
@@ -100,9 +102,10 @@ sudo install -d -o deploy -g deploy -m 700 /opt/rheumatology-portal
 Проверьте от имени этого пользователя `docker info`, `docker compose version`,
 `make --version`, `python3 --version`, `openssl version`. Хост должен принимать
 SSH от runner и иметь исходящий доступ к GHCR/Docker Hub. HTTPS/reverse proxy
-настраивается существующим способом, отдельно от CD. CD использует обычный
-`deploy.yml`; опциональный AppArmor-вариант `make deploy-with-armor` этим заданием
-не включается автоматически.
+настраивается существующим способом, отдельно от CD. CD всегда вызывает `make deploy-with-armor`: нужен локальный Docker с включённым
+AppArmor и `apparmor_parser`. Пользователь развёртывания должен иметь возможность
+без запроса пароля установить и загрузить профиль `mis-selfhost`. Перехода на
+запуск без AppArmor при ошибке нет.
 
 Первое подключение CD к уже работающей установке требует согласования имени
 Compose-проекта и переноса её **исходного** каталога секретов в `shared/secrets`

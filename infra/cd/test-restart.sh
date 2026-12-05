@@ -9,7 +9,9 @@ mkdir -p "$work/bin" "$work/release" "$work/secrets"
 mkdir -p "$work/release/infra/db"
 cp infra/db/migrate.sh "$work/release/infra/db/migrate.sh"
 touch "$work/release/.env"
-touch "$work/release/deploy.yml"
+touch "$work/release/deploy.yml" "$work/release/deploy.apparmor.yaml"
+mkdir -p "$work/release/infra/apparmor"
+touch "$work/release/infra/apparmor/mis-selfhost"
 touch "$work/release/Makefile"
 
 export CD_TEST_EVENTS="$work/events"
@@ -50,7 +52,8 @@ cat > "$work/bin/make" <<'MOCK'
 set -euo pipefail
 
 for arg; do
-    if [[ "$arg" == deploy ]]; then
+    if [[ "$arg" == deploy ]]; then exit 46; fi
+    if [[ "$arg" == deploy-with-armor ]]; then
         echo start >> "$CD_TEST_EVENTS"
         [[ "$CD_TEST_FAIL_START" == 0 ]] || exit 45
     fi
