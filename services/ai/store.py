@@ -1,16 +1,13 @@
 """Durable completed conversations in mis_ai, serialized across service replicas."""
 from contextlib import closing, contextmanager
 import json
-import os
-from pathlib import Path
 from time import sleep
-from pg8000.dbapi import connect
+from database import connect_service, transaction_cursor
 from .domain import Conversation, Snapshot, Turn
 
 
 def connect_ai():
-    return connect(host=os.environ['PGHOST'],port=5432,database='mis_ai',user='mis_ai_app',timeout=4,
-                   password=Path('/run/secrets/db-password').read_text(encoding='utf-8').strip())
+    return connect_service('ai')
 
 
 class PostgresStore:
@@ -24,20 +21,15 @@ class PostgresStore:
 
     @contextmanager
     def transaction(self, conversation_id, check=lambda:None):
-        with closing(self.connection()) as db, closing(db.cursor()) as cursor:
-            try:
-                cursor.execute("SET LOCAL statement_timeout = '5000ms'")
-                while True:
-                    check()
-                    cursor.execute('SELECT pg_try_advisory_xact_lock(hashtextextended(%s,0))',('ai:'+conversation_id,))
-                    if cursor.fetchone()[0]:
-                        break
-                    sleep(.025)
-                yield Transaction(cursor,conversation_id,self.history_limit)
-                db.commit()
-            except BaseException:
-                db.rollback()
-                raise
+        with transaction_cursor(self.connection) as cursor:
+            cursor.execute("SET LOCAL statement_timeout = '5000ms'")
+            while True:
+                check()
+                cursor.execute('SELECT pg_try_advisory_xact_lock(hashtextextended(%s,0))',('ai:'+conversation_id,))
+                if cursor.fetchone()[0]:
+                    break
+                sleep(.025)
+            yield Transaction(cursor,conversation_id,self.history_limit)
 
 
 class Transaction:

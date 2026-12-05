@@ -37,7 +37,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: postgres
-        image: postgres:18.7-alpine3.23
+        image: postgres:19.0-alpine3.24
         ports:
         - containerPort: 5432
         env:

@@ -8,6 +8,7 @@
 .aws
 file
 
+**/.DS_Store
 **/.env
 **/.env.*
 **/.venv
@@ -24,4 +25,3 @@ file
 
 frontend
 docs
-server/tests

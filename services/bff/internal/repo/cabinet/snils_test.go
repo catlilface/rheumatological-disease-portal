@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -40,20 +38,11 @@ func snilsDatabase(t *testing.T) *pgx.Conn {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close(ctx); admin.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)"); admin.Close(ctx) })
-	_, here, _, _ := runtime.Caller(0)
-	migrations, _ := filepath.Glob(filepath.Join(filepath.Dir(here), "../../../../../services/cabinet/migrations/*.sql"))
-	if len(migrations) == 0 {
-		t.Fatal("cabinet migrations not found")
-	}
-	for _, path := range migrations {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		up, _, _ := strings.Cut(string(raw), "-- migrate:down")
-		if _, err = conn.Exec(ctx, up); err != nil {
-			t.Fatal(err)
-		}
+	if err := testpg.ApplyMigrations("cabinet", false, func(up string) error {
+		_, err := conn.Exec(ctx, up)
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 	return conn
 }

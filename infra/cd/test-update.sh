@@ -38,7 +38,7 @@ cp Makefile "$fixture/release.mk"
 
 cat > "$fixture/deploy.yml" <<'YAML'
 x-service: &service
-  image: ${TEST_IMAGE:-alpine:3.22}
+  image: ${TEST_IMAGE:-alpine:3.25.0}
   environment:
     REVISION: ${REVISION:-old}
   volumes: [data:/data]
@@ -80,7 +80,7 @@ cat > "$fixture/infra/db/migrate.sh" <<'SH'
 #!/bin/sh
 set -eu
 [ "$1" = --pull ]
-exec docker pull alpine:3.22
+exec docker pull alpine:3.25.0
 SH
 export DEPLOY_BUNDLE="$work/bundle.tar.gz"
 tar czf "$DEPLOY_BUNDLE" -C "$fixture" .

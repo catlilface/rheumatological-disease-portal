@@ -18,7 +18,7 @@ container=$(docker run -d --rm --hostname postgres -p 127.0.0.1::5432 \
     -e POSTGRES_PASSWORD_FILE=/run/secrets/postgres-password \
     -v "$MIS_SECRET_DIR/postgres-password:/run/secrets/postgres-password:ro" \
     -v "$MIS_SECRET_DIR/db:/credentials:ro" \
-    -v "$PWD/infra/db/bootstrap.sh:/bootstrap.sh:ro" postgres:18.7-alpine3.23)
+    -v "$PWD/infra/db/bootstrap.sh:/bootstrap.sh:ro" postgres:19.0-alpine3.24)
 attempt=0
 until docker exec "$container" pg_isready -h 127.0.0.1 >/dev/null 2>&1; do
     attempt=$((attempt + 1))

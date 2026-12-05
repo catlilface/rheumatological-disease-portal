@@ -9,6 +9,7 @@ on:
       - "frontend/src/shared/api/**"
       - "frontend/tests/integration/patient.mjs"
       - "packages/service-runtime/**"
+      - "packages/migrations/**"
       - "contracts/**"
       - "infra/db/**"
       - "infra/bff-delivery.compose.yaml"
@@ -40,7 +41,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 -m unittest discover -s packages/migrations
       - run: make test-db
 
   compose-smoke:
@@ -51,8 +53,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.15'
       - name: Verify only the frontend port is published in each stack
@@ -69,7 +71,7 @@ jobs:
           docker compose exec -T iam python -m unittest -v service.tests.test_policy service.tests.test_sessions service.tests.test_bff
           docker compose run --rm --no-deps -v "$PWD/.secrets/portal-tls-v3/bff:/run/test-bff-tls:ro" screening python -m unittest -v service.tests.transport_e2e
           python3 infra/k8s/check-http.py http://127.0.0.1:8080 --via-frontend
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: frontend/.nvmrc
       - name: Patient and moderation journeys in Chrome against the running portal
@@ -90,9 +92,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --project packages/service-runtime --locked
+      - run: PYTHONPATH=packages/service-runtime packages/service-runtime/.venv/bin/python -m unittest discover -s packages/service-runtime/tests
       - name: Verify IAM and local Content setup with existing administrators
         run: packages/service-runtime/.venv/bin/python services/iam/tests/run_local.py
       - run: make test-content
@@ -107,8 +110,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --project packages/service-runtime --locked --group ai --group test
       - run: make test-ai
       - run: make test-ai-container
@@ -126,9 +129,9 @@ jobs:
     env:
       SERVICE: ${{ matrix.service }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: matrix.service == 'bff'
         with:
           go-version-file: services/bff/go.mod
@@ -149,12 +152,10 @@ jobs:
         if: matrix.service == 'bff'
         run: docker build -f services/bff/Dockerfile -t "rheumatology-portal-$SERVICE:ci" .
 
-      # TODO: Подключить проверки остальных доменных сервисов
-      # по мере реализации. Пока собираем их образы на общем runtime, как в Compose.
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: matrix.service == 'documents'
         with:
-          go-version-file: services/bff/go.mod
+          go-version-file: services/documents/go.mod
           cache-dependency-path: services/documents/go.sum
       - name: Test report provenance, grants and PostgreSQL reads
         if: matrix.service == 'documents'

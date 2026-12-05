@@ -3,15 +3,14 @@ from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 import hashlib
 import hmac
-import os
-from pathlib import Path
 import secrets
 import re
 from uuid import UUID, uuid7
 
 from google.protobuf.timestamp_pb2 import Timestamp
 from grpc import StatusCode
-from pg8000.dbapi import connect, DatabaseError
+from database import connect_service
+from pg8000.dbapi import DatabaseError
 
 from contracts.common.v1.metadata_pb2 import ActorContext
 from contracts.grpc.v1 import iam_pb2 as api
@@ -73,8 +72,7 @@ def can_access_document(principal, request):
 
 
 def connect_db():
-    return connect(host=os.environ['PGHOST'], database='mis_iam', user='mis_iam_app', timeout=4,
-                   password=Path('/run/secrets/db-password').read_text().strip())
+    return connect_service('iam')
 
 
 def ts(at):

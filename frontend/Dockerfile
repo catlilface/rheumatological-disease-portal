@@ -1,15 +1,17 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:26.14.0-alpine3.25@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
 
-COPY . .
+COPY index.html tsconfig*.json vite.config.ts ./
+COPY src ./src
+COPY public ./public
 RUN npm run build
 
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.30.8-alpine3.24-slim@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900 AS runtime
 
 # Defaults; override at runtime with --env-file .env or -e
 ENV NGINX_CLIENT_MAX_BODY_SIZE=100m \

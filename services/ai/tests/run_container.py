@@ -42,7 +42,7 @@ def main():
                     '--network-alias',name,*options,image,*command,env=env)
                 containers.append(cid)
                 return cid
-            db = start('postgres','postgres:18.7-alpine3.23','--tmpfs','/var/lib/postgresql',
+            db = start('postgres','postgres:19.0-alpine3.24','--tmpfs','/var/lib/postgresql',
                 '-p','127.0.0.1::5432','-e','POSTGRES_PASSWORD',network=egress,
                 env={**os.environ,'POSTGRES_PASSWORD':password})
             docker('network','connect','--alias','postgres',internal,db)

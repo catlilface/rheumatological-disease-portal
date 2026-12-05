@@ -1,12 +1,11 @@
 """Content's own PostgreSQL: immutable snapshots and atomic inbox/outbox writes."""
 from collections.abc import Callable
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from datetime import UTC
-import os
-from pathlib import Path
 from uuid import UUID
 
-from pg8000.dbapi import Connection, DatabaseError, connect
+from database import connect_service, transaction_cursor
+from pg8000.dbapi import Connection, DatabaseError
 from contracts.common.v1 import content_pb2 as content, metadata_pb2 as meta
 from contracts.events.v1.content_pb2 import ContentEvent
 
@@ -14,8 +13,7 @@ from .domain import KINDS, STATES, OperationReservation, Receipt, Rejected, Revi
 
 
 def connect_content() -> Connection:
-    return connect(host=os.environ['PGHOST'], port=5432, database='mis_content', user='mis_content_app',
-                   password=Path('/run/secrets/db-password').read_text(encoding='utf-8').strip(), timeout=4)
+    return connect_service('content')
 
 
 class PostgresContentStore:
@@ -24,13 +22,8 @@ class PostgresContentStore:
 
     @contextmanager
     def transaction(self):
-        with closing(self._connect()) as connection, closing(connection.cursor()) as cursor:
-            try:
-                yield _PostgresTransaction(cursor)
-                connection.commit()
-            except BaseException:
-                connection.rollback()
-                raise
+        with transaction_cursor(self._connect) as cursor:
+            yield _PostgresTransaction(cursor)
 
     def outbox_events(self) -> tuple[bytes, ...]:
         with self.transaction() as tx:

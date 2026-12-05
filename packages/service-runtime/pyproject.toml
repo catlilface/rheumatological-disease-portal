@@ -3,13 +3,19 @@ name = "rdp-service-runtime"
 version = "0.1.0"
 requires-python = ">=3.15,<3.16"
 dependencies = [
-    "faststream[confluent]",
-    "grpcio-tools",
-    "grpcio-health-checking",
+    "grpcio>=1.86.0",
+    "grpcio-health-checking>=1.86.0",
     "loguru>=0.8.0",
-    "pg8000>=1.31.6",
+    "pg8000>=1.31.8",
+    "protobuf>=7.36.2,<8",
 ]
 
 [dependency-groups]
-ai = ["langgraph>=1.0,<2", "openai>=2,<3"]
-test = ["coverage>=7,<8", "pyyaml>=6,<7"]
+ai = ["langgraph>=1.2.25,<2", "langsmith>=0.16.8,<1", "openai>=3.65.0,<4"]
+dev = ["grpcio-tools>=1.86.0"]
+kafka = ["confluent-kafka>=2.16.2"]
+test = ["coverage>=7.18.0,<8", "pypdf>=7.2.0,<8", "pyyaml>=6.0.4,<7"]
+
+[tool.uv]
+# Local service/test commands generate stubs and import the Kafka workers.
+default-groups = ["dev", "kafka"]
