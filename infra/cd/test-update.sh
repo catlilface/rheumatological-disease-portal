@@ -129,6 +129,20 @@ echo 'OK: volume data and persistent keys survived the update'
 
 before=$("${compose[@]}" ps -q | sort)
 previous=$(readlink "$DEPLOY_PATH/current")
+# Age out the current directory and add obsolete attempts. Retention must keep
+# the running release even when it is outside the five most recent attempts.
+python3 - "$DEPLOY_PATH" <<'PY'
+import os
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+os.utime((root / "current").resolve(), (1, 1))
+for index in range(8):
+    attempt = root / "releases" / f"v0.0.1.obsolete{index}"
+    attempt.mkdir()
+    (attempt / ".env").write_text("SYNTHETIC_OLD_SECRET=old")
+    os.utime(attempt, (100 + index, 100 + index))
+PY
 export TAG_NAME=v0.0.3
 export DEPLOY_ENV_FILE
 DEPLOY_ENV_FILE="TEST_IMAGE=alpine:cd-missing-$(openssl rand -hex 12)"
@@ -141,3 +155,7 @@ fi
 [[ $("${compose[@]}" exec -T one cat /data/sentinel) == persistent-data ]]
 [[ -z $(find "$DEPLOY_PATH/incoming" -mindepth 1 -maxdepth 1 -print) ]]
 echo 'OK: failed image download kept the running version and cleaned incoming files'
+[[ ! -e "$DEPLOY_PATH/releases/v0.0.1.obsolete0" ]]
+[[ -f "$previous/.env" ]]
+[[ $(find "$DEPLOY_PATH/releases" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ') == 6 ]]
+echo 'OK: failed attempt pruned obsolete releases and preserved the current release'

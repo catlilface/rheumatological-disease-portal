@@ -25,7 +25,19 @@ class DeliveryTests(unittest.TestCase):
         self.bin = self.base / "bin"
         self.bin.mkdir()
         docker = self.bin / "docker"
-        docker.write_text("#!/bin/sh\ncat >/dev/null\nexit 0\n")
+        docker.write_text('''#!/usr/bin/env python3
+import json, os, sys
+if os.environ.get("CD_TEST_DOCKER_FAIL") == sys.argv[1]:
+    sys.exit(1)
+containers = json.loads(os.environ.get("CD_TEST_CONTAINERS", "[]"))
+if sys.argv[1:] == ["ps", "--all", "--quiet", "--no-trunc"]:
+    print("\\n".join(item["Id"] for item in containers))
+elif sys.argv[1] == "inspect":
+    assert sys.argv[2:] == [item["Id"] for item in containers]
+    print(json.dumps(containers))
+else:
+    sys.exit(99)
+''')
         docker.chmod(0o755)
         self.env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}"}
         self.env.pop("CD_TEST_FAIL_RESTART", None)
@@ -66,6 +78,89 @@ printf '%s' "$MIS_SECRET_DIR" > "$DEPLOY_DIR/secret-location"
              project, str(self.incoming)],
             env=self.env, capture_output=True, text=True, timeout=15,
         )
+
+    def old_releases(self):
+        releases = []
+        for index in range(12):
+            path = self.root / "releases" / f"v1.6.2.old{index}"
+            path.mkdir(parents=True)
+            (path / ".env").write_text("obsolete-secret")
+            (path / "deploy.log").write_text("old diagnostics")
+            os.utime(path, (100 + index, 100 + index))
+            releases.append(path)
+        return releases
+
+    def test_release_retention_after_success_and_failure(self):
+        # Removing pruning or running it only on success leaks old private files.
+        for fail in (False, True):
+            with self.subTest(failed_restart=fail):
+                self.root = self.base / f"portal-{fail}"
+                self.incoming = self.root / "incoming/cd.test"
+                self.incoming.mkdir(parents=True)
+                self.bundle()
+                old = self.old_releases()
+                outside = self.base / f"outside-{fail}"
+                outside.mkdir()
+                (outside / "keep").write_text("unrelated")
+                link = self.root / "releases/v1.6.2.link"
+                link.symlink_to(outside, target_is_directory=True)
+                unknown = self.root / "releases/manual-backup"
+                unknown.mkdir()
+                self.env["CD_TEST_FAIL_RESTART"] = "1" if fail else "0"
+                result = self.apply()
+                self.assertEqual(result.returncode, 47 if fail else 0, result.stderr)
+                retained = set((self.root / "releases").iterdir())
+                self.assertEqual(retained.intersection(old), set(old[8:]))
+                self.assertEqual(len(retained - {link, unknown}), 5)
+                self.assertTrue(link.is_symlink())
+                self.assertTrue((outside / "keep").is_file())
+                self.assertTrue(unknown.is_dir())
+
+    def test_retention_preserves_current_and_all_container_references(self):
+        self.assertEqual(self.apply().returncode, 0)
+        current = (self.root / "current").resolve()
+        os.utime(current, (1, 1))
+        old = self.old_releases()
+        self.env["CD_TEST_CONTAINERS"] = json.dumps([
+            {"Id": "working", "Config": {"Labels": {
+                "com.docker.compose.project.working_dir": str(old[0])}}, "Mounts": []},
+            {"Id": "config", "Config": {"Labels": {
+                "com.docker.compose.project.config_files": f"{old[1]}/deploy.yml,/elsewhere/override.yml"}}, "Mounts": []},
+            {"Id": "bind", "Config": {"Labels": {}},
+             "Mounts": [{"Type": "bind", "Source": f"{old[2]}/config", "Destination": "/config"}]},
+        ])
+        self.incoming.mkdir()
+        self.bundle()
+        self.env["CD_TEST_FAIL_RESTART"] = "1"
+        result = self.apply()
+        self.assertEqual(result.returncode, 47, result.stderr)
+        self.assertEqual((self.root / "current").resolve(), current)
+        self.assertTrue((current / ".env").is_file())
+        retained = set((self.root / "releases").iterdir())
+        self.assertEqual(retained.intersection(old), set(old[:3] + old[8:]))
+
+    def test_retention_skips_deletion_if_container_inventory_is_unavailable(self):
+        old = self.old_releases()
+        for failure, containers in (("ps", []), ("inspect", [{"Id": "unreadable"}])):
+            with self.subTest(failure=failure):
+                self.incoming.mkdir(exist_ok=True)
+                self.bundle()
+                self.env["CD_TEST_DOCKER_FAIL"] = failure
+                self.env["CD_TEST_CONTAINERS"] = json.dumps(containers)
+                result = self.apply()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Release cleanup skipped", result.stderr)
+                self.assertTrue(all(path.is_dir() for path in old))
+
+    def test_retention_preserves_releases_inside_a_container_bind_mount(self):
+        old = self.old_releases()
+        self.env["CD_TEST_CONTAINERS"] = json.dumps([
+            {"Id": "parent-bind", "Config": {"Labels": {}},
+             "Mounts": [{"Type": "bind", "Source": str(self.root), "Destination": "/portal"}]},
+        ])
+        result = self.apply()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(all((path / ".env").is_file() for path in old))
 
     def test_success_and_retry_keep_secrets_and_private_env(self):
         result = self.apply()
@@ -121,6 +216,7 @@ printf '%s' "$MIS_SECRET_DIR" > "$DEPLOY_DIR/secret-location"
         self.assertFalse(self.incoming.exists())
 
     def test_lock_is_held_until_the_running_restart_finishes(self):
+        old = self.old_releases()
         pause = self.base / "resume"
         env = {**self.env, "CD_TEST_PAUSE": str(pause)}
         first = subprocess.Popen(
@@ -140,6 +236,7 @@ printf '%s' "$MIS_SECRET_DIR" > "$DEPLOY_DIR/secret-location"
             second = self.apply()
             self.assertNotEqual(second.returncode, 0)
             self.assertIn("already running", second.stderr)
+            self.assertTrue(all(path.is_dir() for path in old))
         finally:
             pause.touch()
             stdout, stderr = first.communicate(timeout=10)

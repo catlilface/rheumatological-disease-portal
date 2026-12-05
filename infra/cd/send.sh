@@ -71,7 +71,7 @@ else
     mv "$work/portal-$TAG_NAME.tar.gz" "$work/portal.tar.gz"
 fi
 
-files=("$work/portal.tar.gz" "$work/.env" "$script_dir/apply.sh" "$script_dir/common.sh")
+files=("$work/portal.tar.gz" "$work/.env" "$script_dir/apply.sh" "$script_dir/common.sh" "$script_dir/prune-releases.py")
 if [[ -n "${GH_TOKEN:-}" ]]; then
     : "${GHCR_USER:?Set GHCR_USER}"
     printf '%s' "$GH_TOKEN" > "$work/registry-token"

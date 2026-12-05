@@ -15,9 +15,17 @@ cd_root "$root"
    "${incoming##*/}" =~ ^cd\.[A-Za-z0-9]+$ && -d "$incoming" && ! -L "$incoming" ]] || cd_fail 'Invalid incoming directory'
 
 registry_dir=
+release=
 cleanup() {
     status=$?
     trap - EXIT
+    # A release is created only after acquiring deploy.lock. Keep that lock
+    # through pruning, including on failure, and preserve the deployment result.
+    if [[ -n "$release" ]]; then
+        if ! python3 "$script_dir/prune-releases.py" "$root" "$release"; then
+            echo 'Release cleanup skipped or incomplete; inspect Docker access and release permissions' >&2
+        fi
+    fi
     rm -rf -- "$incoming"
     if [[ -n "$registry_dir" ]]; then rm -rf -- "$registry_dir"; fi
     exit "$status"
