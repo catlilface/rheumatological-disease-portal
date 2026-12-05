@@ -74,6 +74,10 @@ if current.exists():
             raise SystemExit("Persistent secrets are missing; restore them before deployment")
 PY
 
+if ! python3 "$script_dir/prune-incoming.py" "$root" "$incoming"; then
+    echo 'Incoming cleanup skipped or incomplete; inspect upload directory permissions' >&2
+fi
+
 release=$(mktemp -d "$root/releases/$tag.XXXXXXXX")
 python3 - "$incoming/portal.tar.gz" "$release" <<'PY'
 import shutil

@@ -91,6 +91,41 @@ printf '%s' "$MIS_SECRET_DIR" > "$DEPLOY_DIR/secret-location"
             env=self.env, capture_output=True, text=True, timeout=15,
         )
 
+    def abandoned_upload(self, name):
+        directory = self.root / "incoming" / name
+        directory.mkdir()
+        for filename in (".env", "registry-token", "portal.tar.gz"):
+            path = directory / filename
+            path.write_text("synthetic-old-private-data")
+            os.utime(path, (1, 1))
+        os.utime(directory, (1, 1))
+        return directory
+
+    def test_locked_deployment_reaps_only_inactive_receiver_uploads(self):
+        stale = self.abandoned_upload("cd.abandoned")
+        recent = self.abandoned_upload("cd.recent")
+        os.utime(recent, None)
+        uploading = self.abandoned_upload("cd.uploading")
+        os.utime(uploading / "portal.tar.gz", None)
+        unknown = self.abandoned_upload("manual-backup")
+        outside = self.base / "outside"
+        outside.mkdir()
+        (outside / "keep").write_text("unrelated")
+        link = self.root / "incoming/cd.link"
+        link.symlink_to(outside, target_is_directory=True)
+        # An old current attempt still has to execute successfully.
+        for path in [*self.incoming.iterdir(), self.incoming]: os.utime(path, (1, 1))
+        result = self.apply()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(stale.exists())
+        self.assertTrue(recent.is_dir())
+        self.assertTrue(uploading.is_dir())
+        self.assertTrue(unknown.is_dir())
+        self.assertTrue(link.is_symlink())
+        self.assertTrue((outside / "keep").is_file())
+        self.assertFalse(self.incoming.exists())
+        self.assertNotIn("synthetic-old-private-data", result.stdout + result.stderr)
+
     def old_releases(self):
         releases = []
         for index in range(12):
@@ -211,6 +246,7 @@ printf '%s' "$MIS_SECRET_DIR" > "$DEPLOY_DIR/secret-location"
         self.assertNotIn("synthetic-registry-token", result.stdout + result.stderr)
 
     def test_active_lock_rejects_another_deployment(self):
+        abandoned = self.abandoned_upload("cd.abandoned")
         with (self.root / "deploy.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             result = self.apply()
@@ -218,6 +254,7 @@ printf '%s' "$MIS_SECRET_DIR" > "$DEPLOY_DIR/secret-location"
         self.assertIn("already running", result.stderr)
         self.assertFalse((self.root / "current").exists())
         self.assertFalse(self.incoming.exists())
+        self.assertTrue(abandoned.is_dir())
 
     def test_path_traversal_is_rejected(self):
         self.bundle({"../../escape": "unsafe"})
@@ -371,6 +408,59 @@ printf '%s' "$MIS_SECRET_DIR" > "$DEPLOY_DIR/secret-location"
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("DEPLOY_HOST", result.stderr)
                 self.assertNotIn(self.secret.strip(), result.stdout + result.stderr)
+
+    def test_next_sender_reaps_upload_left_after_ssh_disconnected(self):
+        # Execute send.sh and its uploaded receiver, replacing only SSH/SCP.
+        ssh = self.bin / "ssh"
+        ssh.write_text('''#!/usr/bin/env python3
+import os, subprocess, sys
+from pathlib import Path
+if Path(os.environ["CD_TEST_OFFLINE"]).exists():
+    sys.exit(255)
+command = sys.argv[sys.argv.index("cd-target") + 1]
+sys.exit(subprocess.call(["bash", "-c", command]))
+''')
+        ssh.chmod(0o755)
+        scp = self.bin / "scp"
+        scp.write_text('''#!/usr/bin/env python3
+import os, shutil, sys
+from pathlib import Path
+destination = Path(sys.argv[-1].removeprefix("cd-target:"))
+for source in sys.argv[3:-1]:
+    shutil.copy(source, destination / Path(source).name)
+if os.environ.get("CD_TEST_DROP_AFTER_UPLOAD") == "1":
+    Path(os.environ["CD_TEST_OFFLINE"]).touch()
+''')
+        scp.chmod(0o755)
+        key = self.base / "client-key"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)],
+                       check=True, capture_output=True)
+        offline = self.base / "offline"
+        env = {**self.env, "TAG_NAME": "v1.6.2", "DEPLOY_HOST": "test-server", "DEPLOY_PORT": "22",
+               "DEPLOY_USER": "runner", "DEPLOY_PATH": str(self.root), "DEPLOY_PROJECT_NAME": "cd-test",
+               "DEPLOY_SSH_KEY": key.read_text(), "DEPLOY_KNOWN_HOSTS": "synthetic-known-host",
+               "DEPLOY_ENV_FILE": self.secret, "DEPLOY_BUNDLE": str(self.incoming / "portal.tar.gz"),
+               "GH_TOKEN": "synthetic-registry-token", "GHCR_USER": "test-user",
+               "CD_TEST_OFFLINE": str(offline), "CD_TEST_DROP_AFTER_UPLOAD": "1"}
+        failed = subprocess.run(["bash", str(CD / "send.sh")], env=env,
+                                capture_output=True, text=True, timeout=15)
+        self.assertEqual(failed.returncode, 255, failed.stderr)
+        abandoned = [path for path in self.incoming.parent.iterdir() if path != self.incoming]
+        self.assertEqual(len(abandoned), 1)
+        orphan = abandoned[0]
+        self.assertEqual((orphan / ".env").read_text(), self.secret + "\n")
+        self.assertTrue((orphan / "registry-token").is_file())
+        for path in [*orphan.iterdir(), orphan]: os.utime(path, (1, 1))
+        offline.unlink()
+        env.pop("CD_TEST_DROP_AFTER_UPLOAD")
+        recovered = subprocess.run(["bash", str(CD / "send.sh")], env=env,
+                                   capture_output=True, text=True, timeout=15)
+        self.assertEqual(recovered.returncode, 0, recovered.stderr)
+        self.assertFalse(orphan.exists())
+        self.assertTrue((self.root / "current/.env").is_file())
+        for result in (failed, recovered):
+            self.assertNotIn("synthetic-registry-token", result.stdout + result.stderr)
+            self.assertNotIn(self.secret.strip(), result.stdout + result.stderr)
 
 
 if __name__ == "__main__":
