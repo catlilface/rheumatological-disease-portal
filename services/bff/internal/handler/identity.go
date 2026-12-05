@@ -31,7 +31,7 @@ func (x credentials) Validate() error {
 }
 
 func principal(l *service.Login) models.Principal {
-	return models.Principal{Kind: l.Actor.Kind, Roles: l.Roles, SessionID: l.SessionID, SessionExpiresAt: l.Expires}
+	return models.Principal{Kind: l.Actor.Kind, Roles: l.Roles, SessionID: l.SessionID, SessionExpiresAt: l.Expires, HasMedicalConsent: l.Actor.Consent}
 }
 
 func sessionCookies(c *call, l *service.Login) {
@@ -106,6 +106,19 @@ func (a *API) identity() {
 		c.status = http.StatusNoContent
 		return nil, nil
 	})
+	a.on(opAcceptMedicalConsent, registered, bind(func(c *call, consent models.MedicalConsent) (any, error) {
+		if !consent.Accepted {
+			return nil, invalid("body.accepted")
+		}
+		if consent.Version != service.PolicyVersion {
+			return nil, models.Fail(models.Invalid, "CONSENT_VERSION_MISMATCH")
+		}
+		if err := a.auth.AcceptConsent(c.ctx, c.accessCookie, consent.Version); err != nil {
+			return nil, err
+		}
+		c.status = http.StatusNoContent
+		return nil, nil
+	}))
 	a.on(opWithdrawMedicalConsent, registered, func(c *call) (any, error) {
 		c.status = http.StatusNoContent
 		return nil, a.auth.WithdrawConsent(c.ctx, c.accessCookie)

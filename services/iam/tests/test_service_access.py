@@ -196,7 +196,11 @@ class ServiceAccess(unittest.TestCase):
         req.action, req.resource.resource_type = 'issueDoctorLink', 'doctor_report'
         grant = api.ShareOwnerRequest(owner_id=patient.principal.actor.subject_id,
             report_id=req.resource.resource_id, share_id=str(uuid7()))
-        self.assertTrue(docs.CheckReportCommandAccess(req, timeout=5).allowed)
+        issued = docs.CheckReportCommandAccess(req, timeout=5)
+        self.assertTrue(issued.allowed)
+        self.assertGreater(issued.consent_generation, 0)
+        self.assertFalse(docs.CheckShareOwner(grant, timeout=5).allowed)
+        grant.consent_generation = issued.consent_generation
         self.assertTrue(docs.CheckShareOwner(grant, timeout=5).allowed)
         renderer = self.client('reporting')
         self.assertFalse(renderer.CheckReportCommandAccess(req, timeout=5).allowed)
@@ -211,6 +215,14 @@ class ServiceAccess(unittest.TestCase):
         self.iam.withdraw_consent(patient.access_token)
         self.assertFalse(docs.CheckReportCommandAccess(req, timeout=5).allowed)
         self.assertFalse(docs.CheckShareOwner(grant, timeout=5).allowed)
+        self.iam.accept_consent(patient.access_token, 'demo-medical-v1')
+        self.assertFalse(docs.CheckShareOwner(grant, timeout=5).allowed)
+        new_link = docs.CheckReportCommandAccess(req, timeout=5)
+        self.assertTrue(new_link.allowed)
+        self.assertGreater(new_link.consent_generation, grant.consent_generation)
+        grant.share_id = str(uuid7())
+        grant.consent_generation = new_link.consent_generation
+        self.assertTrue(docs.CheckShareOwner(grant, timeout=5).allowed)
         self.iam.end(patient.access_token)
         self.assertFalse(docs.CheckReportCommandAccess(req, timeout=5).allowed)
 

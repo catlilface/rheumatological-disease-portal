@@ -77,6 +77,19 @@ class BrowserIdentity(unittest.TestCase):
             self.request('GET', report + '/pdf', 403, cookie=jar['portal_session'].value)
             self.request('POST', '/reports', 403, data=spec, cookie=jar['portal_session'].value)
 
+        policy, _ = self.request('GET', '/auth/medical-data-policy', 200)
+        headers = {'X-Portal-Session': principal['session_id']}
+        self.assertFalse(self.request('GET', '/auth/session', 200, cookie=first['portal_session'].value)[0]['has_medical_consent'])
+        error, _ = self.request('PUT', '/me/medical-data-consent', 422, cookie=first['portal_session'].value,
+                                headers=headers, data={'accepted': True, 'version': 'old-version'})
+        self.assertEqual(error['code'], 'CONSENT_VERSION_MISMATCH')
+        self.request('PUT', '/me/medical-data-consent', 204, cookie=first['portal_session'].value,
+                     headers=headers, data={'accepted': True, 'version': policy['version']})
+        for jar in (first, second, new_login):
+            self.assertTrue(self.request('GET', '/auth/session', 200, cookie=jar['portal_session'].value)[0]['has_medical_consent'])
+            self.request('GET', '/me/onboarding', 200, cookie=jar['portal_session'].value)
+            self.assertTrue(self.request('GET', report + '/pdf', 200, cookie=jar['portal_session'].value)[0].startswith(b'%PDF-'))
+
     def test_cabinet_form_is_bound_to_the_session_that_loaded_it(self):
         account = {'email': f'{uuid4()}@example.test', 'password': secrets.token_urlsafe(18)}
         old, _ = self.request('POST', '/auth/registrations', 201, data={**account, 'medical_data_consent': {'version': 'demo-medical-v1', 'accepted': True}})

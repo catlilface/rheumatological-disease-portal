@@ -99,6 +99,20 @@ try {
   await page.getByLabel('Дата начала').fill('2026-01-01')
   await page.getByRole('button', { name: 'Сохранить препарат' }).click()
   await medicationDose.waitFor()
+  await page
+    .getByRole('checkbox', { name: /Подтверждаю отзыв согласия/ })
+    .check()
+  await page.getByRole('button', { name: 'Отозвать согласие' }).click()
+  await page
+    .getByRole('heading', { name: 'Согласие на обработку медицинских данных' })
+    .waitFor()
+  await page
+    .getByRole('checkbox', {
+      name: 'Я согласен на обработку медицинских данных',
+    })
+    .check()
+  await page.getByRole('button', { name: 'Подтвердить согласие' }).click()
+  await patientName.waitFor()
   await page.getByRole('link', { name: 'Результат 1, версия 1' }).waitFor()
   assert(
     (await context.cookies()).some(

@@ -4,7 +4,7 @@ import { adminPath } from '@shared/adminRoute'
 import { AccountDirectory } from './AccountDirectory'
 import { SiteSettings } from './SiteSettings'
 import { SurveyPublication } from './SurveyPublication'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { AccountAuth, AccountAuthSkeleton } from '@features'
 import { bff, BffError } from '@shared/api/client'
 import type { Principal } from '@shared/api/contracts'
@@ -16,9 +16,68 @@ import { CreateReport } from '../../features/reports/Reports'
 import { PatientData } from './PatientData'
 import { EditorialDesk } from './EditorialDesk'
 
+function MedicalConsent({ session }: { session: string }) {
+  const policy = useBffQuery(bff.medicalDataPolicy)
+  const action = useBffCommand<void>()
+  const [policyChanged, setPolicyChanged] = useState(false)
+
+  async function submit(version: string) {
+    let stale = false
+    await action.run(async (signal) => {
+      try {
+        await bff.acceptMedicalConsent(session, version, signal)
+      } catch (error) {
+        if (
+          !(error instanceof BffError) ||
+          error.code !== 'CONSENT_VERSION_MISMATCH'
+        )
+          throw error
+        if (signal.aborted) return
+        stale = true
+        setPolicyChanged(true)
+        policy.reload()
+      }
+    }, false)
+    if (stale) action.reset()
+  }
+
+  return (
+    <>
+      <h2>{t('cabinet.medicalConsent')}</h2>
+      <p>{t('cabinet.consentRequired')}</p>
+      {policyChanged && <p role="status">{t('auth.consentChanged')}</p>}
+      {policy.state.status === 'success' ? (
+        <form
+          className="portal-flow"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (policy.state.status === 'success') {
+              void submit(policy.state.data.version)
+            }
+          }}
+        >
+          <p>{policy.state.data.text}</p>
+          <a href={policy.state.data.document_url}>
+            {t('cabinet.consentDocument')}
+          </a>
+          <label>
+            <input type="checkbox" required /> {t('cabinet.acceptConsent')}
+          </label>
+          <button disabled={action.busy}>{t('cabinet.saveConsent')}</button>
+        </form>
+      ) : (
+        <RequestStatus {...policy.state} onRetry={policy.reload} />
+      )}
+      <RequestStatus {...action.state} />
+    </>
+  )
+}
+
 function useCabinetSession() {
   const { state, reload } = useBffQuery(bff.principal)
   const session = state.status === 'success' ? state.data.session_id : undefined
+  const consent =
+    state.status === 'success' ? state.data.has_medical_consent : undefined
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -27,7 +86,12 @@ function useCabinetSession() {
       if (document.visibilityState === 'hidden') return
       void bff.principal(signal).then(
         (current) => {
-          if (!signal.aborted && session !== current.session_id) reload()
+          if (
+            !signal.aborted &&
+            (session !== current.session_id ||
+              consent !== current.has_medical_consent)
+          )
+            reload()
         },
         () => {
           if (!signal.aborted && session !== undefined) reload()
@@ -42,7 +106,7 @@ function useCabinetSession() {
       controller.abort()
       unsubscribe()
     }
-  }, [session, reload])
+  }, [session, consent, reload])
   return { state, reload }
 }
 
@@ -141,7 +205,9 @@ function SignedInCabinet({ principal }: { principal: Principal }) {
         </button>
       }
     >
-      {principal.roles.includes('patient') ? (
+      {principal.roles.includes('patient') && !principal.has_medical_consent ? (
+        <MedicalConsent session={principal.session_id} />
+      ) : principal.roles.includes('patient') ? (
         <>
           <CreateReport session={principal.session_id} />
           <PatientData

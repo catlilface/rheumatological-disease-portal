@@ -38,8 +38,9 @@ const (
 )
 
 type Actor struct {
-	ID, Kind string
-	Consent  bool
+	ID, Kind           string
+	Consent            bool
+	ConsentRevocations uint64
 }
 
 func (a *Actor) RequireRegistered() error {
@@ -64,6 +65,7 @@ func (a *Actor) WithdrawConsent() error {
 		return Fail(Forbidden, "PATIENT_REQUIRED")
 	}
 	a.Consent = false
+	a.ConsentRevocations++
 	return nil
 }
 

@@ -23,8 +23,9 @@ type MedicalConsent struct {
 }
 
 type Principal struct {
-	SessionID        string    `json:"session_id"`
-	Kind             string    `json:"kind"`
-	Roles            []string  `json:"roles"`
-	SessionExpiresAt time.Time `json:"session_expires_at"`
+	HasMedicalConsent bool      `json:"has_medical_consent"`
+	SessionID         string    `json:"session_id"`
+	Kind              string    `json:"kind"`
+	Roles             []string  `json:"roles"`
+	SessionExpiresAt  time.Time `json:"session_expires_at"`
 }

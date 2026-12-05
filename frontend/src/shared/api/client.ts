@@ -441,6 +441,20 @@ export function createBffClient(
       )
       await request(path, signal, { ...init, method: 'PUT' })
     },
+    async acceptMedicalConsent(
+      session: string,
+      version: string,
+      signal: AbortSignal,
+    ) {
+      const { path, init } = post(
+        '/me/medical-data-consent',
+        { accepted: true, version },
+        undefined,
+        session,
+      )
+      await request(path, signal, { ...init, method: 'PUT' })
+      notifySessionChange(true)
+    },
     async withdrawConsent(session: string, signal: AbortSignal) {
       await request(prefix + '/me/medical-data-consent', signal, {
         method: 'DELETE',

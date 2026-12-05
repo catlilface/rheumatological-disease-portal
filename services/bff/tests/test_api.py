@@ -122,6 +122,9 @@ async def test_screening_result_and_explanation_are_linked(api):
     rp = '/results/{result_id}/versions/{version}'.format(**session['result'])
     early = (await api.get(BASE + rp)).json()
     assert early['red_flag_codes'] == ['В1'] and early['score'] is None
+    ids = await success(api, 'POST', '/reports', json={'kind': 'screening', 'result': session['result']})
+    guest_pdf = await api.get(BASE + '/reports/' + ids['report'] + '/pdf')
+    assert guest_pdf.status_code == 200 and guest_pdf.content.startswith(b'%PDF-')
     await success(api, 'POST', path + '/continuations', json={'expected_session_version': 2})
     version = 3
     for block in survey['blocks']:
@@ -214,6 +217,17 @@ async def test_doctor_report_and_revocable_link(api):
     session = (await api.get(BASE + '/auth/session')).json()['session_id']
     assert (await api.delete(BASE + '/me/medical-data-consent', headers={'X-Portal-Session': session})).status_code == 204
     assert (await api.get(report['download_url'])).status_code == 403
+    assert (await api.post(BASE + '/shared-reports/download', json={'token': link['url'].split('#')[1]})).status_code == 410
+
+    policy = (await api.get(BASE + '/auth/medical-data-policy')).json()
+    consent = {'accepted': True, 'version': policy['version']}
+    headers = {'X-Portal-Session': session}
+    stale = await api.put(BASE + '/me/medical-data-consent', json={**consent, 'version': 'old-version'}, headers=headers)
+    assert stale.status_code == 422
+    assert stale.json()['code'] == 'CONSENT_VERSION_MISMATCH'
+    assert (await api.put(BASE + '/me/medical-data-consent', json=consent, headers=headers)).status_code == 204
+    assert (await api.get(BASE + '/auth/session')).json()['has_medical_consent']
+    assert (await api.get(report['download_url'])).content == pdf.content
     assert (await api.post(BASE + '/shared-reports/download', json={'token': link['url'].split('#')[1]})).status_code == 410
 
 
