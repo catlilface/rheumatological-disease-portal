@@ -65,6 +65,7 @@ export const ru = {
   'community.signIn': 'Войти, чтобы участвовать',
   'community.replies': 'Ответы',
   'community.reason': 'Причина',
+  'community.optionalReason': 'Причина (необязательно)',
   'community.empty': 'Здесь пока нет записей.',
   'community.newTopic': 'Предложить тему',
   'community.reply': 'Предложить ответ',

@@ -1230,7 +1230,7 @@ paths:
       tags: [Модерация]
       operationId: moderateContent
       summary: Принять решение
-      description: Модератор указывает версию обращения и причину решения. Публикацию можно одобрить или отклонить; по жалобе — скрыть материал или отклонить жалобу.
+      description: Модератор указывает версию обращения. Причину решения можно не указывать. Публикацию можно одобрить или отклонить; по жалобе — скрыть материал или отклонить жалобу.
       parameters: *communityCommand
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/Decision'}}}}
       responses:
@@ -1239,6 +1239,6 @@ paths:
         '401': *session401
         '403': {description: 'Требуются доверенный `Origin` и `X-Portal-Request` со значением `1` (`BROWSER_REQUEST_DENIED`). Гостю нужна регистрация (`REGISTRATION_REQUIRED`), остальным пользователям — права модератора (`MODERATOR_REQUIRED`).', content: *errorBody}
         '409': *key409
-        '422': {description: 'Проверьте UUID обращения и ключа, допустимое значение `action`, причину и положительный `expected_version` (`VALIDATION_ERROR`).', content: *errorBody}
+        '422': {description: 'Проверьте UUID обращения и ключа, допустимое значение `action`, длину причины (до 500 символов) и положительный `expected_version` (`VALIDATION_ERROR`).', content: *errorBody}
         '500': *internal500
         '503': *command503

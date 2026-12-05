@@ -51,10 +51,10 @@ function ActionForm({
     </form>
   )
 }
-const reason = (
+const reasonField = (required: boolean) => (
   <label>
-    {t('community.reason')}
-    <textarea name="reason" maxLength={500} required />
+    {t(required ? 'community.reason' : 'community.optionalReason')}
+    <textarea name="reason" maxLength={500} required={required} />
   </label>
 )
 function Message({
@@ -96,7 +96,7 @@ function Message({
               )
             }
           >
-            {reason}
+            {reasonField(true)}
           </ActionForm>
         </details>
       )}
@@ -257,7 +257,7 @@ function Moderation({ session, offset }: { session: string; offset: number }) {
                   ))}
                 </select>
               </label>
-              {reason}
+              {reasonField(false)}
             </ActionForm>
           </li>
         ))}

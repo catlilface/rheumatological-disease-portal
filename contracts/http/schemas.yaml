@@ -405,5 +405,5 @@ $defs:
   Decision:
     type: object
     additionalProperties: false
-    required: [action, reason, expected_version]
-    properties: {action: {enum: [approve, reject, hide, dismiss]}, reason: *reason, expected_version: *version}
+    required: [action, expected_version]
+    properties: {action: {enum: [approve, reject, hide, dismiss]}, reason: {type: string, maxLength: 500}, expected_version: *version}
