@@ -28,11 +28,15 @@ import (
 
 type readServer struct {
 	api.UnimplementedContentQueryServiceServer
-	total   *uint64
-	article *pb.Article
+	total     *uint64
+	article   *pb.Article
+	readError error
 }
 
 func (s *readServer) GetArticle(ctx context.Context, r *api.GetArticleRequest) (*pb.Article, error) {
+	if s.readError != nil {
+		return nil, s.readError
+	}
 	if s.article != nil {
 		if !proto.Equal(r.Article, s.article.Reference) {
 			return nil, status.Error(codes.NotFound, "revision absent")
@@ -43,6 +47,46 @@ func (s *readServer) GetArticle(ctx context.Context, r *api.GetArticleRequest) (
 		return nil, status.Error(codes.NotFound, "revision absent")
 	}
 	return &pb.Article{Reference: r.Article, Content: &pb.ArticleBody{Kind: pb.MaterialKind_MATERIAL_KIND_ARTICLE}, Status: pb.ReviewStatus_REVIEW_STATUS_DRAFT}, nil
+}
+
+func TestBannedEditorDeniesBeforeReadAndReplaysAcknowledgedEditorialIntent(t *testing.T) {
+	server := &readServer{}
+	client := testClient(t, server)
+	journal, err := archive.Open(testpg.DSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer journal.Close()
+	broker := &acknowledgedBroker{}
+	client.Commands, err = NewSender(journal, broker, "test.content.commands", []byte("0123456789abcdef0123456789abcdef"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := &service.Login{Actor: &models.Actor{ID: uuid.Must(uuid.NewV7()).String()}, SessionID: uuid.Must(uuid.NewV7()).String(), Roles: []string{"editor"}}
+	id, key := uuid.Must(uuid.NewV7()).String(), uuid.NewString()
+	first, err := client.Send(context.Background(), login, key, "submit", id, 1, models.ContentBody{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	login.PublicationRestriction.Active = true
+	server.readError = status.Error(codes.NotFound, "absent")
+	for _, action := range []string{"update", "submit"} {
+		_, err := client.Send(context.Background(), login, uuid.NewString(), action, id, 1, models.ContentBody{})
+		var problem *models.Problem
+		if !errors.As(err, &problem) || problem.Code != "PUBLICATION_BANNED" {
+			t.Fatalf("resource read hid ban: %v", err)
+		}
+	}
+	server.readError = status.Error(codes.Unavailable, "offline")
+	replay, err := client.Send(context.Background(), login, key, "submit", id, 1, models.ContentBody{})
+	if err != nil || replay != first || len(broker.records) != 1 {
+		t.Fatalf("read outage prevented receipt replay: %v", err)
+	}
+	_, err = client.Send(context.Background(), login, key, "submit", id, 2, models.ContentBody{})
+	var problem *models.Problem
+	if !errors.As(err, &problem) || problem.Code != "IDEMPOTENCY_KEY_REUSED" {
+		t.Fatalf("replay lost payload validation: %v", err)
+	}
 }
 func (s *readServer) GetCurrentArticle(ctx context.Context, r *api.GetCurrentArticleRequest) (*pb.Article, error) {
 	if s.article == nil || r.ArticleId != s.article.Reference.ArticleId {

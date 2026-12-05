@@ -6,7 +6,8 @@ info:
     Проект контракта для фронтенда. Ответы — JSON (snake_case) или PDF, транспорт — HTTPS.
     По умолчанию требуется действующая сессия. Для скрининга достаточно гостевой;
     В MVP доступны регистрация, вход, отзыв согласия, кабинет пациента, скрининг, собственные результаты и PDF,
-    статусы своих операций, библиотека и маршрут к врачу. Форум, ссылки для врача и модерация — только тестовый мок.
+    статусы своих операций, библиотека и маршрут к врачу. Форум и модерация используют Content, Kafka и IAM;
+    управление баном требует admin. Изолированный тестовый мок не заменяет эти сервисы.
     Для чужого частного ресурса возвращается 404. Для медицинских данных ЛК требуется
     действующее согласие. Данные, секреты и статусы операций не кешируются (no-store).
     В разделе Responses каждой операции указаны её HTTP-коды. У ошибки JSON есть `code`, `message` и `request_id`.
@@ -76,7 +77,7 @@ components:
       description: Нет доверенного `Origin` или `X-Portal-Request` не равен `1` (`BROWSER_REQUEST_DENIED`); запрос отправил гость (`REGISTRATION_REQUIRED`) или нет учётной записи пациента с действующим согласием (`CONSENT_REQUIRED`).
       content: *errorBody
     ForumWriteDenied: &forum403
-      description: Гость не может отправлять сообщения или жалобы (`REGISTRATION_REQUIRED`). Для записи также нужны доверенный `Origin` и `X-Portal-Request` со значением `1` (`BROWSER_REQUEST_DENIED`).
+      description: Гость не может отправлять сообщения или жалобы (`REGISTRATION_REQUIRED`). Запрет публикаций блокирует новые темы и ответы (`PUBLICATION_BANNED`), но не жалобы. Для записи также нужны доверенный `Origin` и `X-Portal-Request` со значением `1` (`BROWSER_REQUEST_DENIED`).
       content: *errorBody
     SessionChanged: &changed409
       description: Сессия формы изменилась (`SESSION_CHANGED`). Перечитайте кабинет, не повторяйте старый ввод.
@@ -478,6 +479,7 @@ paths:
       security: []
       responses:
         '307': {description: Переадресация на файл этой версии}
+        '422': {description: 'Неизвестный slug юридического документа (`VALIDATION_ERROR`).', content: *errorBody}
         '503': *iam503
   /content/site-settings:
     get:
@@ -511,6 +513,7 @@ paths:
       responses:
         '200': {description: 'Публичный файл, не принимает ID медицинских отчётов.', content: {application/pdf: {schema: {type: string, format: binary}}, image/png: {schema: {type: string, format: binary}}}}
         '404': *notOwned404
+        '422': {description: 'Некорректный UUID файла (`VALIDATION_ERROR`).', content: *errorBody}
         '503': *iam503
   /admin/accounts:
     get:
@@ -519,11 +522,28 @@ paths:
       summary: Реестр зарегистрированных пользователей без медицинских данных (admin)
       parameters: [*sessionHint, {$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}, {in: query, name: email, schema: {type: string, maxLength: 254}}, {in: query, name: role, schema: {enum: [patient, editor, admin]}}]
       responses:
-        '200': {description: Только ID и роль. Поиск по email требует точного совпадения., content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/AccountsPage'}}}}
+        '200': {description: 'ID, роль и ограничение публикаций. Поиск по email требует точного совпадения.', content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/AccountsPage'}}}}
         '401': *session401
         '403': *browser403
         '409': *changed409
         '422': *page422
+        '503': *iam503
+  /admin/accounts/{author_id}/publication-restriction:
+    put:
+      tags: [Модерация]
+      operationId: setPublicationRestriction
+      summary: Запретить публикации или снять запрет (admin)
+      description: Не отзывает сессии и не ограничивает остальные функции сервиса. Причина обязательна для обоих действий. Точный повтор возвращает исходный результат без повторного применения действия.
+      parameters: [*csrf, *key, *sessionHint, {in: path, name: author_id, required: true, schema: *id}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/PublicationRestrictionInput'}}}}
+      responses:
+        '200': {description: Сохранённое состояние ограничения., content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/PublicationRestriction'}}}}
+        '400': *write400
+        '401': *session401
+        '403': {description: 'Требуется admin и доверенный браузерный запрос (`ADMIN_REQUIRED`, `BROWSER_REQUEST_DENIED`).', content: *errorBody}
+        '404': *notOwned404
+        '409': {description: 'Собственный/admin аккаунт защищён (`PROTECTED_ACCOUNT`), ключ использован с другим телом (`IDEMPOTENCY_KEY_REUSED`) или сессия формы изменилась (`SESSION_CHANGED`).', content: *errorBody}
+        '422': *key422
         '503': *iam503
   /admin/accounts/{author_id}/content:
     get:
@@ -565,7 +585,7 @@ paths:
         '202': {description: 'Kafka подтвердил приём. Результат и ID материала читайте по status_url. Версия меняется при каждом переходе; устаревшая версия даёт MATERIAL_VERSION_CONFLICT в операции.', headers: *receiptHeaders, content: *receiptBody}
         '400': *write400
         '401': *session401
-        '403': {description: 'Нет роли editor/admin для выбранного действия (EDITORIAL_ROLE_REQUIRED) либо запрос не прошёл браузерную проверку.', content: *errorBody}
+        '403': {description: 'Нет роли editor/admin для выбранного действия (EDITORIAL_ROLE_REQUIRED), запрет на создание/изменение/отправку материала (PUBLICATION_BANNED) либо запрос не прошёл браузерную проверку.', content: *errorBody}
         '404': *notOwned404
         '409': *key409
         '422': {description: 'Неверный UUID, ключ, версия или тело. Превышение лимита размера команды Kafka даёт VALIDATION_ERROR. Уменьшите команду и отправьте её с новым ключом. Поля metadata, author_id, reviewer и status запрещены.', content: *errorBody}
@@ -1162,6 +1182,21 @@ paths:
         '404': &topic404 {description: 'Тема не найдена, ещё не опубликована или была скрыта модератором (`NOT_FOUND`).', content: *errorBody}
         '422': {description: 'Параметр `topic_id` должен быть UUID (`VALIDATION_ERROR`).', content: *errorBody}
         '500': *internal500
+    delete:
+      tags: [Модерация]
+      operationId: deleteTopic
+      summary: Удалить тему из публичного доступа (admin)
+      description: Скрывает тему и ответы без предварительной жалобы. Текст и история сохраняются. Повтор удаления существующей скрытой темы успешен.
+      parameters: *communityCommand
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/ModerationReason'}}}}
+      responses:
+        '202': {description: 'Проверьте status_url; NOT_FOUND — тема отсутствует. Успех означает скрытие темы и её ответов.', headers: *receiptHeaders, content: *receiptBody}
+        '400': *write400
+        '401': *session401
+        '403': {description: Требуются admin и доверенный браузерный запрос., content: *errorBody}
+        '409': *key409
+        '422': *key422
+        '503': *command503
   /community/topics/{topic_id}/posts:
     parameters: [*topicId]
     get:
@@ -1181,17 +1216,34 @@ paths:
       tags: [Форум]
       operationId: submitPost
       summary: Ответить в теме
-      description: Отправляет ответ зарегистрированного участника на проверку. Другие читатели увидят его только после одобрения модератором.
+      description: Публикует ответ зарегистрированного участника без премодерации после успешного исполнения команды. Для пользователя с запретом публикаций возвращает 403 PUBLICATION_BANNED; если бан наложен после приёма, этот код возвращается в исходе операции.
       parameters: *communityCommand
       requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/PostInput'}}}}
       responses:
-        '202': {description: 'Проверьте `status_url`: `NOT_FOUND` означает, что тема не существует, скрыта или ещё не опубликована. Успех означает отправку ответа на модерацию.', headers: *receiptHeaders, content: *receiptBody}
+        '202': {description: 'Проверьте `status_url`: `NOT_FOUND` означает, что тема не существует, скрыта или ещё не опубликована. Успех означает публикацию ответа; resources содержит post без case.', headers: *receiptHeaders, content: *receiptBody}
         '400': *write400
         '401': *session401
         '403': *forum403
         '409': *key409
         '422': {description: 'Неверен UUID темы или ключа; текст ответа пуст, отсутствует или длиннее 4000 символов (`VALIDATION_ERROR`).', content: *errorBody}
         '500': *internal500
+        '503': *command503
+  /community/topics/{topic_id}/posts/{post_id}:
+    parameters: [*topicId, {in: path, name: post_id, required: true, schema: *id}]
+    delete:
+      tags: [Модерация]
+      operationId: deletePost
+      summary: Удалить ответ из публичного доступа (admin)
+      description: Не требует жалобы. Проверяет принадлежность ответа теме. Текст и история сохраняются; повтор удаления существующего скрытого ответа успешен.
+      parameters: *communityCommand
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/ModerationReason'}}}}
+      responses:
+        '202': {description: 'Проверьте status_url; NOT_FOUND — ответ отсутствует или относится к другой теме.', headers: *receiptHeaders, content: *receiptBody}
+        '400': *write400
+        '401': *session401
+        '403': {description: Требуются admin и доверенный браузерный запрос., content: *errorBody}
+        '409': *key409
+        '422': *key422
         '503': *command503
   /community/flags:
     post:

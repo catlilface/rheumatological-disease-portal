@@ -7,7 +7,7 @@
 | `POST /auth/guest-sessions` | Новый `guest`, без email и роли. `Idempotency-Key: <UUID>` не заменяет cookie при повторе. |
 | `POST /auth/registrations` | Email, пароль (12–256 символов), `medical_data_consent: {accepted: true, version: …}` и UUID в `Idempotency-Key`. Версия — из `GET /auth/medical-data-policy`. Создаёт только `patient`, `kind=member` в браузерном контракте; поля `role`/`subject_id` недопустимы. С действующей гостевой cookie сохраняет владельца результатов, отзывает гостевые токены и выдаёт новую сессию. Без доказательства владения данные другого гостя не переносятся. |
 | `POST /auth/session` | Вход зарегистрированного пациента, редактора или администратора по email и паролю. |
-| `GET /auth/session` | Текущая роль из БД, срок сессии. |
+| `GET /auth/session` | Текущая роль из БД, срок сессии, `publication_restriction` (статус запрета публикаций, причина и время). |
 | `POST /auth/session/refresh` | UUID ключ + refresh-cookie; ротация **обеих** cookie с тем же субъектом/семьёй. |
 | `DELETE /auth/session` | Отзыв текущей семьи сессии и очистка cookie. |
 | `DELETE /me/medical-data-consent` | Пациент отзывает согласие во всех сессиях, в том числе будущих. Повтор безопасен. Вход и собственный скрининг остаются доступны; медицинские данные кабинета — нет. |
@@ -69,3 +69,11 @@ docker compose run --rm --no-deps -v "$PWD/.secrets/portal-tls-v2/bff:/run/test-
 ```
 
 Каталог второго клиентского сертификата в команде выше монтируется **только в одноразовый тестовый процесс**, не в рабочий screening. Протоколы: [HTTP](../../contracts/http/bff-v1.openapi.yaml), [gRPC](../../contracts/grpc/v1/iam.proto).
+
+## Запрет публикаций
+
+После миграции `010_publication_restrictions.sql` IAM хранит отдельный бан на написание: `publication_restrictions` — текущее состояние, `publication_restriction_audit` — неизменяемая история и результаты повторов запросов. `blocked_at` и сессии при таком бане не меняются.
+
+Администратор вызывает через BFF `PUT /api/v1/admin/accounts/{author_id}/publication-restriction` с `{active: true/false, reason: "..."}` и `Idempotency-Key`. Причина обязательна (1–500 символов). Синхронный ответ `200` содержит `{active, reason, since}`; после снятия — `false/null/null`. Внутренний RPC `SetPublicationRestriction` доступен только сертификату BFF и повторно проверяет действующую роль admin. Собственный/admin аккаунт защищён (`409 PROTECTED_ACCOUNT`); назначить admin пользователю с действующим баном нельзя. Смена других ролей сохраняет бан. Повтор старого ключа возвращает исходный результат, не применяя действие заново; другое тело с тем же ключом — `409 IDEMPOTENCY_KEY_REUSED`.
+
+Статус выдаётся в Principal, ответах входа/refresh и закрытом каталоге пользователей. Чтение, скрининг, кабинет, PDF и жалобы сохраняют обычные права. Запрещены `submitTopic`, `submitPost`, `createArticle`, `updateArticle`, `submitArticleForReview`; `CheckAccess` и `CheckContentCommandAccess` возвращают `PUBLICATION_BANNED` и записывают причину в аудит. Уже выданное разрешение сохраняет обычный срок до пяти секунд: общей транзакции с Content нет. Автоматического удаления прежних публикаций нет. Обновлять IAM, Content и BFF согласованными версиями после миграций обоих владельцев.

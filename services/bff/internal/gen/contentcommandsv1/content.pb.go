@@ -300,6 +300,7 @@ type CommunityMutation struct {
 	Reason          string                 `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`
 	Decision        string                 `protobuf:"bytes,7,opt,name=decision,proto3" json:"decision,omitempty"`
 	ExpectedVersion uint64                 `protobuf:"varint,8,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
+	ParentTopicId   string                 `protobuf:"bytes,9,opt,name=parent_topic_id,json=parentTopicId,proto3" json:"parent_topic_id,omitempty"` // For deletePost: must match the stored parent.
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -388,6 +389,13 @@ func (x *CommunityMutation) GetExpectedVersion() uint64 {
 		return x.ExpectedVersion
 	}
 	return 0
+}
+
+func (x *CommunityMutation) GetParentTopicId() string {
+	if x != nil {
+		return x.ParentTopicId
+	}
+	return ""
 }
 
 type CreateArticle struct {
@@ -747,7 +755,7 @@ const file_contracts_commands_v1_content_proto_rawDesc = "" +
 	"SiteChange\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12)\n" +
-	"\x10expected_version\x18\x03 \x01(\x04R\x0fexpectedVersion\"\xf2\x01\n" +
+	"\x10expected_version\x18\x03 \x01(\x04R\x0fexpectedVersion\"\x9a\x02\n" +
 	"\x11CommunityMutation\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x1b\n" +
 	"\ttarget_id\x18\x02 \x01(\tR\btargetId\x12\x1f\n" +
@@ -757,7 +765,8 @@ const file_contracts_commands_v1_content_proto_rawDesc = "" +
 	"\x04body\x18\x05 \x01(\tR\x04body\x12\x16\n" +
 	"\x06reason\x18\x06 \x01(\tR\x06reason\x12\x1a\n" +
 	"\bdecision\x18\a \x01(\tR\bdecision\x12)\n" +
-	"\x10expected_version\x18\b \x01(\x04R\x0fexpectedVersion\"\x7f\n" +
+	"\x10expected_version\x18\b \x01(\x04R\x0fexpectedVersion\x12&\n" +
+	"\x0fparent_topic_id\x18\t \x01(\tR\rparentTopicId\"\x7f\n" +
 	"\rCreateArticle\x128\n" +
 	"\acontent\x18\x01 \x01(\v2\x1e.rheuma.content.v1.ArticleBodyR\acontent\x12$\n" +
 	"\vmaterial_id\x18\x02 \x01(\tH\x00R\n" +

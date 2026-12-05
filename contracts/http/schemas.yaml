@@ -58,8 +58,29 @@ $defs:
     properties: {email: *email, password: {type: string, format: password, writeOnly: true, minLength: 12, maxLength: 256}, medical_data_consent: {$ref: '#/$defs/Consent'}}
   Principal:
     type: object
-    required: [kind, roles, session_id, session_expires_at]
-    properties: {session_id: *id, kind: {enum: [guest, member, staff]}, roles: {type: array, maxItems: 1, items: {enum: [patient, editor, admin]}}, session_expires_at: *instant}
+    required: [kind, roles, session_id, session_expires_at, publication_restriction]
+    properties: {session_id: *id, kind: {enum: [guest, member, staff]}, roles: {type: array, maxItems: 1, items: {enum: [patient, editor, admin]}}, session_expires_at: *instant, publication_restriction: {$ref: '#/$defs/PublicationRestriction'}}
+  PublicationRestriction:
+    type: object
+    additionalProperties: false
+    required: [active, reason, since]
+    properties:
+      active: {type: boolean}
+      reason: {type: [string, 'null'], minLength: 1, maxLength: 500}
+      since: {type: [string, 'null'], format: date-time}
+    if: {properties: {active: {const: false}}}
+    then: {properties: {reason: {type: 'null'}, since: {type: 'null'}}}
+    else: {properties: {reason: {type: string}, since: {type: string}}}
+  PublicationRestrictionInput:
+    type: object
+    additionalProperties: false
+    required: [active, reason]
+    properties: {active: {type: boolean}, reason: {type: string, minLength: 1, pattern: '^\s*\S(?:[\s\S]{0,498}\S)?\s*$'}}
+  ModerationReason:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: {reason: {type: string, minLength: 1, pattern: '^\s*\S(?:[\s\S]{0,498}\S)?\s*$'}}
   # Скрининг: порядок блоков/вопросов принадлежит данной редакции анкеты.
   DisclaimerFields:
     type: object
@@ -178,8 +199,8 @@ $defs:
     if: {properties: {field: {enum: [logo, personal-info, user-agreement, medical-advices, ai, account-deletion, cookies]}}}
     then: {required: [file], not: {required: [value]}}
     else: {required: [value], not: {required: [file]}}
-  AccountsPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, role], properties: {id: *id, role: {type: string}}}}}}]}
-  AuthorContentPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, kind, title, body, status], properties: {id: *id, kind: {enum: [article, doctor_route, topic, comment]}, title: {type: string}, body: {type: string}, status: {type: string}}}}}}]}
+  AccountsPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, role, publication_restriction], properties: {id: *id, role: {type: string}, publication_restriction: {$ref: '#/$defs/PublicationRestriction'}}}}}}]}
+  AuthorContentPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, kind, title, body, status], properties: {id: *id, kind: {enum: [article, doctor_route, topic, comment]}, title: {type: string}, body: {type: string}, status: {type: string}, topic_id: *id}}}}}]}
   ReviewQueueEntry:
     type: object
     required: [material_id, title, status]
@@ -399,8 +420,8 @@ $defs:
     properties: {target: {$ref: '#/$defs/Target'}, reason: &reason {type: string, minLength: 1, maxLength: 500}}
   ModerationItem:
     type: object
-    required: [case_id, target, kind, body, version]
-    properties: {case_id: *id, target: {$ref: '#/$defs/Target'}, kind: {enum: [submission, complaint]}, body: *post, title: *title, reason: *reason, version: *version}
+    required: [case_id, target, kind, body, version, author_id]
+    properties: {case_id: *id, target: {$ref: '#/$defs/Target'}, kind: {enum: [submission, complaint]}, body: *post, title: *title, reason: *reason, version: *version, author_id: *id}
   ModerationPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/ModerationItem'}}}}]}
   Decision:
     type: object

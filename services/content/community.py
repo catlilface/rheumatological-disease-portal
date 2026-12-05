@@ -1,4 +1,4 @@
-"""Moderated Community: mutations, decisions and command receipts commit together."""
+"""Topics require approval; replies publish immediately. Mutations and receipts are atomic."""
 from datetime import UTC, datetime, timedelta
 import json
 from uuid import uuid7
@@ -36,9 +36,26 @@ def apply(cur, info, x):
             if not visible(cur, parent, 'topic'):
                 raise Rejected('NOT_FOUND')
         cur.execute('INSERT INTO community_authors(subject_id) VALUES (%s) ON CONFLICT DO NOTHING', (actor,))
-        cur.execute('INSERT INTO community_messages(id,parent,author,title,body) VALUES (%s,%s,%s,%s,%s)',
-                    (mid, parent, actor, title, text(x.body, 4000)))
+        cur.execute('INSERT INTO community_messages(id,parent,author,title,body,published_at) '
+                    'VALUES (%s,%s,%s,%s,%s,CASE WHEN %s THEN clock_timestamp() ELSE NULL END)',
+                    (mid, parent, actor, title, text(x.body, 4000), kind == 'post'))
+        if kind == 'post':
+            return [ref(kind, mid)]
         reason = None
+    elif x.action in ('deleteTopic', 'deletePost'):
+        reason = text(x.reason.strip(), 500)
+        cur.execute('SELECT parent FROM community_messages WHERE id=%s', (x.target_id,))
+        row = cur.fetchone()
+        if row is None or (row[0] is None) != (x.action == 'deleteTopic'):
+            raise Rejected('NOT_FOUND')
+        parent = row[0]
+        if parent is not None and (not uuid7_string(x.parent_topic_id) or str(parent) != x.parent_topic_id):
+            raise Rejected('NOT_FOUND')
+        cur.execute('UPDATE community_messages SET hidden=true WHERE id=%s', (x.target_id,))
+        cur.execute('INSERT INTO community_moderation_actions '
+                    '(operation_id,command_id,message_id,actor_id,action,reason) VALUES (%s,%s,%s,%s,%s,%s)',
+                    (info.operation_id, info.command_id, x.target_id, actor, x.action, reason))
+        return [ref('post' if parent else 'topic', x.target_id)]
     elif x.action == 'flagContent':
         mid, kind, reason = x.target_id, x.target_kind, text(x.reason, 500)
         if not visible(cur, mid, kind):
@@ -55,6 +72,9 @@ def apply(cur, info, x):
         if x.decision not in (('hide', 'dismiss') if complaint else ('approve', 'reject')):
             raise Rejected('INVALID_MODERATION_ACTION')
         if x.decision == 'approve':
+            cur.execute('SELECT hidden FROM community_messages WHERE id=%s', (mid,))
+            if cur.fetchone()[0]:
+                raise Rejected('NOT_FOUND')
             if parent and not visible(cur, parent, 'topic'):
                 raise Rejected('NOT_FOUND')
             cur.execute('UPDATE community_messages SET published_at=clock_timestamp() WHERE id=%s', (mid,))
@@ -90,7 +110,7 @@ def execute(tx, command, authorize, rejection=None):
         check.resource.resource_type, check.resource.resource_id = 'community', x.target_id or info.command_id
         decision = authorize(check)
         if not decision.allowed:
-            raise Rejected('ACCESS_DENIED')
+            raise Rejected('PUBLICATION_BANNED' if decision.reason_code == 'PUBLICATION_BANNED' else 'ACCESS_DENIED')
         expires = decision.expires_at.ToDatetime(UTC)
         if expires > decision.evaluated_at.ToDatetime(UTC) + timedelta(seconds=5) or datetime.now(UTC) >= expires:
             raise TimeoutError('Expired authorization')  # Roll back; retry for a fresh decision.

@@ -8,6 +8,7 @@ type Login struct {
 	Expires, AccessExpires time.Time
 	SessionID              string
 	Roles                  []string
+	PublicationRestriction PublicationRestriction
 }
 
 type Account struct {
@@ -23,8 +24,15 @@ type MedicalConsent struct {
 }
 
 type Principal struct {
-	SessionID        string    `json:"session_id"`
-	Kind             string    `json:"kind"`
-	Roles            []string  `json:"roles"`
-	SessionExpiresAt time.Time `json:"session_expires_at"`
+	SessionID              string                 `json:"session_id"`
+	Kind                   string                 `json:"kind"`
+	Roles                  []string               `json:"roles"`
+	SessionExpiresAt       time.Time              `json:"session_expires_at"`
+	PublicationRestriction PublicationRestriction `json:"publication_restriction"`
+}
+
+type PublicationRestriction struct {
+	Active bool       `json:"active"`
+	Reason *string    `json:"reason"`
+	Since  *time.Time `json:"since"`
 }

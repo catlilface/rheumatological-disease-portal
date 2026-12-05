@@ -17,9 +17,9 @@ def message(row):
 
 
 def moderation(row):
-    cid, mid, parent, title, body, reason = row
+    cid, mid, parent, title, body, reason, author = row
     return dict(case_id=str(cid), target=dict(id=str(mid), kind='post' if parent else 'topic'),
-                version=1, body=body, kind='complaint' if reason else 'submission',
+                version=1, body=body, author_id=str(author), kind='complaint' if reason else 'submission',
                 **({'title': title} if title else {}), **({'reason': reason} if reason else {}))
 
 
@@ -55,7 +55,7 @@ def read(service, request, context):
                 WHERE m.published_at IS NOT NULL AND NOT m.hidden'''
             convert = message
             if action == 'listModerationCases':
-                columns = 'c.id,m.id,m.parent,m.title,m.body,c.reason'
+                columns = 'c.id,m.id,m.parent,m.title,m.body,c.reason,m.author'
                 source = ' FROM community_cases c JOIN community_messages m ON m.id=c.message_id WHERE c.decision IS NULL'
                 order, convert = 'c.id', moderation
             elif action == 'listPosts':

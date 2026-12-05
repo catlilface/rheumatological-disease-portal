@@ -233,12 +233,12 @@ async def test_moderation_visibility(api):
     assert (await api.get(BASE + '/moderation/cases')).json()['total'] == 0
     assert ids['topic'] in {t['topic_id'] for t in (await api.get(BASE + '/community/topics')).json()['items']}
     post = await success(api, 'POST', path + '/posts', json={'body': 'Тестовый ответ'})
-    assert (await api.get(BASE + path + '/posts')).json()['total'] == 0
+    assert (await api.get(BASE + path + '/posts')).json()['total'] == 1
+    assert 'case' not in post
 
     async def decide(case_id, action):
         await success(api, 'PUT', '/moderation/cases/' + case_id + '/decision',
                       json={'action': action, 'reason': 'Мок', 'expected_version': 1})
-    await decide(post['case'], 'approve')
     assert (await api.get(BASE + path + '/posts')).json()['items'][0]['post_id'] == post['post']
     flag = await success(api, 'POST', '/community/flags', json={'target': {'kind': 'topic', 'id': ids['topic']}, 'reason': 'Тест'})
     await decide(flag['case'], 'hide')

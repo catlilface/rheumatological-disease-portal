@@ -130,6 +130,29 @@ func TestAcknowledgedIntentCompactsPayloadAndReplaysReceipt(t *testing.T) {
 	}
 }
 
+func TestBanRejectsNewIntentButReplaysAnAcknowledgedReceipt(t *testing.T) {
+	store, err := archive.Open(testpg.DSN(t))
+	require(t, err)
+	defer store.Close()
+	b := &broker{}
+	sender, err := content.NewSender(store, b, "dev.content.commands.v1", testCommandKey)
+	require(t, err)
+	a, key := actor(), uuid.NewString()
+	receipt, err := sender.Submit(context.Background(), a, key, "knowledge_article", create())
+	require(t, err)
+	deny := func() error { return models.Fail(models.Forbidden, "PUBLICATION_BANNED") }
+	replay, err := sender.SubmitChecked(context.Background(), a, key, "knowledge_article", create(), deny)
+	require(t, err)
+	if replay != receipt || len(b.records) != 1 {
+		t.Fatal("ban changed an acknowledged receipt")
+	}
+	_, err = sender.SubmitChecked(context.Background(), a, uuid.NewString(), "knowledge_article", create(), deny)
+	var problem *models.Problem
+	if !errors.As(err, &problem) || problem.Code != "PUBLICATION_BANNED" || len(b.records) != 1 {
+		t.Fatalf("banned author submitted a new command: %v", err)
+	}
+}
+
 type failingAcknowledgementJournal struct{ *archive.Store }
 
 func (j failingAcknowledgementJournal) AcknowledgeContentIntent(string, string, [32]byte) error {

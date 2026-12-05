@@ -31,7 +31,7 @@ func (x credentials) Validate() error {
 }
 
 func principal(l *service.Login) models.Principal {
-	return models.Principal{Kind: l.Actor.Kind, Roles: l.Roles, SessionID: l.SessionID, SessionExpiresAt: l.Expires}
+	return models.Principal{Kind: l.Actor.Kind, Roles: l.Roles, SessionID: l.SessionID, SessionExpiresAt: l.Expires, PublicationRestriction: l.PublicationRestriction}
 }
 
 func sessionCookies(c *call, l *service.Login) {
@@ -67,6 +67,7 @@ func (c *call) issue(status int, l *service.Login, err error) (any, error) {
 }
 
 func (a *API) identity() {
+	a.publicationRestrictions()
 	a.on(opGetMedicalDataPolicy, public, func(c *call) (any, error) {
 		return map[string]string{
 			"version":      service.PolicyVersion,
@@ -93,7 +94,10 @@ func (a *API) identity() {
 		l, e := a.auth.SignIn(c.ctx, x.Email, x.Password)
 		return c.issue(http.StatusOK, l, e)
 	}))
-	a.on(opGetPrincipal, current, func(c *call) (any, error) { return principal(c.login), nil })
+	a.on(opGetPrincipal, current, func(c *call) (any, error) {
+		c.header.Set("Cache-Control", "no-store")
+		return principal(c.login), nil
+	})
 	a.on(opRefreshSession, public, func(c *call) (any, error) {
 		l, e := a.auth.Rotate(c.ctx, c.refreshCookie, c.id(idempotencyHeader))
 		return c.issue(http.StatusOK, l, e)

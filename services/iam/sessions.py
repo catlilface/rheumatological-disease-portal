@@ -15,7 +15,7 @@ from pg8000.dbapi import connect, DatabaseError
 
 from contracts.common.v1.metadata_pb2 import ActorContext
 from contracts.grpc.v1 import iam_pb2 as api
-from .content_policy import COMMANDS, COMMUNITY_COMMANDS, CONTENT_TYPES, MATERIAL_TYPES, can_access_content
+from .content_policy import COMMANDS, COMMUNITY_COMMANDS, CONTENT_TYPES, MATERIAL_TYPES, can_access_content, publication_banned
 
 ACCESS_TTL = timedelta(hours=168)
 FAMILY_TTL = timedelta(days=30)
@@ -105,8 +105,9 @@ def verify_password_hash(password, encoded):
 
 
 class Denied(Exception):
-    def __init__(self, status=StatusCode.UNAUTHENTICATED):
+    def __init__(self, status=StatusCode.UNAUTHENTICATED, reason=None):
         self.status = status
+        self.reason = reason or status.name
 
 
 def identifier(value, version=None):
@@ -218,6 +219,7 @@ class Authority:
             return tokens
 
     def list_accounts(self, req):
+        from .publication_restrictions import current
         if (not 1 <= req.limit <= 100 or req.offset > 2**63-1 or len(req.email) > 254
                 or (req.role and req.role not in ROLES)):
             raise Denied(StatusCode.INVALID_ARGUMENT)
@@ -240,8 +242,12 @@ class Authority:
             page = api.AccountDirectoryPage(total=cur.fetchone()[0])
             cur.execute("SELECT p.id, coalesce(r.code,'') " + source + ' ORDER BY p.id LIMIT %s OFFSET %s', (*params, req.limit, req.offset))
             for uid, role in cur.fetchall():
-                page.items.add(id=str(uid), role=role)
+                page.items.add(id=str(uid), role=role, publication_restriction=current(cur, uid))
             return page
+
+    def set_publication_restriction(self, req):
+        from .publication_restrictions import set_restriction
+        return set_restriction(self, req)
 
     def set_role(self, req):
         role = next((name for name, value in ROLES.items() if value == req.role), None)
@@ -256,6 +262,10 @@ class Authority:
                 raise Denied(StatusCode.NOT_FOUND)
             if not role or str(row[0]) == actor.actor.subject_id or (role == 'patient' and row[1] != POLICY):
                 raise Denied(StatusCode.INVALID_ARGUMENT)
+            if role == 'admin':
+                cur.execute('SELECT 1 FROM publication_restrictions WHERE subject_id=%s', (row[0],))
+                if cur.fetchone():
+                    raise Denied(StatusCode.FAILED_PRECONDITION, 'PROTECTED_ACCOUNT')
             self.assign(cur, row[0], role)
             cur.execute('UPDATE auth_sessions SET revoked_at=now() WHERE principal_id=%s AND revoked_at IS NULL', (row[0],))
 
@@ -277,6 +287,7 @@ class Authority:
             cur.execute('UPDATE principals SET consent_version=NULL WHERE id=%s', (actor.actor.subject_id,))
 
     def principal(self, cur, subject, session, expires, at):
+        from .publication_restrictions import current
         cur.execute('''SELECT p.kind,r.code,p.consent_version FROM principals p
             LEFT JOIN principal_roles pr ON pr.principal_id=p.id AND pr.revoked_at IS NULL AND pr.expires_at>%s
             LEFT JOIN roles r ON r.id=pr.role_id WHERE p.id=%s AND p.blocked_at IS NULL''', (at, subject))
@@ -285,7 +296,8 @@ class Authority:
             raise Denied()
         return api.Principal(actor=ActorContext(subject_id=str(subject), session_id=str(session)), is_guest=row[0] == 'guest',
                              roles=[] if row[0] == 'guest' else [ROLES[row[1]]], session_expires_at=ts(expires),
-                             has_medical_consent=row[1] == 'patient' and row[2] == POLICY)
+                             has_medical_consent=row[1] == 'patient' and row[2] == POLICY,
+                             publication_restriction=current(cur, subject))
 
     def pair(self, principal, generation, access_end):
         # Recover the current pair for a proven guest retry, without storing bearer secrets.
@@ -388,7 +400,7 @@ class Authority:
             row = cur.fetchone()
             at = self.clock()
             live = row and str(row[0]) == str(subject) and not row[2] and at < min(row[1], row[3])
-            allowed = False
+            allowed, banned = False, False
             if live:
                 try:
                     p = self.principal(cur, subject, session, row[1], at)
@@ -405,11 +417,12 @@ class Authority:
                                                   request.resource_owner_subject_id))
                     else:
                         allowed = can_access(p, request.action, resource.resource_type, str(target), request.resource_owner_subject_id)
+                        banned = publication_banned(p, request.action, resource.resource_type)
                         if audience == 'screening' and not p.is_guest:
                             allowed = allowed and p.has_medical_consent
                 except Denied:
                     pass
-            reason = 'ALLOW' if allowed else ('ACCESS_DENIED' if live else 'ACCESS_REVOKED')
+            reason = 'ALLOW' if allowed else ('PUBLICATION_BANNED' if banned else ('ACCESS_DENIED' if live else 'ACCESS_REVOKED'))
             cur.execute('''INSERT INTO access_audit(subject_id,session_id,resource_type,resource_id,action,allowed,reason_code,evaluated_at,audience)
                  VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
                         (subject, session, resource.resource_type, target, request.action, allowed, reason, at, audience))
@@ -542,7 +555,7 @@ class Authority:
             live = bool(row and str(row[0]) == str(subject) and not row[3] and at < row[2])
             if live and audience == 'screening':
                 live = at < row[4]
-            allowed = False
+            allowed, banned = False, False
             if live:
                 try:
                     principal = self.principal(cur, subject, session, row[2], at)
@@ -574,9 +587,10 @@ class Authority:
                                  or (request.action in COMMUNITY_COMMANDS and resource.resource_type == 'community')
                                  or (request.action == 'publishSiteSetting' and resource.resource_type == 'site_settings' and target == command_id))
                         allowed = within_issue_window and scope and can_access_content(principal, request.action, resource.resource_type, '')
+                        banned = within_issue_window and scope and publication_banned(principal, request.action, resource.resource_type)
                 except Denied:
                     live = False
-            reason = 'ALLOW' if allowed else ('ACCESS_DENIED' if live else 'ACCESS_REVOKED')
+            reason = 'ALLOW' if allowed else ('PUBLICATION_BANNED' if banned else ('ACCESS_DENIED' if live else 'ACCESS_REVOKED'))
             cur.execute('''INSERT INTO access_audit
                 (subject_id,session_id,resource_type,resource_id,action,allowed,reason_code,
                  evaluated_at,audience,command_id,operation_id)

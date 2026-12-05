@@ -16,6 +16,7 @@ service IamService {
   rpc RegisterPatient(RegisterPatientRequest) returns (TokenPair);
   rpc ListAccounts(AccountDirectoryRequest) returns (AccountDirectoryPage);
   rpc SetRole(SetRoleRequest) returns (google.protobuf.Empty);
+  rpc SetPublicationRestriction(SetPublicationRestrictionRequest) returns (PublicationRestriction);
   rpc WithdrawMedicalConsent(AuthenticateRequest) returns (google.protobuf.Empty);
   rpc SignInStaff(SignInStaffRequest) returns (TokenPair);
   rpc RefreshTokens(RefreshTokensRequest) returns (TokenPair);
@@ -77,7 +78,23 @@ message AccountDirectoryRequest {
   string email = 4; // optional exact HMAC lookup, not persisted in readable form
   string role = 5;
 }
-message AccountDirectoryItem { string id = 1; string role = 2; }
+message AccountDirectoryItem {
+  string id = 1;
+  string role = 2;
+  PublicationRestriction publication_restriction = 3;
+}
+message PublicationRestriction {
+  bool active = 1;
+  string reason = 2; // Empty when inactive.
+  google.protobuf.Timestamp since = 3; // Absent when inactive.
+}
+message SetPublicationRestrictionRequest {
+  string access_token = 1;
+  string request_id = 2;
+  string subject_id = 3;
+  bool active = 4;
+  string reason = 5;
+}
 message AccountDirectoryPage { repeated AccountDirectoryItem items = 1; uint64 total = 2; }
 message SetRoleRequest {
   string access_token = 1;
@@ -109,6 +126,7 @@ message Principal {
   repeated UserRole roles = 3;
   google.protobuf.Timestamp session_expires_at = 4;
   bool has_medical_consent = 5;
+  PublicationRestriction publication_restriction = 6;
 }
 
 message CheckAccessRequest {

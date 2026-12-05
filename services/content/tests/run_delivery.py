@@ -54,7 +54,9 @@ def main():
                                                 password=os.environ['CONTENT_TEST_PASSWORD'], timeout=5)
         if '--community' in sys.argv:
             suite = unittest.TestSuite(test_read_transport.ReadTransport(name) for name in (
-                'test_community_revoked_session_at_consumption', 'test_http_bff_commands_and_published_reads'))
+                'test_community_revoked_session_at_consumption',
+                'test_publication_ban_at_consumption_preserves_session_and_original_outcome',
+                'test_http_bff_commands_and_published_reads'))
             return not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
         suite = unittest.defaultTestLoader.loadTestsFromModule(test_go_container_permissions)
         suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(test_kafka))
