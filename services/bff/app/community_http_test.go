@@ -48,7 +48,7 @@ func TestCommunityHTTPFlow(t *testing.T) {
 	get(path, nil, 404)
 	get(path+"/posts", nil, 404)
 	decide := func(op models.Operation, action string, version int, state string) models.Operation {
-		return run("PUT", cases+"/"+op.Resources[1].ID+"/decision", fmt.Sprintf(`{"action":%q,"reason":"Test reason","expected_version":%d}`, action, version), admin, state)
+		return run("PUT", cases+"/"+op.Resources[1].ID+"/decision", fmt.Sprintf(`{"action":%q,"expected_version":%d}`, action, version), admin, state)
 	}
 	if !strings.Contains(get(cases, admin, 200), submit.Resources[1].ID) {
 		t.Fatal("submission missing from queue")

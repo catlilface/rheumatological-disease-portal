@@ -61,7 +61,7 @@ def apply(cur, info, x):
         elif x.decision == 'hide':
             cur.execute('UPDATE community_messages SET hidden=true WHERE id=%s', (mid,))
         cur.execute('''UPDATE community_cases SET decision=%s,decision_reason=%s,decided_by=%s,decided_at=clock_timestamp()
-            WHERE id=%s''', (x.decision, text(x.reason, 500), actor, x.target_id))
+            WHERE id=%s''', (x.decision, text(x.reason, 500) if x.reason else None, actor, x.target_id))
         return [ref('post' if parent else 'topic', mid)]
     else:
         raise Rejected('INVALID_COMMAND')
