@@ -478,6 +478,8 @@ button {
 
 .main {
   flex: 1;
+  min-height: calc(100vh - var(--header-offset));
+  min-height: calc(100dvh - var(--header-offset));
 }
 
 /* While the page is still loading, the footer stays hidden instead of being
