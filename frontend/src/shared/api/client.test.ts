@@ -27,6 +27,35 @@ const signal = new AbortController().signal
 afterEach(() => vi.useRealTimers())
 
 describe('BFF client', () => {
+  it('refreshes an expired session before downloading a patient PDF', async () => {
+    const required = () =>
+      Response.json({ code: 'SESSION_REQUIRED' }, { status: 401 })
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(required())
+      .mockResolvedValueOnce(required())
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        new Response('%PDF-test', {
+          headers: { 'Content-Type': 'application/pdf' },
+        }),
+      )
+
+    const pdf = await createBffClient(fetcher).downloadReport(
+      operationId,
+      signal,
+    )
+
+    expect(await pdf.text()).toBe('%PDF-test')
+    const url = '/api/v1/reports/' + operationId + '/pdf'
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual([
+      url,
+      '/api/v1/auth/session',
+      '/api/v1/auth/session/refresh',
+      url,
+    ])
+  })
+
   it('redeems only via POST body, with no cookies, redirects or cache', async () => {
     const fetcher = vi
       .fn<typeof fetch>()

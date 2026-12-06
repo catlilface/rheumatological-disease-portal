@@ -282,9 +282,8 @@ class Authority:
             actor = self.access(cur, token)
             if list(actor.roles) != [api.USER_ROLE_PATIENT]:
                 raise Denied(StatusCode.PERMISSION_DENIED)
-            cur.execute('''UPDATE principals SET consent_version=%s, consent_generation=consent_generation +
-                CASE WHEN %s::text IS NULL AND consent_version IS NOT NULL THEN 1 ELSE 0 END
-                WHERE id=%s''', (version, version, actor.actor.subject_id))
+            cur.execute('UPDATE principals SET consent_version=%s WHERE id=%s',
+                        (version, actor.actor.subject_id))
 
     def principal(self, cur, subject, session, expires, at):
         cur.execute('''SELECT p.kind,r.code,p.consent_version,p.consent_generation FROM principals p
