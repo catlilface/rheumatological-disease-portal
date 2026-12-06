@@ -63,6 +63,7 @@ func (o *Owner) Read(ctx context.Context, q *pb.CabinetQuery) (*pb.CabinetView, 
 	subject := l.Actor.ID
 	owner := subject
 	action := q.Action
+	var additionalReads []string
 	ref := models.Ref("cabinet", subject)
 	switch action {
 	case "lookupReceipt":
@@ -86,6 +87,10 @@ func (o *Owner) Read(ctx context.Context, q *pb.CabinetQuery) (*pb.CabinetView, 
 				owner = subject
 			}
 		}
+	case "aiClinicalFacts":
+		// The projection combines these existing, independently audited reads.
+		action = "getOnboarding"
+		additionalReads = []string{"listMedications", "listDoses", "listDiaryEntries"}
 	case "doctorSnapshot":
 		action = "requestPdf"
 		if q.FromDate == "" || q.ToDate == "" {
@@ -104,6 +109,18 @@ func (o *Owner) Read(ctx context.Context, q *pb.CabinetQuery) (*pb.CabinetView, 
 	}
 	if e = l.Actor.RequirePatient(); e != nil {
 		return nil, rpcError(e)
+	}
+	for _, read := range additionalReads {
+		deadline, err := o.IAM.Check(ctx, l, read, ref, owner)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		if deadline.Before(until) {
+			until = deadline
+		}
+	}
+	if !time.Now().Before(until) {
+		return nil, rpcError(unavailable())
 	}
 	var raw []byte
 	switch q.Action {
@@ -146,6 +163,8 @@ func projection(c *models.Cabinet, q *pb.CabinetQuery, now time.Time) (any, erro
 	}
 	p := models.Period{From: q.FromDate, To: q.ToDate}
 	switch q.Action {
+	case "aiClinicalFacts":
+		return c.AIClinicalFacts(), nil
 	case "getOnboarding":
 		return c.Onboarding(), nil
 	case "getReminderSettings":

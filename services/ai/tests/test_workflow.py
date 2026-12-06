@@ -61,6 +61,23 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(len(self.get().turns),2)
         self.assertIn(self.req.message,[m['content'] for m in self.model.messages[-1]])
 
+    def test_cabinet_facts_refresh_without_mutating_result_snapshot(self):
+        self.req.patient_facts.update({'cabinet': {'diagnosis': 'Артроз'}})
+        self.chat()
+        followup = self.followup()
+        followup.patient_facts.update({'cabinet': {'diagnosis': 'Подагра'}})
+        self.chat(followup)
+        for messages in (self.model.messages, self.model.relevance_messages):
+            self.assertIn('Артроз', messages[0][1]['content'])
+            self.assertIn('Подагра', messages[1][1]['content'])
+            self.assertNotIn('Артроз', messages[1][1]['content'])
+        self.assertEqual(self.get().snapshot, self.req.snapshot)
+        # BFF re-reads cabinet data on reconnect; the same user intent replays
+        # the committed answer rather than failing or generating it again.
+        self.req.patient_facts.CopyFrom(followup.patient_facts)
+        self.assertEqual(self.chat()[-1]['completed'].revision, 1)
+        self.assertEqual(len(self.model.messages), 2)
+
     def test_off_topic_checks_initial_and_followup_without_persisting_or_generating(self):
         from services.ai.relevance import OFF_TOPIC_REPLY
         self.model.on_topic = False
@@ -104,11 +121,12 @@ class WorkflowTests(unittest.TestCase):
         req.snapshot.CopyFrom(self.req.snapshot)
         req.snapshot.version = 2
         req.snapshot.questionnaire.Clear()
-        req.snapshot.questionnaire.update({'new_fact':True})
+        req.snapshot.questionnaire.update({'weights_version':'new-weights'})
         self.chat(req)
         self.assertEqual(self.get().snapshot.version,2)
         self.assertNotIn(self.req.message,[m['content'] for m in self.model.messages[-1]])
-        self.assertNotIn('stiffness_minutes',str(self.model.messages[-1]))
+        self.assertNotIn('initial-weights', self.model.messages[-1][1]['content'])
+        self.assertIn('new-weights', self.model.messages[-1][1]['content'])
         for mutate in (lambda s:setattr(s,'version',1), lambda s:s.result.update({'score':9}),
                        lambda s:setattr(s,'result_id',str(uuid7()))):
             other = api.ChatRequest()
@@ -211,7 +229,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_oversized_snapshot_and_incomplete_graph_do_not_save_turn(self):
         req = request()
-        req.snapshot.questionnaire.update({'huge':'x'*100000})
+        req.snapshot.result.update({'disclaimer':'x'*100000})
         with self.assertRaises(ServiceError) as caught:
             self.chat(req)
         self.assertEqual(caught.exception.status,grpc.StatusCode.RESOURCE_EXHAUSTED)

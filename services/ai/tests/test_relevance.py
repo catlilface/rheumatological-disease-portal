@@ -1,4 +1,3 @@
-import json
 import os
 import unittest
 from uuid import uuid7
@@ -19,7 +18,7 @@ from services.ai.tests.http_provider import provider_server
 class RelevanceTests(unittest.TestCase):
     def test_classifier_sends_only_snapshot_data_and_all_pairs_before_question(self):
         req = request()
-        req.snapshot.questionnaire.update({'survey_id': 'survey-private', 'answers': [{'id': 'answer-private', 'label': 'Да'}]})
+        req.snapshot.questionnaire.update({'survey_id': 'survey-private', 'contributing_answers': [{'id': 'answer-private', 'label': 'Да'}]})
         req.snapshot.result.update({'source': {'resultId': 'result-private', 'label': 'Итог'}})
         snapshot = Snapshot.from_proto(req.snapshot)
         history = [Turn(str(uuid7()), i, snapshot.version, f'Вопрос {i}', f'Ответ {i}', False, b'')
@@ -29,7 +28,8 @@ class RelevanceTests(unittest.TestCase):
                                 max_history_pairs=1)
             provider = OpenAIProvider(settings)
             question = 'Поясните первый ответ подробнее'
-            self.assertIs(is_relevant(provider, snapshot, history, question, lambda: None), True)
+            self.assertIs(is_relevant(provider, snapshot, history, question, lambda: None,
+                                        patient_facts={'cabinet': {'diagnosis': 'артроз'}}), True)
             path, auth, body = calls[0]
             self.assertEqual((path, auth, body['model']), ('/v1/custom/chat/completions', 'Bearer test-key', 'relevance-model'))
             self.assertFalse(body['stream'])
@@ -42,9 +42,11 @@ class RelevanceTests(unittest.TestCase):
             self.assertEqual(instruction['role'], 'system')
             self.assertTrue(instruction['content'])
             self.assertEqual(context['role'], 'user')
-            self.assertEqual(json.loads(context['content']), {
-                'questionnaire': {'stiffness_minutes': 15, 'answers': [{'label': 'Да'}]},
-                'result': {'score': 0, 'risk_level': 'low', 'source': {'label': 'Итог'}}})
+            self.assertIn('| Кабинет | Указанный диагноз | артроз |', context['content'])
+            self.assertIn('| Результат | Балл | 0 |', context['content'])
+            self.assertIn('| Ответ анкеты 1 | Формулировка | Да |', context['content'])
+            self.assertNotIn('Итог', context['content'])
+            self.assertNotIn('-private', context['content'])
             expected = []
             for turn in history:
                 expected.extend([{'role': 'user', 'content': turn.question}, {'role': 'assistant', 'content': turn.answer}])
@@ -57,6 +59,16 @@ class RelevanceTests(unittest.TestCase):
             self.assertIs(is_relevant(provider, snapshot, (), 'Какая погода?', lambda: None), False)
             self.assertEqual(OFF_TOPIC_REPLY, 'Похоже ваш запрос не относится к результату прохождения анкеты. '
                                              'Я могу отвечать только по этой теме')
+
+    def test_classifier_budget_refuses_instead_of_truncating_history(self):
+        snapshot = Snapshot.from_proto(request().snapshot)
+        turn = Turn(str(uuid7()), 1, 1, 'q' * 1800, 'a' * 1800, False, b'')
+        with provider_server() as (url, calls, _):
+            provider = OpenAIProvider(Settings(hostname=url, model='test', max_context_chars=3000))
+            with self.assertRaises(ServiceError) as caught:
+                is_relevant(provider, snapshot, [turn], 'Поясните', lambda: None)
+            self.assertEqual(caught.exception.code, 'CONTEXT_LIMIT')
+            self.assertFalse(calls)
 
     def test_classifier_errors_are_not_verdicts(self):
         invalid = ['ALLOW', '{', '{}', 'true', '[]', '[["relevant",true]]', '{"relevant":"false"}',

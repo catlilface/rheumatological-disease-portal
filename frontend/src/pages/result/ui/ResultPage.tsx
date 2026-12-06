@@ -35,10 +35,20 @@ export function ResultPage() {
           version={version}
         >
           {session ? (
-            <ResultChat
-              session={session}
-              result={{ result_id: resultId, version: Number(version) }}
-            />
+            <>
+              <p>
+                Нажимая «Получить пояснение», вы отправляете провайдеру ИИ
+                результаты анкет и медицинские сведения из кабинета: диагноз,
+                препараты, отметки о приёме и показатели дневника. Имя,
+                контакты, СНИЛС и заметки из кабинета не передаются. Провайдер
+                также видит сообщения чата — не указывайте в них персональные
+                данные.
+              </p>
+              <ResultChat
+                session={session}
+                result={{ result_id: resultId, version: Number(version) }}
+              />
+            </>
           ) : signedOut ? (
             <p>
               Чат об этом результате доступен после входа.{' '}

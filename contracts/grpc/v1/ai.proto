@@ -44,6 +44,8 @@ message ChatRequest {
   uint64 expected_revision = 3; // 0 creates; conflicts return ABORTED.
   string message = 4;
   Snapshot snapshot = 5; // Required for creation; full replacement on version change.
+  // Owner-authorized, allowlisted clinical facts for this turn, outside the immutable snapshot.
+  google.protobuf.Struct patient_facts = 6;
 }
 message ChatResponse {
   string conversation_id = 1;

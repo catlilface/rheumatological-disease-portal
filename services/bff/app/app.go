@@ -68,12 +68,13 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 	if err != nil {
 		return nil, err
 	}
+	results := repo.New[service.OwnedResult, models.Result]()
 	screening := service.Screening{
 		Runtime:           runtime,
 		Definition:        catalog.Survey,
 		ExplanationSource: service.SourceRef{Slug: source.Slug, Version: source.Version},
 		Sessions:          repo.New[service.OwnedID, *models.Session](),
-		Results:           repo.New[service.OwnedResult, models.Result](),
+		Results:           results,
 		Explanations:      repo.New[service.OwnedResult, service.Explanation](),
 	}
 	var cabinets service.Cabinets
@@ -95,7 +96,11 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 	if deps.aiConn != nil {
 		chat = ai.NewAiServiceClient(deps.aiConn)
 	}
-	api.ResultChat(chat, deps.screeningOwner.Exact)
+	if deps.demo {
+		api.ResultChat(chat, demoChatSources(screening, cabinets, results))
+	} else {
+		api.ResultChat(chat, remoteChatSources(deps.screeningOwner, deps.cabinet))
+	}
 	api.AISettings(chat)
 	if deps.demo {
 		api.Community(service.NewCommunity(runtime))

@@ -310,8 +310,10 @@ type ChatRequest struct {
 	ExpectedRevision uint64                   `protobuf:"varint,3,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"` // 0 creates; conflicts return ABORTED.
 	Message          string                   `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
 	Snapshot         *Snapshot                `protobuf:"bytes,5,opt,name=snapshot,proto3" json:"snapshot,omitempty"` // Required for creation; full replacement on version change.
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Owner-authorized, allowlisted clinical facts for this turn, outside the immutable snapshot.
+	PatientFacts  *structpb.Struct `protobuf:"bytes,6,opt,name=patient_facts,json=patientFacts,proto3" json:"patient_facts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ChatRequest) Reset() {
@@ -375,6 +377,13 @@ func (x *ChatRequest) GetMessage() string {
 func (x *ChatRequest) GetSnapshot() *Snapshot {
 	if x != nil {
 		return x.Snapshot
+	}
+	return nil
+}
+
+func (x *ChatRequest) GetPatientFacts() *structpb.Struct {
+	if x != nil {
+		return x.PatientFacts
 	}
 	return nil
 }
@@ -809,13 +818,14 @@ const file_contracts_grpc_v1_ai_proto_rawDesc = "" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12(\n" +
 	"\x10owner_subject_id\x18\x03 \x01(\tR\x0eownerSubjectId\x12=\n" +
 	"\rquestionnaire\x18\x04 \x01(\v2\x17.google.protobuf.StructR\rquestionnaire\x12/\n" +
-	"\x06result\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x06result\"\xf2\x01\n" +
+	"\x06result\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x06result\"\xb0\x02\n" +
 	"\vChatRequest\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12+\n" +
 	"\x11expected_revision\x18\x03 \x01(\x04R\x10expectedRevision\x12\x18\n" +
 	"\amessage\x18\x04 \x01(\tR\amessage\x127\n" +
-	"\bsnapshot\x18\x05 \x01(\v2\x1b.rheuma.ai.grpc.v1.SnapshotR\bsnapshot\"\xaf\x01\n" +
+	"\bsnapshot\x18\x05 \x01(\v2\x1b.rheuma.ai.grpc.v1.SnapshotR\bsnapshot\x12<\n" +
+	"\rpatient_facts\x18\x06 \x01(\v2\x17.google.protobuf.StructR\fpatientFacts\"\xaf\x01\n" +
 	"\fChatResponse\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x12\x16\n" +
@@ -888,25 +898,26 @@ var file_contracts_grpc_v1_ai_proto_depIdxs = []int32{
 	11, // 4: rheuma.ai.grpc.v1.Snapshot.result:type_name -> google.protobuf.Struct
 	10, // 5: rheuma.ai.grpc.v1.ChatRequest.context:type_name -> rheuma.common.v1.RequestContext
 	3,  // 6: rheuma.ai.grpc.v1.ChatRequest.snapshot:type_name -> rheuma.ai.grpc.v1.Snapshot
-	5,  // 7: rheuma.ai.grpc.v1.ChatEvent.completed:type_name -> rheuma.ai.grpc.v1.ChatResponse
-	10, // 8: rheuma.ai.grpc.v1.GetConversationRequest.context:type_name -> rheuma.common.v1.RequestContext
-	3,  // 9: rheuma.ai.grpc.v1.Conversation.snapshot:type_name -> rheuma.ai.grpc.v1.Snapshot
-	8,  // 10: rheuma.ai.grpc.v1.Conversation.turns:type_name -> rheuma.ai.grpc.v1.Turn
-	4,  // 11: rheuma.ai.grpc.v1.AiService.Chat:input_type -> rheuma.ai.grpc.v1.ChatRequest
-	4,  // 12: rheuma.ai.grpc.v1.AiService.StreamChat:input_type -> rheuma.ai.grpc.v1.ChatRequest
-	7,  // 13: rheuma.ai.grpc.v1.AiService.GetConversation:input_type -> rheuma.ai.grpc.v1.GetConversationRequest
-	0,  // 14: rheuma.ai.grpc.v1.AiService.GetAISettings:input_type -> rheuma.ai.grpc.v1.GetAISettingsRequest
-	1,  // 15: rheuma.ai.grpc.v1.AiService.UpdateAISettings:input_type -> rheuma.ai.grpc.v1.UpdateAISettingsRequest
-	5,  // 16: rheuma.ai.grpc.v1.AiService.Chat:output_type -> rheuma.ai.grpc.v1.ChatResponse
-	6,  // 17: rheuma.ai.grpc.v1.AiService.StreamChat:output_type -> rheuma.ai.grpc.v1.ChatEvent
-	9,  // 18: rheuma.ai.grpc.v1.AiService.GetConversation:output_type -> rheuma.ai.grpc.v1.Conversation
-	2,  // 19: rheuma.ai.grpc.v1.AiService.GetAISettings:output_type -> rheuma.ai.grpc.v1.AISettings
-	2,  // 20: rheuma.ai.grpc.v1.AiService.UpdateAISettings:output_type -> rheuma.ai.grpc.v1.AISettings
-	16, // [16:21] is the sub-list for method output_type
-	11, // [11:16] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	11, // 7: rheuma.ai.grpc.v1.ChatRequest.patient_facts:type_name -> google.protobuf.Struct
+	5,  // 8: rheuma.ai.grpc.v1.ChatEvent.completed:type_name -> rheuma.ai.grpc.v1.ChatResponse
+	10, // 9: rheuma.ai.grpc.v1.GetConversationRequest.context:type_name -> rheuma.common.v1.RequestContext
+	3,  // 10: rheuma.ai.grpc.v1.Conversation.snapshot:type_name -> rheuma.ai.grpc.v1.Snapshot
+	8,  // 11: rheuma.ai.grpc.v1.Conversation.turns:type_name -> rheuma.ai.grpc.v1.Turn
+	4,  // 12: rheuma.ai.grpc.v1.AiService.Chat:input_type -> rheuma.ai.grpc.v1.ChatRequest
+	4,  // 13: rheuma.ai.grpc.v1.AiService.StreamChat:input_type -> rheuma.ai.grpc.v1.ChatRequest
+	7,  // 14: rheuma.ai.grpc.v1.AiService.GetConversation:input_type -> rheuma.ai.grpc.v1.GetConversationRequest
+	0,  // 15: rheuma.ai.grpc.v1.AiService.GetAISettings:input_type -> rheuma.ai.grpc.v1.GetAISettingsRequest
+	1,  // 16: rheuma.ai.grpc.v1.AiService.UpdateAISettings:input_type -> rheuma.ai.grpc.v1.UpdateAISettingsRequest
+	5,  // 17: rheuma.ai.grpc.v1.AiService.Chat:output_type -> rheuma.ai.grpc.v1.ChatResponse
+	6,  // 18: rheuma.ai.grpc.v1.AiService.StreamChat:output_type -> rheuma.ai.grpc.v1.ChatEvent
+	9,  // 19: rheuma.ai.grpc.v1.AiService.GetConversation:output_type -> rheuma.ai.grpc.v1.Conversation
+	2,  // 20: rheuma.ai.grpc.v1.AiService.GetAISettings:output_type -> rheuma.ai.grpc.v1.AISettings
+	2,  // 21: rheuma.ai.grpc.v1.AiService.UpdateAISettings:output_type -> rheuma.ai.grpc.v1.AISettings
+	17, // [17:22] is the sub-list for method output_type
+	12, // [12:17] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_contracts_grpc_v1_ai_proto_init() }

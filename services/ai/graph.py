@@ -1,6 +1,5 @@
 """Explicit generation stages. Only validated content reaches the custom stream."""
 from collections import deque
-import json
 import re
 from threading import Event
 from typing import TypedDict
@@ -9,6 +8,7 @@ from langgraph.config import get_stream_writer
 from langgraph.graph import StateGraph, START, END
 from langsmith import tracing_context
 from .errors import ServiceError
+from .model_context import format_model_context
 from .prompts import SYSTEM_PROMPT, SAFE_REFUSAL
 
 
@@ -93,6 +93,7 @@ class InlineThinking:
 
 class State(TypedDict, total=False):
     snapshot: object
+    patient_facts: dict | None
     turns: tuple
     question: str
     check: object
@@ -116,9 +117,7 @@ class ExplanationGraph:
         state['check']()
         get_stream_writer()({'state':'preparing'})
         snap = state['snapshot']
-        # Do not send owner/result IDs or session credentials to the model.
-        context = json.dumps({'questionnaire':snap.questionnaire,'result':snap.result},
-                             ensure_ascii=False,sort_keys=True,allow_nan=False)
+        context = format_model_context(snap, state.get('patient_facts'))
         messages = [{'role':'system','content':SYSTEM_PROMPT},{'role':'user','content':context}]
         question = {'role':'user','content':state['question']}
         size = sum(len(m['content']) for m in [*messages,question])
@@ -201,7 +200,7 @@ class ExplanationGraph:
         write(result)
         return result
 
-    def stream(self, snapshot, turns, question, check):
+    def stream(self, snapshot, turns, question, check, patient_facts=None):
         stopped = Event()
         def active():
             if stopped.is_set():
@@ -210,7 +209,8 @@ class ExplanationGraph:
 
         # Medical context must not escape through environment-enabled tracing.
         with tracing_context(enabled=False):
-            events = self.graph.stream({'snapshot':snapshot,'turns':tuple(turns),'question':question,'check':active},
+            events = self.graph.stream({'snapshot':snapshot,'patient_facts':patient_facts,'turns':tuple(turns),
+                                        'question':question,'check':active},
                                        stream_mode='custom')
             try:
                 for event in events:

@@ -2,6 +2,8 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -30,7 +32,7 @@ func (chatIdentity) Session(_ context.Context, cookie string) (*models.Login, er
 	if cookie == "guest" {
 		kind = models.GuestActor
 	}
-	return &models.Login{Actor: &models.Actor{Kind: kind, ID: "trusted-owner"}, SessionID: "trusted-session", Access: cookie}, nil
+	return &models.Login{Actor: &models.Actor{Kind: kind, ID: "trusted-owner", Consent: cookie == "patient"}, SessionID: "trusted-session", Access: cookie}, nil
 }
 
 type chatRPC struct {
@@ -76,7 +78,7 @@ func (s *chatStream) Recv() (*ai.ChatEvent, error) {
 		return nil, io.EOF
 	}
 }
-func chatTestServer(t *testing.T) (*httptest.Server, *chatRPC, string) {
+func chatTestServer(t *testing.T, configure ...func(*ChatSources)) (*httptest.Server, *chatRPC, string) {
 	t.Helper()
 	cfg := config.Settings{Hosts: []string{"*"}}
 	spec, err := loadContract(os.DirFS("../../../../contracts/http"))
@@ -87,12 +89,26 @@ func chatTestServer(t *testing.T) (*httptest.Server, *chatRPC, string) {
 	a := &API{mux: mux, cfg: cfg, auth: chatIdentity{}, pending: spec}
 	rpc := &chatRPC{request: make(chan *ai.ChatRequest, 1), release: make(chan struct{}), finished: make(chan struct{})}
 	ref := models.ResultRef{ID: uuid.Must(uuid.NewV7()).String(), Version: 2}
-	a.ResultChat(rpc, func(_ context.Context, l *models.Login, r models.ResultRef) (models.Result, error) {
+	sources := ChatSources{Exact: func(_ context.Context, l *models.Login, r models.ResultRef) (models.Result, error) {
 		if r != ref || l.Actor.ID != "trusted-owner" {
 			return models.Result{}, models.NotFound()
 		}
 		return models.Result{ResultRef: r, ScreeningID: "private-screening", Risk: "low", SurveyMeta: models.SurveyMeta{WeightsVersion: "draft-v1"}}, nil
-	})
+	}, Cabinet: func(_ context.Context, l *models.Login) (json.RawMessage, error) {
+		if l.Actor.ID != "trusted-owner" {
+			t.Error("unexpected cabinet owner")
+		}
+		return json.RawMessage(`{"medications":["demo"]}`), nil
+	}, History: func(_ context.Context, l *models.Login, w models.Window) (models.Page[models.Result], error) {
+		if l.Actor.ID != "trusted-owner" {
+			t.Error("unexpected history owner")
+		}
+		return models.Page[models.Result]{}, nil
+	}}
+	for _, f := range configure {
+		f(&sources)
+	}
+	a.ResultChat(rpc, sources)
 	server := httptest.NewServer(middleware.Browser(mux, cfg, apiBase))
 	t.Cleanup(server.Close)
 	return server, rpc, apiBase + "/results/" + ref.ID + "/versions/2/explanation/chat"
@@ -102,7 +118,7 @@ func TestResultChatRejectsBeforeUpgrade(t *testing.T) {
 	for _, tc := range []struct {
 		cookie, origin, path string
 		want                 int
-	}{{"patient", "https://elsewhere.invalid", path, 403}, {"patient", "", path, 403}, {"", server.URL, path, 401}, {"guest", server.URL, path, 403}, {"patient", server.URL, apiBase + "/results/" + uuid.Must(uuid.NewV7()).String() + "/versions/2/explanation/chat", 404}} {
+	}{{"patient", "https://elsewhere.invalid", path, 403}, {"patient", "", path, 403}, {"", server.URL, path, 401}, {"guest", server.URL, path, 403}, {"no-consent", server.URL, path, 403}, {"patient", server.URL, apiBase + "/results/" + uuid.Must(uuid.NewV7()).String() + "/versions/2/explanation/chat", 404}} {
 		req, _ := http.NewRequest("GET", server.URL+tc.path, nil)
 		req.Header.Set("Origin", tc.origin)
 		req.Header.Set("Connection", "Upgrade")
@@ -140,6 +156,28 @@ func sendChat(t *testing.T, ws *websocket.Conn) {
 		t.Fatal(err)
 	}
 }
+func TestResultChatFactsFailureIsBoundedAndDoesNotCallAI(t *testing.T) {
+	server, rpc, path := chatTestServer(t, func(s *ChatSources) {
+		s.Cabinet = func(ctx context.Context, _ *models.Login) (json.RawMessage, error) {
+			if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 4*time.Second {
+				t.Error("unbounded cabinet read")
+			}
+			return nil, errors.New("SENSITIVE backend detail")
+		}
+	})
+	ws := connectChat(t, server, path)
+	sendChat(t, ws)
+	var frame chatFrame
+	if err := websocket.JSON.Receive(ws, &frame); err != nil || frame.Type != "error" || strings.Contains(frame.Text, "SENSITIVE") {
+		t.Fatal(err, frame)
+	}
+	select {
+	case <-rpc.request:
+		t.Fatal("partial facts reached AI")
+	default:
+	}
+}
+
 func TestResultChatStreamsOwnerSnapshotAndCancelsOnDisconnect(t *testing.T) {
 	for _, disconnect := range []bool{false, true} {
 		server, rpc, path := chatTestServer(t)
@@ -152,6 +190,9 @@ func TestResultChatStreamsOwnerSnapshotAndCancelsOnDisconnect(t *testing.T) {
 		req := <-rpc.request
 		if req.Context.Actor.SubjectId != "trusted-owner" || req.Context.Actor.SessionId != "trusted-session" || req.Snapshot.OwnerSubjectId != "trusted-owner" || req.Snapshot.Version != 2 || req.Snapshot.Result.Fields["risk_level"].GetStringValue() != "low" || strings.Contains(req.Snapshot.Result.String(), "private-screening") {
 			t.Fatal("incorrect snapshot or identity")
+		}
+		if facts := req.GetPatientFacts(); facts.GetFields()["cabinet"].GetStructValue().GetFields()["medications"].GetListValue().GetValues()[0].GetStringValue() != "demo" || facts.GetFields()["previous_results"].GetListValue() == nil {
+			t.Fatal("missing patient facts")
 		}
 		if disconnect {
 			ws.Close()

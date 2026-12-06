@@ -1,5 +1,6 @@
 from uuid import uuid7
 from contracts.grpc.v1 import ai_pb2 as api
+from services.ai.settings import Settings
 
 
 def request(**overrides):
@@ -10,7 +11,7 @@ def request(**overrides):
     req.snapshot.result_id = str(uuid7())
     req.snapshot.version = 1
     req.snapshot.owner_subject_id = req.context.actor.subject_id
-    req.snapshot.questionnaire.update({'stiffness_minutes':15})
+    req.snapshot.questionnaire.update({'weights_version':'initial-weights'})
     req.snapshot.result.update({'score':0,'risk_level':'low'})
     for key, value in overrides.items():
         setattr(req,key,value)
@@ -18,6 +19,7 @@ def request(**overrides):
 
 
 class Model:
+    settings = Settings()
     def __init__(self):
         self.messages = []
         self.relevance_messages = []

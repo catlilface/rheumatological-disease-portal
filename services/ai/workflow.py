@@ -3,6 +3,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
 import grpc
+from google.protobuf.json_format import MessageToDict
 from contracts.grpc.v1 import ai_pb2 as api
 from .domain import Snapshot, Turn, identifier
 from .errors import ServiceError
@@ -36,7 +37,12 @@ class ChatWorkflow:
         supplied = Snapshot.from_proto(request.snapshot) if request.HasField('snapshot') else None
         if supplied and supplied.owner_subject_id!=request.context.actor.subject_id:
             raise ServiceError(grpc.StatusCode.PERMISSION_DENIED,'ACCESS_DENIED')
-        fingerprint = sha256(request.SerializeToString(deterministic=True)).digest()
+        # On reconnect BFF reloads the cabinet. Only the user's original intent
+        # and immutable snapshot identify a retry, not the newly fetched facts.
+        intent = api.ChatRequest()
+        intent.CopyFrom(request)
+        intent.ClearField('patient_facts')
+        fingerprint = sha256(intent.SerializeToString(deterministic=True)).digest()
         check()
         with self.store.transaction(request.conversation_id,check) as tx:
             saved = tx.read()
@@ -62,9 +68,10 @@ class ChatWorkflow:
                         or (snapshot.version==saved.snapshot.version and snapshot.canonical()!=saved.snapshot.canonical())):
                     raise ServiceError(grpc.StatusCode.ABORTED,'CONTEXT_VERSION_CONFLICT')
                 authorize(snapshot,'requestExplanation')
-                relevant = is_relevant(self.graph.provider,snapshot,tx.history(snapshot.version),request.message,check)
+                facts = MessageToDict(request.patient_facts)
+                relevant = is_relevant(self.graph.provider,snapshot,tx.history(snapshot.version),request.message,check,facts)
                 if relevant:
-                    candidate = yield from self.generate(snapshot,saved.turns if saved else (),request.message,check)
+                    candidate = yield from self.generate(snapshot,saved.turns if saved else (),request.message,check,facts)
                 check()
                 authorize(snapshot,'getExplanation')
                 check()
@@ -80,9 +87,9 @@ class ChatWorkflow:
         # Previews are provisional. Only announce completion after commit.
         yield {'completed':result,'snapshot':snapshot}
 
-    def generate(self,snapshot,turns,message,check):
+    def generate(self,snapshot,turns,message,check,facts):
         candidate = None
-        for event in self.graph.stream(snapshot,turns,message,check):
+        for event in self.graph.stream(snapshot,turns,message,check,facts):
             check()
             if 'answer' in event:
                 candidate = event

@@ -74,7 +74,7 @@ func chatSnapshot(owner string, r models.Result) (*ai.Snapshot, error) {
 
 // A turn gets a fresh browser cookie and an owner-checked, immutable snapshot. A
 // reconnect can replay the same request without keeping conversation state in BFF.
-func (a *API) ResultChat(client ai.AiServiceClient, exact func(context.Context, *models.Login, models.ResultRef) (models.Result, error)) {
+func (a *API) ResultChat(client ai.AiServiceClient, sources ChatSources) {
 	const id = "streamResultChat"
 	e := a.pending[id]
 	delete(a.pending, id)
@@ -96,24 +96,30 @@ func (a *API) ResultChat(client ai.AiServiceClient, exact func(context.Context, 
 		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 		defer cancel()
 		var login *models.Login
-		authenticate := func() { login, err = a.auth.Session(ctx, c.accessCookie) }
+		var result models.Result
+		prepareTurn := func() {
+			var session *models.Login
+			session, err = a.auth.Session(ctx, c.accessCookie)
+			if err != nil {
+				return
+			}
+			if err = session.Actor.RequirePatient(); err != nil {
+				return
+			}
+			if client == nil {
+				err = models.Fail(models.Unavailable, "AI_UNAVAILABLE")
+				return
+			}
+			// Demo sessions can rotate in-place once the transaction is released.
+			actor := *session.Actor
+			login = &models.Login{Actor: &actor, SessionID: session.SessionID, Access: session.Access}
+			result, err = sources.Exact(ctx, login, c.result())
+		}
 		if a.demo {
-			a.tx.Within(authenticate)
+			a.tx.Within(prepareTurn)
 		} else {
-			authenticate()
+			prepareTurn()
 		}
-		if err == nil {
-			err = login.Actor.RequireRegistered()
-		}
-		if err != nil {
-			problem(w, err)
-			return
-		}
-		if client == nil {
-			problem(w, models.Fail(models.Unavailable, "AI_UNAVAILABLE"))
-			return
-		}
-		result, err := exact(ctx, login, c.result())
 		if err != nil {
 			problem(w, err)
 			return
@@ -124,11 +130,33 @@ func (a *API) ResultChat(client ai.AiServiceClient, exact func(context.Context, 
 			return
 		}
 		cancel()
-		websocket.Handler(func(ws *websocket.Conn) { proxyChat(ws, client, login, snap) }).ServeHTTP(w, r)
+		websocket.Handler(func(ws *websocket.Conn) {
+			proxyChat(ws, client, login, snap, func(ctx context.Context) (*structpb.Struct, error) {
+				var facts *structpb.Struct
+				var loadErr error
+				if !a.demo {
+					return sources.patientFacts(ctx, login, result)
+				}
+				a.tx.Within(func() {
+					// Production private owners re-check this credential independently.
+					session, err := a.auth.Session(ctx, c.accessCookie)
+					if err != nil {
+						loadErr = err
+						return
+					}
+					if session.Actor.ID != login.Actor.ID || session.SessionID != login.SessionID {
+						loadErr = models.NotFound()
+						return
+					}
+					facts, loadErr = sources.patientFacts(ctx, session, result)
+				})
+				return facts, loadErr
+			})
+		}).ServeHTTP(w, r)
 	})
 }
 
-func proxyChat(ws *websocket.Conn, client ai.AiServiceClient, l *models.Login, snap *ai.Snapshot) {
+func proxyChat(ws *websocket.Conn, client ai.AiServiceClient, l *models.Login, snap *ai.Snapshot, loadFacts func(context.Context) (*structpb.Struct, error)) {
 	defer ws.Close()
 	send := func(f chatFrame) error {
 		ws.SetWriteDeadline(time.Now().Add(5 * time.Second))
@@ -151,11 +179,18 @@ func proxyChat(ws *websocket.Conn, client ai.AiServiceClient, l *models.Login, s
 		_ = websocket.Message.Receive(ws, &extra)
 		cancel()
 	}()
+	factsCtx, stop := context.WithTimeout(ctx, 4*time.Second)
+	facts, err := loadFacts(factsCtx)
+	stop()
+	if err != nil {
+		_ = send(chatFrame{Type: "error", Text: "Не удалось загрузить данные для пояснения. Проверьте доступ и попробуйте ещё раз."})
+		return
+	}
 	ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+l.Access)
 	req := &ai.ChatRequest{
 		Context:        &common.RequestContext{RequestId: t.RequestID, Actor: &common.ActorContext{SubjectId: l.Actor.ID, SessionId: l.SessionID}},
 		ConversationId: t.ConversationID, ExpectedRevision: *t.ExpectedRevision,
-		Message: t.Message, Snapshot: snap,
+		Message: t.Message, Snapshot: snap, PatientFacts: facts,
 	}
 	stream, err := client.StreamChat(ctx, req)
 	for err == nil {
