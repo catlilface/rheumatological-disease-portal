@@ -17,7 +17,7 @@ from .sessions import Authority, CABINET_READS, Denied, connect_db
 
 
 SERVICE_METHODS = {
-    b'bff': frozenset({'CreateGuestSession', 'RegisterPatient', 'SetRole', 'WithdrawMedicalConsent',
+    b'bff': frozenset({'CreateGuestSession', 'RegisterPatient', 'SetRole', 'WithdrawMedicalConsent', 'AcceptMedicalConsent',
                        'SignInStaff', 'RefreshTokens', 'Authenticate', 'CheckAccess', 'EndSession', 'ListAccounts', 'SetPublicationRestriction'}),
     b'screening': frozenset({'Authenticate', 'CheckAccess', 'CheckScreeningCommandAccess'}),
     b'content': frozenset({'Authenticate', 'CheckAccess', 'CheckContentCommandAccess'}),
@@ -98,6 +98,11 @@ class IAM(rpc.IamServiceServicer):
     @service_authorized
     def SetRole(self, req):
         self.sessions.set_role(req)
+        return Empty()
+
+    @service_authorized
+    def AcceptMedicalConsent(self, req):
+        self.sessions.accept_consent(req.access_token, req.consent_version)
         return Empty()
 
     @service_authorized

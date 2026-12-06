@@ -4,11 +4,11 @@ import { adminPath } from '@shared/adminRoute'
 import { AccountDirectory } from './AccountDirectory'
 import { SiteSettings } from './SiteSettings'
 import { SurveyPublication } from './SurveyPublication'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AccountAuth, AccountAuthSkeleton } from '@features'
 import { bff, BffError } from '@shared/api/client'
 import type { Principal } from '@shared/api/contracts'
-import { useBffCommand } from '@shared/api/useBff'
+import { useBffCommand, useBffQuery } from '@shared/api/useBff'
 import { usePortalPrincipal } from '@shared/api/usePortalPrincipal'
 import { RequestStatus } from '@shared/ui/RequestStatus'
 import { t } from '@shared/i18n'
@@ -19,6 +19,63 @@ import { ContextLink, PageHeading, SectionNav } from '@shared/ui/Workspace'
 import { ActionMenu } from '@shared/ui/ActionMenu'
 import { PublicationRestrictionNotice } from '../../features/community/PublicationRestriction'
 import { Moderation } from '../community/CommunityPage'
+
+function MedicalConsent({ session }: { session: string }) {
+  const policy = useBffQuery(bff.medicalDataPolicy)
+  const action = useBffCommand<void>()
+  const [policyChanged, setPolicyChanged] = useState(false)
+
+  async function submit(version: string) {
+    let stale = false
+    await action.run(async (signal) => {
+      try {
+        await bff.acceptMedicalConsent(session, version, signal)
+      } catch (error) {
+        if (
+          !(error instanceof BffError) ||
+          error.code !== 'CONSENT_VERSION_MISMATCH'
+        )
+          throw error
+        if (signal.aborted) return
+        stale = true
+        setPolicyChanged(true)
+        policy.reload()
+      }
+    }, false)
+    if (stale) action.reset()
+  }
+
+  return (
+    <>
+      <h2>{t('cabinet.medicalConsent')}</h2>
+      <p>{t('cabinet.consentRequired')}</p>
+      {policyChanged && <p role="status">{t('auth.consentChanged')}</p>}
+      {policy.state.status === 'success' ? (
+        <form
+          className="portal-flow"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (policy.state.status === 'success') {
+              void submit(policy.state.data.version)
+            }
+          }}
+        >
+          <p>{policy.state.data.text}</p>
+          <a href={policy.state.data.document_url}>
+            {t('cabinet.consentDocument')}
+          </a>
+          <label>
+            <input type="checkbox" required /> {t('cabinet.acceptConsent')}
+          </label>
+          <button disabled={action.busy}>{t('cabinet.saveConsent')}</button>
+        </form>
+      ) : (
+        <RequestStatus {...policy.state} onRetry={policy.reload} />
+      )}
+      <RequestStatus {...action.state} />
+    </>
+  )
+}
 
 function needsAuthentication(
   state: ReturnType<typeof usePortalPrincipal>['state'],
@@ -168,6 +225,9 @@ function SignedInCabinet({
             <ContextLink to="/cabinet">В личный кабинет</ContextLink>
           </div>
         )
+      ) : principal.roles.includes('patient') &&
+        !principal.has_medical_consent ? (
+        <MedicalConsent session={principal.session_id} />
       ) : principal.roles.includes('patient') ? (
         <>
           <CreateReport session={principal.session_id} />

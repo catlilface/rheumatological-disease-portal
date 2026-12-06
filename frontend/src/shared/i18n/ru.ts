@@ -54,6 +54,12 @@ export const ru = {
   'cabinet.result': 'Результат {number}, версия {version}',
   'cabinet.email': 'Электронная почта',
   'cabinet.password': 'Пароль',
+  'cabinet.medicalConsent': 'Согласие на обработку медицинских данных',
+  'cabinet.consentRequired':
+    'Чтобы снова открыть медицинские данные кабинета и врачебные отчёты, примите действующее согласие.',
+  'cabinet.consentDocument': 'Открыть полный текст согласия',
+  'cabinet.acceptConsent': 'Я согласен на обработку медицинских данных',
+  'cabinet.saveConsent': 'Подтвердить согласие',
   'cabinet.login': 'Войти в кабинет',
   'cabinet.logout': 'Выйти',
   'cabinet.patientOnly': 'Личный кабинет доступен только пациентам.',

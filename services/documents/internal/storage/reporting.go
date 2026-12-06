@@ -103,7 +103,7 @@ func (w Reporting) deliver(ctx context.Context, report, id string) error {
 			return errors.New("invalid durable snapshot")
 		}
 		c.Size, c.Digest, c.ObjectKey, c.Failure = 0, nil, "", ""
-		lease, e := w.Authority.ReportCommand(ctx, c)
+		lease, _, e := w.Authority.ReportCommand(ctx, c)
 		if errors.Is(e, documents.ErrDenied) {
 			c.Failure = "ACCESS_DENIED"
 		} else if e != nil {

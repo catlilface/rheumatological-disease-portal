@@ -261,6 +261,20 @@ func (c *Client) Session(ctx context.Context, token string) (*service.Login, err
 	}
 	return l, err
 }
+func (c *Client) AcceptConsent(ctx context.Context, token, version string) error {
+	_, err := c.rpc.AcceptMedicalConsent(ctx, &pb.AcceptMedicalConsentRequest{AccessToken: token, ConsentVersion: version})
+	switch status.Code(err) {
+	case codes.OK:
+		return nil
+	case codes.PermissionDenied:
+		return models.Fail(models.Forbidden, "PATIENT_REQUIRED")
+	case codes.InvalidArgument:
+		return models.Fail(models.Invalid, "CONSENT_VERSION_MISMATCH")
+	default:
+		return failure(err, "SESSION_REQUIRED")
+	}
+}
+
 func (c *Client) WithdrawConsent(ctx context.Context, token string) error {
 	_, err := c.rpc.WithdrawMedicalConsent(ctx, &pb.AuthenticateRequest{AccessToken: token})
 	if status.Code(err) == codes.PermissionDenied {

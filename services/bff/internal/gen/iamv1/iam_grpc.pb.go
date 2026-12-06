@@ -25,6 +25,7 @@ const (
 	IamService_ListAccounts_FullMethodName                = "/rheuma.iam.grpc.v1.IamService/ListAccounts"
 	IamService_SetRole_FullMethodName                     = "/rheuma.iam.grpc.v1.IamService/SetRole"
 	IamService_SetPublicationRestriction_FullMethodName   = "/rheuma.iam.grpc.v1.IamService/SetPublicationRestriction"
+	IamService_AcceptMedicalConsent_FullMethodName        = "/rheuma.iam.grpc.v1.IamService/AcceptMedicalConsent"
 	IamService_WithdrawMedicalConsent_FullMethodName      = "/rheuma.iam.grpc.v1.IamService/WithdrawMedicalConsent"
 	IamService_SignInStaff_FullMethodName                 = "/rheuma.iam.grpc.v1.IamService/SignInStaff"
 	IamService_RefreshTokens_FullMethodName               = "/rheuma.iam.grpc.v1.IamService/RefreshTokens"
@@ -52,6 +53,7 @@ type IamServiceClient interface {
 	ListAccounts(ctx context.Context, in *AccountDirectoryRequest, opts ...grpc.CallOption) (*AccountDirectoryPage, error)
 	SetRole(ctx context.Context, in *SetRoleRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	SetPublicationRestriction(ctx context.Context, in *SetPublicationRestrictionRequest, opts ...grpc.CallOption) (*PublicationRestriction, error)
+	AcceptMedicalConsent(ctx context.Context, in *AcceptMedicalConsentRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	WithdrawMedicalConsent(ctx context.Context, in *AuthenticateRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	SignInStaff(ctx context.Context, in *SignInStaffRequest, opts ...grpc.CallOption) (*TokenPair, error)
 	RefreshTokens(ctx context.Context, in *RefreshTokensRequest, opts ...grpc.CallOption) (*TokenPair, error)
@@ -128,6 +130,16 @@ func (c *iamServiceClient) SetPublicationRestriction(ctx context.Context, in *Se
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PublicationRestriction)
 	err := c.cc.Invoke(ctx, IamService_SetPublicationRestriction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iamServiceClient) AcceptMedicalConsent(ctx context.Context, in *AcceptMedicalConsentRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, IamService_AcceptMedicalConsent_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -267,6 +279,7 @@ type IamServiceServer interface {
 	ListAccounts(context.Context, *AccountDirectoryRequest) (*AccountDirectoryPage, error)
 	SetRole(context.Context, *SetRoleRequest) (*emptypb.Empty, error)
 	SetPublicationRestriction(context.Context, *SetPublicationRestrictionRequest) (*PublicationRestriction, error)
+	AcceptMedicalConsent(context.Context, *AcceptMedicalConsentRequest) (*emptypb.Empty, error)
 	WithdrawMedicalConsent(context.Context, *AuthenticateRequest) (*emptypb.Empty, error)
 	SignInStaff(context.Context, *SignInStaffRequest) (*TokenPair, error)
 	RefreshTokens(context.Context, *RefreshTokensRequest) (*TokenPair, error)
@@ -313,6 +326,9 @@ func (UnimplementedIamServiceServer) SetRole(context.Context, *SetRoleRequest) (
 }
 func (UnimplementedIamServiceServer) SetPublicationRestriction(context.Context, *SetPublicationRestrictionRequest) (*PublicationRestriction, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetPublicationRestriction not implemented")
+}
+func (UnimplementedIamServiceServer) AcceptMedicalConsent(context.Context, *AcceptMedicalConsentRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method AcceptMedicalConsent not implemented")
 }
 func (UnimplementedIamServiceServer) WithdrawMedicalConsent(context.Context, *AuthenticateRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method WithdrawMedicalConsent not implemented")
@@ -457,6 +473,24 @@ func _IamService_SetPublicationRestriction_Handler(srv interface{}, ctx context.
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IamServiceServer).SetPublicationRestriction(ctx, req.(*SetPublicationRestrictionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IamService_AcceptMedicalConsent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AcceptMedicalConsentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IamServiceServer).AcceptMedicalConsent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IamService_AcceptMedicalConsent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IamServiceServer).AcceptMedicalConsent(ctx, req.(*AcceptMedicalConsentRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -703,6 +737,10 @@ var IamService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetPublicationRestriction",
 			Handler:    _IamService_SetPublicationRestriction_Handler,
+		},
+		{
+			MethodName: "AcceptMedicalConsent",
+			Handler:    _IamService_AcceptMedicalConsent_Handler,
 		},
 		{
 			MethodName: "WithdrawMedicalConsent",

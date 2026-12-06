@@ -21,6 +21,7 @@ type Identity interface {
 	Rotate(ctx context.Context, refresh, key string) (*service.Login, error)
 	Revoke(ctx context.Context, access string) error
 	SetRole(ctx context.Context, access, email, role string) error
+	AcceptConsent(ctx context.Context, access, version string) error
 	WithdrawConsent(ctx context.Context, access string) error
 	Check(ctx context.Context, login *service.Login, action string, resource models.Resource, owner string) (time.Time, error)
 }

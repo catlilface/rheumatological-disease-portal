@@ -10,7 +10,7 @@ from grpc import StatusCode
 from contracts.grpc.v1 import iam_pb2 as api
 
 from .fixtures import staff_fixture
-from ..sessions import Authority, Denied, connect_db
+from ..sessions import POLICY, Authority, Denied, connect_db
 
 
 class Sessions(unittest.TestCase):
@@ -63,6 +63,20 @@ class Sessions(unittest.TestCase):
         self.assertEqual(self.iam.authenticate(second.access_token), first.principal)
         self.iam.end(second.access_token)
         self.denied(self.iam.rotate, second.refresh_token)
+
+    def test_patient_can_accept_current_consent_after_withdrawing(self):
+        guest = self.guest()
+        self.denied(self.iam.accept_consent, guest.access_token, POLICY, status=StatusCode.PERMISSION_DENIED)
+        email, password = f'{uuid4()}@example.test', 'test-only-password'
+        patient = self.iam.register(api.RegisterPatientRequest(
+            request_id=str(uuid4()), email=email, password=password, consent_version=POLICY,
+        ))
+        other_session = self.iam.sign_in(email, password)
+        self.iam.withdraw_consent(patient.access_token)
+        self.denied(self.iam.accept_consent, patient.access_token, 'old-version', status=StatusCode.INVALID_ARGUMENT)
+        self.assertFalse(self.iam.authenticate(other_session.access_token).has_medical_consent)
+        self.iam.accept_consent(patient.access_token, POLICY)
+        self.assertTrue(self.iam.authenticate(other_session.access_token).has_medical_consent)
 
     def test_concurrent_refresh_replay_revokes_family(self):
         first = self.guest()

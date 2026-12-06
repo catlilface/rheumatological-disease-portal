@@ -181,6 +181,12 @@ export function createBffClient(
     }
   }
 
+  function pdf(response: Response) {
+    if (response.headers.get('Content-Type') !== 'application/pdf')
+      throw new BffError('INVALID_RESPONSE')
+    return response.blob()
+  }
+
   const get = async <T>(path: string, signal: AbortSignal, session?: string) =>
     json<T>(
       await request(prefix + path, signal, {
@@ -373,6 +379,11 @@ export function createBffClient(
       command('/reports', spec, 'POST', session),
     report: (id: string, signal: AbortSignal) =>
       get<ReportInfo>('/reports/' + segment(id), signal),
+    async downloadReport(id: string, signal: AbortSignal) {
+      return pdf(
+        await request(prefix + '/reports/' + segment(id) + '/pdf', signal),
+      )
+    },
     issueShare: (id: string) => command('/reports/' + segment(id) + '/shares'),
     share: (id: string, share: string, signal: AbortSignal) =>
       get<ShareInfo>(
@@ -387,10 +398,7 @@ export function createBffClient(
       ),
     async redeemShare(token: string, signal: AbortSignal) {
       const { path, init } = post('/shared-reports/download', { token })
-      const resp = await send(path, signal, { ...init, credentials: 'omit' })
-      if (resp.headers.get('Content-Type') !== 'application/pdf')
-        throw new BffError('INVALID_RESPONSE')
-      return resp.blob()
+      return pdf(await send(path, signal, { ...init, credentials: 'omit' }))
     },
     ensureSession: (): Command<Principal> => sessionResolver(true),
     principal: (signal: AbortSignal) => get<Principal>('/auth/session', signal),
@@ -450,6 +458,20 @@ export function createBffClient(
         session,
       )
       await request(path, signal, { ...init, method: 'PUT' })
+    },
+    async acceptMedicalConsent(
+      session: string,
+      version: string,
+      signal: AbortSignal,
+    ) {
+      const { path, init } = post(
+        '/me/medical-data-consent',
+        { accepted: true, version },
+        undefined,
+        session,
+      )
+      await request(path, signal, { ...init, method: 'PUT' })
+      notifySessionChange(true)
     },
     async withdrawConsent(session: string, signal: AbortSignal) {
       await request(prefix + '/me/medical-data-consent', signal, {

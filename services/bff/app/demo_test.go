@@ -31,6 +31,21 @@ func (d demoAuth) SignIn(_ context.Context, email, password string) (*service.Lo
 func (d demoAuth) Session(_ context.Context, cookie string) (*service.Login, error) {
 	return d.s.Session(cookie)
 }
+func (d demoAuth) AcceptConsent(_ context.Context, token, version string) error {
+	l, err := d.s.Session(token)
+	if err != nil {
+		return err
+	}
+	if l.Actor.Kind != models.MemberActor {
+		return models.Fail(models.Forbidden, "PATIENT_REQUIRED")
+	}
+	if version != service.PolicyVersion {
+		return models.Fail(models.Invalid, "VALIDATION_ERROR")
+	}
+	l.Actor.Consent = true
+	return nil
+}
+
 func (d demoAuth) WithdrawConsent(_ context.Context, token string) error {
 	l, err := d.s.Session(token)
 	if err != nil {

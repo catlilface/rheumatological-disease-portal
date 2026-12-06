@@ -18,7 +18,7 @@ import (
 )
 
 type ShareAuthority interface {
-	ShareOwner(context.Context, string, string, string) (time.Time, error)
+	ShareOwner(context.Context, string, string, string, int64) (time.Time, error)
 }
 type Reports struct {
 	pb.UnimplementedReportDocumentsServer
@@ -96,12 +96,18 @@ func (s Reports) GetShare(ctx context.Context, r *pb.ReadReport) (*pb.ShareInfo,
 	var issued, expires time.Time
 	var origin string
 	var revoked bool
-	e = s.DB.QueryRowContext(ctx, `SELECT origin,issued_at,expires_at,revoked_at IS NOT NULL FROM report_doctor_shares WHERE file_id=$1 AND id=$2`, doc.ID, r.ShareId).Scan(&origin, &issued, &expires, &revoked)
+	var generation sql.NullInt64
+	e = s.DB.QueryRowContext(ctx, `SELECT origin,issued_at,expires_at,revoked_at IS NOT NULL,consent_generation FROM report_doctor_shares WHERE file_id=$1 AND id=$2`, doc.ID, r.ShareId).Scan(&origin, &issued, &expires, &revoked, &generation)
 	if e != nil {
 		return nil, readError(e)
 	}
-	if revoked || !time.Now().Before(expires) {
+	if !generation.Valid || revoked || !time.Now().Before(expires) {
 		return nil, gone()
+	}
+	if _, e = s.Owner.ShareOwner(ctx, doc.OwnerID, r.Id, r.ShareId, generation.Int64); errors.Is(e, documents.ErrDenied) {
+		return nil, gone()
+	} else if e != nil {
+		return nil, rpcError(e)
 	}
 	return &pb.ShareInfo{Id: r.ShareId, ReportId: r.Id, IssuedAt: timestamppb.New(issued), ExpiresAt: timestamppb.New(expires), FragmentToken: s.Key.GrantToken(r.ShareId), IssueOrigin: origin}, nil
 }
@@ -125,14 +131,15 @@ func (s Reports) Redeem(ctx context.Context, r *pb.RedeemRequest) (*pb.SharedPDF
 	var digest []byte
 	var expires time.Time
 	var revoked bool
-	e = tx.QueryRowContext(ctx, `SELECT f.owner_id,f.id,f.object_key,f.size_bytes,f.sha256,least(s.expires_at,g.expires_at),s.revoked_at IS NOT NULL OR g.revoked_at IS NOT NULL FROM report_doctor_shares s JOIN stored_files f ON s.file_id=f.id JOIN LATERAL(SELECT expires_at,revoked_at FROM download_grants WHERE file_id=f.id AND subject_id=f.owner_id AND issued_at<=now() ORDER BY issued_at DESC,id DESC LIMIT 1 FOR SHARE)g ON true WHERE s.id=$1 AND f.doctor FOR SHARE OF s`, id).Scan(&owner, &report, &object, &size, &digest, &expires, &revoked)
+	var generation sql.NullInt64
+	e = tx.QueryRowContext(ctx, `SELECT f.owner_id,f.id,f.object_key,f.size_bytes,f.sha256,least(s.expires_at,g.expires_at),s.revoked_at IS NOT NULL OR g.revoked_at IS NOT NULL,consent_generation FROM report_doctor_shares s JOIN stored_files f ON s.file_id=f.id JOIN LATERAL(SELECT expires_at,revoked_at FROM download_grants WHERE file_id=f.id AND subject_id=f.owner_id AND issued_at<=now() ORDER BY issued_at DESC,id DESC LIMIT 1 FOR SHARE)g ON true WHERE s.id=$1 AND f.doctor FOR SHARE OF s`, id).Scan(&owner, &report, &object, &size, &digest, &expires, &revoked, &generation)
 	if e != nil {
 		return nil, readError(e)
 	}
-	if revoked || !time.Now().Before(expires) {
+	if !generation.Valid || revoked || !time.Now().Before(expires) {
 		return nil, gone()
 	}
-	lease, e := s.Owner.ShareOwner(ctx, owner, report, id)
+	lease, e := s.Owner.ShareOwner(ctx, owner, report, id, generation.Int64)
 	if errors.Is(e, documents.ErrDenied) {
 		return nil, gone()
 	}

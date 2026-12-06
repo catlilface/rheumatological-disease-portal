@@ -1,6 +1,7 @@
 // Run on a disposable local stack with infra/tests/seed-screening.py applied.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 
 const origin = process.env.PORTAL_ORIGIN ?? 'http://localhost:8080'
@@ -99,6 +100,20 @@ try {
   await page.getByLabel('Дата начала').fill('2026-01-01')
   await page.getByRole('button', { name: 'Сохранить препарат' }).click()
   await medicationDose.waitFor()
+  await page
+    .getByRole('checkbox', { name: /Подтверждаю отзыв согласия/ })
+    .check()
+  await page.getByRole('button', { name: 'Отозвать согласие' }).click()
+  await page
+    .getByRole('heading', { name: 'Согласие на обработку медицинских данных' })
+    .waitFor()
+  await page
+    .getByRole('checkbox', {
+      name: 'Я согласен на обработку медицинских данных',
+    })
+    .check()
+  await page.getByRole('button', { name: 'Подтвердить согласие' }).click()
+  await patientName.waitFor()
   await page.getByRole('link', { name: 'Результат 1, версия 1' }).waitFor()
   assert(
     (await context.cookies()).some(
@@ -116,6 +131,19 @@ try {
   assert.match(page.url(), /\/results\/[^/]+\/versions\/1$/)
   await page.getByRole('button', { name: 'Получить пояснение' }).click()
   await page.getByText(/Демонстрационный уровень:/).waitFor()
+  await page.getByRole('button', { name: 'Подготовить PDF' }).click()
+  const downloadButton = page.getByRole('button', { name: 'Скачать PDF' })
+  await downloadButton.waitFor()
+  await context.clearCookies({ name: 'portal_session' })
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    downloadButton.click(),
+  ])
+  assert.match(download.suggestedFilename(), /^report-.+\.pdf$/)
+  assert.equal(
+    (await readFile(await download.path())).subarray(0, 5).toString(),
+    '%PDF-',
+  )
   // The tabs share cookies, not forms. A switch can beat any focus/broadcast handler.
   const other = await context.newPage()
   await other.goto(origin + '/cabinet')

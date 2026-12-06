@@ -24,6 +24,8 @@ const (
 	IamService_RegisterPatient_FullMethodName             = "/rheuma.iam.grpc.v1.IamService/RegisterPatient"
 	IamService_ListAccounts_FullMethodName                = "/rheuma.iam.grpc.v1.IamService/ListAccounts"
 	IamService_SetRole_FullMethodName                     = "/rheuma.iam.grpc.v1.IamService/SetRole"
+	IamService_SetPublicationRestriction_FullMethodName   = "/rheuma.iam.grpc.v1.IamService/SetPublicationRestriction"
+	IamService_AcceptMedicalConsent_FullMethodName        = "/rheuma.iam.grpc.v1.IamService/AcceptMedicalConsent"
 	IamService_WithdrawMedicalConsent_FullMethodName      = "/rheuma.iam.grpc.v1.IamService/WithdrawMedicalConsent"
 	IamService_SignInStaff_FullMethodName                 = "/rheuma.iam.grpc.v1.IamService/SignInStaff"
 	IamService_RefreshTokens_FullMethodName               = "/rheuma.iam.grpc.v1.IamService/RefreshTokens"
@@ -32,6 +34,7 @@ const (
 	IamService_CheckContentCommandAccess_FullMethodName   = "/rheuma.iam.grpc.v1.IamService/CheckContentCommandAccess"
 	IamService_CheckScreeningCommandAccess_FullMethodName = "/rheuma.iam.grpc.v1.IamService/CheckScreeningCommandAccess"
 	IamService_CheckCabinetCommandAccess_FullMethodName   = "/rheuma.iam.grpc.v1.IamService/CheckCabinetCommandAccess"
+	IamService_UpdateCabinetEmail_FullMethodName          = "/rheuma.iam.grpc.v1.IamService/UpdateCabinetEmail"
 	IamService_CheckReportCommandAccess_FullMethodName    = "/rheuma.iam.grpc.v1.IamService/CheckReportCommandAccess"
 	IamService_CheckShareOwner_FullMethodName             = "/rheuma.iam.grpc.v1.IamService/CheckShareOwner"
 	IamService_EndSession_FullMethodName                  = "/rheuma.iam.grpc.v1.IamService/EndSession"
@@ -49,6 +52,8 @@ type IamServiceClient interface {
 	RegisterPatient(ctx context.Context, in *RegisterPatientRequest, opts ...grpc.CallOption) (*TokenPair, error)
 	ListAccounts(ctx context.Context, in *AccountDirectoryRequest, opts ...grpc.CallOption) (*AccountDirectoryPage, error)
 	SetRole(ctx context.Context, in *SetRoleRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	SetPublicationRestriction(ctx context.Context, in *SetPublicationRestrictionRequest, opts ...grpc.CallOption) (*PublicationRestriction, error)
+	AcceptMedicalConsent(ctx context.Context, in *AcceptMedicalConsentRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	WithdrawMedicalConsent(ctx context.Context, in *AuthenticateRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	SignInStaff(ctx context.Context, in *SignInStaffRequest, opts ...grpc.CallOption) (*TokenPair, error)
 	RefreshTokens(ctx context.Context, in *RefreshTokensRequest, opts ...grpc.CallOption) (*TokenPair, error)
@@ -62,6 +67,9 @@ type IamServiceClient interface {
 	CheckScreeningCommandAccess(ctx context.Context, in *CheckScreeningCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error)
 	// Cabinet mTLS only; separate policy and audit audience.
 	CheckCabinetCommandAccess(ctx context.Context, in *CheckContentCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error)
+	// Cabinet mTLS only, after validating the encrypted command. Updates the
+	// login email HMAC atomically with a durable command-bound result receipt.
+	UpdateCabinetEmail(ctx context.Context, in *UpdateCabinetEmailRequest, opts ...grpc.CallOption) (*CabinetEmailResult, error)
 	// Documents only: verified report command, scoped to current actor/session.
 	CheckReportCommandAccess(ctx context.Context, in *CheckContentCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error)
 	// Documents only, after validating an unexpired grant for this exact PDF.
@@ -112,6 +120,26 @@ func (c *iamServiceClient) SetRole(ctx context.Context, in *SetRoleRequest, opts
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
 	err := c.cc.Invoke(ctx, IamService_SetRole_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iamServiceClient) SetPublicationRestriction(ctx context.Context, in *SetPublicationRestrictionRequest, opts ...grpc.CallOption) (*PublicationRestriction, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PublicationRestriction)
+	err := c.cc.Invoke(ctx, IamService_SetPublicationRestriction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iamServiceClient) AcceptMedicalConsent(ctx context.Context, in *AcceptMedicalConsentRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, IamService_AcceptMedicalConsent_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -198,6 +226,16 @@ func (c *iamServiceClient) CheckCabinetCommandAccess(ctx context.Context, in *Ch
 	return out, nil
 }
 
+func (c *iamServiceClient) UpdateCabinetEmail(ctx context.Context, in *UpdateCabinetEmailRequest, opts ...grpc.CallOption) (*CabinetEmailResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CabinetEmailResult)
+	err := c.cc.Invoke(ctx, IamService_UpdateCabinetEmail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iamServiceClient) CheckReportCommandAccess(ctx context.Context, in *CheckContentCommandAccessRequest, opts ...grpc.CallOption) (*AccessDecision, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AccessDecision)
@@ -240,6 +278,8 @@ type IamServiceServer interface {
 	RegisterPatient(context.Context, *RegisterPatientRequest) (*TokenPair, error)
 	ListAccounts(context.Context, *AccountDirectoryRequest) (*AccountDirectoryPage, error)
 	SetRole(context.Context, *SetRoleRequest) (*emptypb.Empty, error)
+	SetPublicationRestriction(context.Context, *SetPublicationRestrictionRequest) (*PublicationRestriction, error)
+	AcceptMedicalConsent(context.Context, *AcceptMedicalConsentRequest) (*emptypb.Empty, error)
 	WithdrawMedicalConsent(context.Context, *AuthenticateRequest) (*emptypb.Empty, error)
 	SignInStaff(context.Context, *SignInStaffRequest) (*TokenPair, error)
 	RefreshTokens(context.Context, *RefreshTokensRequest) (*TokenPair, error)
@@ -253,6 +293,9 @@ type IamServiceServer interface {
 	CheckScreeningCommandAccess(context.Context, *CheckScreeningCommandAccessRequest) (*AccessDecision, error)
 	// Cabinet mTLS only; separate policy and audit audience.
 	CheckCabinetCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error)
+	// Cabinet mTLS only, after validating the encrypted command. Updates the
+	// login email HMAC atomically with a durable command-bound result receipt.
+	UpdateCabinetEmail(context.Context, *UpdateCabinetEmailRequest) (*CabinetEmailResult, error)
 	// Documents only: verified report command, scoped to current actor/session.
 	CheckReportCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error)
 	// Documents only, after validating an unexpired grant for this exact PDF.
@@ -281,6 +324,12 @@ func (UnimplementedIamServiceServer) ListAccounts(context.Context, *AccountDirec
 func (UnimplementedIamServiceServer) SetRole(context.Context, *SetRoleRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetRole not implemented")
 }
+func (UnimplementedIamServiceServer) SetPublicationRestriction(context.Context, *SetPublicationRestrictionRequest) (*PublicationRestriction, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPublicationRestriction not implemented")
+}
+func (UnimplementedIamServiceServer) AcceptMedicalConsent(context.Context, *AcceptMedicalConsentRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method AcceptMedicalConsent not implemented")
+}
 func (UnimplementedIamServiceServer) WithdrawMedicalConsent(context.Context, *AuthenticateRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method WithdrawMedicalConsent not implemented")
 }
@@ -304,6 +353,9 @@ func (UnimplementedIamServiceServer) CheckScreeningCommandAccess(context.Context
 }
 func (UnimplementedIamServiceServer) CheckCabinetCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckCabinetCommandAccess not implemented")
+}
+func (UnimplementedIamServiceServer) UpdateCabinetEmail(context.Context, *UpdateCabinetEmailRequest) (*CabinetEmailResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateCabinetEmail not implemented")
 }
 func (UnimplementedIamServiceServer) CheckReportCommandAccess(context.Context, *CheckContentCommandAccessRequest) (*AccessDecision, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckReportCommandAccess not implemented")
@@ -403,6 +455,42 @@ func _IamService_SetRole_Handler(srv interface{}, ctx context.Context, dec func(
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IamServiceServer).SetRole(ctx, req.(*SetRoleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IamService_SetPublicationRestriction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPublicationRestrictionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IamServiceServer).SetPublicationRestriction(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IamService_SetPublicationRestriction_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IamServiceServer).SetPublicationRestriction(ctx, req.(*SetPublicationRestrictionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IamService_AcceptMedicalConsent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AcceptMedicalConsentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IamServiceServer).AcceptMedicalConsent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IamService_AcceptMedicalConsent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IamServiceServer).AcceptMedicalConsent(ctx, req.(*AcceptMedicalConsentRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -551,6 +639,24 @@ func _IamService_CheckCabinetCommandAccess_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IamService_UpdateCabinetEmail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateCabinetEmailRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IamServiceServer).UpdateCabinetEmail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IamService_UpdateCabinetEmail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IamServiceServer).UpdateCabinetEmail(ctx, req.(*UpdateCabinetEmailRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IamService_CheckReportCommandAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CheckContentCommandAccessRequest)
 	if err := dec(in); err != nil {
@@ -629,6 +735,14 @@ var IamService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _IamService_SetRole_Handler,
 		},
 		{
+			MethodName: "SetPublicationRestriction",
+			Handler:    _IamService_SetPublicationRestriction_Handler,
+		},
+		{
+			MethodName: "AcceptMedicalConsent",
+			Handler:    _IamService_AcceptMedicalConsent_Handler,
+		},
+		{
 			MethodName: "WithdrawMedicalConsent",
 			Handler:    _IamService_WithdrawMedicalConsent_Handler,
 		},
@@ -659,6 +773,10 @@ var IamService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckCabinetCommandAccess",
 			Handler:    _IamService_CheckCabinetCommandAccess_Handler,
+		},
+		{
+			MethodName: "UpdateCabinetEmail",
+			Handler:    _IamService_UpdateCabinetEmail_Handler,
 		},
 		{
 			MethodName: "CheckReportCommandAccess",

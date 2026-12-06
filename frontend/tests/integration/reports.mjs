@@ -31,7 +31,7 @@ try {
   await form.getByLabel('С', { exact: true }).fill('2026-03-01')
   await form.getByLabel('По', { exact: true }).fill('2026-03-31')
   await form.getByRole('button', { name: 'Подготовить PDF' }).click()
-  await patient.getByRole('link', { name: 'Скачать PDF' }).waitFor()
+  await patient.getByRole('button', { name: 'Скачать PDF' }).waitFor()
   await patient
     .getByRole('button', { name: 'Создать временную ссылку для врача' })
     .click()

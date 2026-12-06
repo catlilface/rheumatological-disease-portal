@@ -24,6 +24,7 @@ type MedicalConsent struct {
 }
 
 type Principal struct {
+	HasMedicalConsent      bool                   `json:"has_medical_consent"`
 	SessionID              string                 `json:"session_id"`
 	Kind                   string                 `json:"kind"`
 	Roles                  []string               `json:"roles"`

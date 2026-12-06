@@ -51,6 +51,7 @@ const survey: Survey = {
 const principal: Principal = {
   publication_restriction: { active: false, reason: null, since: null },
   kind: 'guest',
+  has_medical_consent: false,
   roles: [],
   session_id: '059adcf6-0756-44ee-89c8-7fd66560fe66',
   session_expires_at: timestamp,

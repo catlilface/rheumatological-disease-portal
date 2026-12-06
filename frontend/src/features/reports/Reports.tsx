@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams, useLocation } from 'react-router'
+import { Link, useNavigate, useParams, useLocation } from 'react-router'
 import { bff, BffError } from '@shared/api/client'
 import type {
   Operation,
@@ -120,9 +120,7 @@ function ReportView({ id, share }: { id: string; share: string }) {
       <h1>Готовый отчёт</h1>
       {report.state.status === 'success' ? (
         <div className="portal-flow report-share" data-reveal>
-          <a href={'/api/v1' + path + '/pdf'} download>
-            Скачать PDF
-          </a>
+          <ReportDownload id={id} />
           {report.state.data.specification.kind === 'doctor' &&
             (share ? (
               <SharePanel id={id} share={share} />
@@ -152,6 +150,47 @@ function ReportView({ id, share }: { id: string; share: string }) {
         onRetry={action.retryable ? action.retry : undefined}
       />
     </section>
+  )
+}
+function ReportDownload({ id }: { id: string }) {
+  const task = useBffCommand<void>()
+  const objectUrl = useRef<string>(null)
+
+  useEffect(
+    () => () => {
+      if (objectUrl.current) URL.revokeObjectURL(objectUrl.current)
+    },
+    [],
+  )
+
+  const consentRequired =
+    task.state.status === 'error' &&
+    task.state.error instanceof BffError &&
+    task.state.error.code === 'CONSENT_REQUIRED'
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={task.busy}
+        onClick={() =>
+          void task.run(async (signal) => {
+            const blob = await bff.downloadReport(id, signal)
+            if (signal.aborted) return
+            if (objectUrl.current) URL.revokeObjectURL(objectUrl.current)
+            objectUrl.current = URL.createObjectURL(blob)
+            const link = document.createElement('a')
+            link.href = objectUrl.current
+            link.download = 'report-' + id + '.pdf'
+            link.click()
+          })
+        }
+      >
+        Скачать PDF
+      </button>
+      <RequestStatus {...task.state} />
+      {consentRequired && <Link to="/cabinet">Перейти в личный кабинет</Link>}
+    </>
   )
 }
 function SharePanel({ id, share }: { id: string; share: string }) {

@@ -194,6 +194,7 @@ export type SiteChange = { field: string; expected_version: number } & (
 )
 
 export type Principal = {
+  has_medical_consent: boolean
   kind: 'guest' | 'member' | 'staff'
   roles: string[]
   session_id: string

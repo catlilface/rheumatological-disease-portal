@@ -35,15 +35,20 @@ func (testReportObject) Open(context.Context, string) (io.ReadCloser, error) {
 
 type reportPolicy struct {
 	allow      bool
+	generation int64
 	checkOwner func()
 }
 
-func (p *reportPolicy) ReportCommand(context.Context, wire.Command) (time.Time, error) {
-	return p.decision()
+func (p *reportPolicy) ReportCommand(context.Context, wire.Command) (time.Time, int64, error) {
+	lease, err := p.decision()
+	return lease, p.generation, err
 }
-func (p *reportPolicy) ShareOwner(context.Context, string, string, string) (time.Time, error) {
+func (p *reportPolicy) ShareOwner(_ context.Context, _ string, _ string, _ string, generation int64) (time.Time, error) {
 	if p.checkOwner != nil {
 		p.checkOwner()
+	}
+	if generation != p.generation {
+		return time.Time{}, documents.ErrDenied
 	}
 	return p.decision()
 }
@@ -67,7 +72,7 @@ func TestPGReportLifecycle(t *testing.T) {
 	defer cancel()
 	cert := &x509.Certificate{Subject: pkix.Name{CommonName: "bff"}}
 	ctx = peer.NewContext(ctx, &peer.Peer{AuthInfo: credentials.TLSInfo{State: tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{cert}}, PeerCertificates: []*x509.Certificate{cert}}}})
-	p := &reportPolicy{allow: true}
+	p := &reportPolicy{allow: true, generation: 1}
 	var key wire.Key
 	key[0] = 1
 	pub, priv, e := ed25519.GenerateKey(nil)
@@ -151,6 +156,12 @@ func TestPGReportLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.checkOwner = nil
+	p.generation++
+	read(codes.FailedPrecondition)
+	cmd.Share = id()
+	apply(wire.Issue, false)
+	req.Token = key.GrantToken(cmd.Share)
+	read(codes.OK)
 	apply(wire.Revoke, false)
 	read(codes.FailedPrecondition)
 	cmd.Share = id()
