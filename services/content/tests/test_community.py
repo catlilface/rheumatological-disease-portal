@@ -2,10 +2,11 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 import unittest
+from unittest.mock import Mock
 from uuid import uuid7
 
-from contracts.grpc.v1 import iam_pb2 as iam
-from services.content import community
+from contracts.grpc.v1 import content_pb2, iam_pb2 as iam
+from services.content import community, community_reads
 from services.content.postgres_store import PostgresContentStore
 from . import test_postgres
 from .test_workflow import command
@@ -49,6 +50,31 @@ class Community(unittest.TestCase):
             self.run_command(self.cmd('moderateContent', outcome['resources'][1]['resource_id'],
                                      decision='approve', expected_version=1, reason='Approved'))
         return cmd.metadata.command_id, outcome
+
+    def test_reads_mark_only_the_viewers_messages(self):
+        topic, _ = self.topic()
+        author = self.actor
+        self.actor = str(uuid7())
+        self.run_command(self.cmd('submitPost', topic, body='Another author'))
+        service, context = Mock(), Mock()
+        service.queries.store = self.store
+        context.auth_context.return_value = {'x509_common_name': [b'bff']}
+        for viewer in (None, author, self.actor):
+            for action in ('listTopics', 'getTopic', 'listPosts'):
+                with self.subTest(viewer=viewer, action=action):
+                    req = content_pb2.CommunityQuery(action=action, id=topic, limit=100)
+                    service.authenticate.reset_mock()
+                    if viewer:
+                        req.context.actor.subject_id = viewer
+                    result = community_reads.read(service, req, context)
+                    if viewer:
+                        service.authenticate.assert_called_once_with(req, context)
+                    else:
+                        service.authenticate.assert_not_called()
+                    msg = result if action == 'getTopic' else next(
+                        item for item in result['items'] if item['topic_id'] == topic)
+                    self.assertIs(msg['is_own'], viewer == (self.actor if action == 'listPosts' else author))
+                    self.assertNotIn('author_id', msg)
 
     def test_only_topics_need_approval_and_reply_redelivery_is_a_noop(self):
         topic, _ = self.topic(False)

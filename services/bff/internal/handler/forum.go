@@ -18,7 +18,7 @@ func (a *API) RemoteCommunity(port CommunityPort) {
 		level    access
 		write    bool
 	}{
-		{opListTopics, "", public, false}, {opGetTopic, "topic_id", public, false}, {opListPosts, "topic_id", public, false},
+		{opListTopics, "", optionalSession, false}, {opGetTopic, "topic_id", optionalSession, false}, {opListPosts, "topic_id", optionalSession, false},
 		{opListModerationCases, "", moderator, false}, {"submitTopic", "", registered, true}, {"submitPost", "topic_id", registered, true},
 		{opFlagContent, "", registered, true}, {opModerateContent, "case_id", moderator, true},
 		{"deleteTopic", "topic_id", moderator, true}, {"deletePost", "post_id", moderator, true},

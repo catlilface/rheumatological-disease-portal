@@ -1145,9 +1145,11 @@ paths:
       operationId: listTopics
       summary: Посмотреть темы
       description: Возвращает опубликованные темы постранично. Для чтения форума сессия не нужна.
-      security: []
-      parameters: &page [*limit, *offset]
+      security: &optionalSession [{}, {session: []}]
+      parameters: &page [*limit, *offset, *sessionHint]
       responses:
+        '401': *session401
+        '409': *changed409
         '200': {description: Темы, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/TopicPage'}}}}
         '400': *host400
         '422': *page422
@@ -1175,8 +1177,11 @@ paths:
       operationId: getTopic
       summary: Прочитать тему
       description: Возвращает заголовок и текст опубликованной темы, псевдоним автора и время создания. Ответы запрашиваются отдельно.
-      security: []
+      security: *optionalSession
+      parameters: [*sessionHint]
       responses:
+        '401': *session401
+        '409': *changed409
         '200': {description: Тема, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/Topic'}}}}
         '400': *host400
         '404': &topic404 {description: 'Тема не найдена, ещё не опубликована или была скрыта модератором (`NOT_FOUND`).', content: *errorBody}
@@ -1204,9 +1209,11 @@ paths:
       operationId: listPosts
       summary: Прочитать ответы
       description: Возвращает ответы на опубликованную тему в порядке публикации. Ответы, которые ещё проходят модерацию, в список не входят.
-      security: []
+      security: *optionalSession
       parameters: *page
       responses:
+        '401': *session401
+        '409': *changed409
         '200': {description: Ответы по времени публикации, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/PostPage'}}}}
         '400': *host400
         '404': *topic404

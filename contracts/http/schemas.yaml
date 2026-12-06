@@ -401,12 +401,12 @@ $defs:
   Topic:
     type: object
     required: [topic_id, title, body, author_alias, created_at]
-    properties: {topic_id: *id, title: *title, body: *post, author_alias: *text, created_at: *instant}
+    properties: {topic_id: *id, title: *title, body: *post, author_alias: *text, created_at: *instant, is_own: {type: boolean}}
   TopicPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/Topic'}}}}]}
   Post:
     type: object
     required: [post_id, topic_id, body, author_alias, created_at]
-    properties: {post_id: *id, topic_id: *id, body: *post, author_alias: *text, created_at: *instant}
+    properties: {post_id: *id, topic_id: *id, body: *post, author_alias: *text, created_at: *instant, is_own: {type: boolean}}
   PostPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/Post'}}}}]}
   Target:
     type: object

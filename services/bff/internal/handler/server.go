@@ -87,6 +87,7 @@ type access int
 
 const (
 	public access = iota
+	optionalSession
 	current
 	registered
 	member
@@ -295,7 +296,7 @@ func (a *API) remoteOperation(c *call, id string) bool {
 }
 
 func (a *API) authorize(c *call, id string, level access) error {
-	if level == public {
+	if level == public || (level == optionalSession && c.accessCookie == "" && c.id("X-Portal-Session") == "") {
 		return nil
 	}
 	l, err := a.auth.Session(c.ctx, c.accessCookie)
