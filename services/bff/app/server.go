@@ -86,7 +86,16 @@ func production(config.Settings) (dependencies, error) {
 		db.Close()
 		return dependencies{}, err
 	}
-	return dependencies{auth: auth, archive: db, contentReads: reads, screeningOwner: screeningOwner, cabinet: cabinet, reportDocs: docs}, nil
+	aiConn, err := credentials.DialPrivate("ai:50051", "/run/iam-tls")
+	if err != nil {
+		docs.Close()
+		cabinet.Close()
+		screeningOwner.Close()
+		reads.Close()
+		db.Close()
+		return dependencies{}, err
+	}
+	return dependencies{auth: auth, archive: db, contentReads: reads, screeningOwner: screeningOwner, cabinet: cabinet, reportDocs: docs, aiConn: aiConn}, nil
 }
 
 func run(args []string, open func(config.Settings) (dependencies, error)) error {
@@ -116,6 +125,9 @@ func run(args []string, open func(config.Settings) (dependencies, error)) error 
 	deps, err := open(cfg)
 	if err != nil {
 		return err
+	}
+	if deps.aiConn != nil {
+		defer deps.aiConn.Close()
 	}
 	if deps.archive != nil {
 		defer deps.archive.Close()

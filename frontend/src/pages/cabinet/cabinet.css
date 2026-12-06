@@ -132,13 +132,9 @@
   justify-self: start;
 }
 
-.cabinet-list,
-.cabinet-history-list {
+.cabinet-list {
   margin: 0;
   padding: 0;
-}
-
-.cabinet-list {
   list-style: none;
 }
 
@@ -149,17 +145,12 @@
   gap: 0.2rem 0.8rem;
 }
 
-.cabinet-list li + li,
-.cabinet-history-list li + li {
+.cabinet-list li + li {
   margin-top: 0.35rem;
 }
 
 .cabinet-list span {
   color: var(--color-muted);
-}
-
-.cabinet-history-list {
-  padding-inline-start: 1.5rem;
 }
 
 .cabinet-pagination {

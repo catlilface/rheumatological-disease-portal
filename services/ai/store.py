@@ -50,6 +50,11 @@ class Transaction:
     def _turn(row):
         return Turn(str(row[0]),row[1],row[2],row[3],row[4],row[5],bytes(row[6]))
 
+    def history(self, version):
+        self.cursor.execute('''SELECT request_id,revision,context_version,question,answer,safety_refusal,fingerprint
+            FROM ai_turns WHERE conversation_id=%s AND context_version=%s ORDER BY revision''',(self.cid,version))
+        return tuple(self._turn(row) for row in self.cursor.fetchall())
+
     def find_turn(self, request_id):
         self.cursor.execute('''SELECT request_id,revision,context_version,question,answer,safety_refusal,fingerprint
             FROM ai_turns WHERE conversation_id=%s AND request_id=%s''',(self.cid,request_id))

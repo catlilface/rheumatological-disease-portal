@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { loadEnv } from 'vite'
 import { fileURLToPath } from 'node:url'
+import type { ClientRequest, IncomingMessage } from 'node:http'
 import { validateAdminPath } from './src/shared/adminPath.ts'
 import { defineConfig } from 'vitest/config'
 import { t } from './src/shared/i18n/index.ts'
@@ -64,7 +65,10 @@ export default defineConfig(({ mode }) => ({
         changeOrigin: true,
         ws: true,
         configure(proxy) {
-          proxy.on('proxyReq', (upstream, request) => {
+          const forwardOrigin = (
+            upstream: ClientRequest,
+            request: IncomingMessage,
+          ) => {
             // The upstream sees its own origin only for same-origin browser requests.
             const https =
               'encrypted' in request.socket && request.socket.encrypted
@@ -74,7 +78,9 @@ export default defineConfig(({ mode }) => ({
             } else {
               upstream.removeHeader('Origin')
             }
-          })
+          }
+          proxy.on('proxyReq', forwardOrigin)
+          proxy.on('proxyReqWs', forwardOrigin)
         },
       },
     },

@@ -57,9 +57,9 @@ class OpenAIProvider:
         except (OpenAIError,OSError,ValueError,TypeError,AttributeError,IndexError):
             raise ServiceError(grpc.StatusCode.UNAVAILABLE,error_code) from None
 
-    def generate(self,messages,check):
+    def generate(self,messages,check,on_chunk):
         async def generate(client):
-            text,finished = '',False
+            size,has_answer,finished = 0,False,False
             stream = await client.chat.completions.create(model=self.settings.model,messages=messages,
                                     max_tokens=self.settings.max_output_tokens,stream=True)
             async with stream:
@@ -74,12 +74,23 @@ class OpenAIProvider:
                         if choice.finish_reason!='stop':
                             raise ServiceError(grpc.StatusCode.UNAVAILABLE,'PROVIDER_UNAVAILABLE')
                         finished = True
-                    text += choice.delta.content or ''
-                    if len(text)>self.settings.max_output_tokens*16:
-                        raise ServiceError(grpc.StatusCode.RESOURCE_EXHAUSTED,'OUTPUT_LIMIT')
-            if not finished or not text.strip():
+                    delta = choice.delta
+                    reasoning = getattr(delta,'reasoning_content',None) or getattr(delta,'reasoning',None)
+                    for kind,text in (('thinking',reasoning),('delta',delta.content)):
+                        if not text:
+                            continue
+                        if not isinstance(text,str):
+                            raise ServiceError(grpc.StatusCode.UNAVAILABLE,'PROVIDER_UNAVAILABLE')
+                        size += len(text)
+                        if size>self.settings.max_output_tokens*16:
+                            raise ServiceError(grpc.StatusCode.RESOURCE_EXHAUSTED,'OUTPUT_LIMIT')
+                        if kind=='delta' and text.strip():
+                            has_answer = True
+                        # Validation may open another HTTP request. Keep the generation
+                        # deadline/cancellation watcher running and propagate graph context.
+                        await asyncio.to_thread(on_chunk,kind,text)
+            if not finished or not has_answer:
                 raise ServiceError(grpc.StatusCode.UNAVAILABLE,'PROVIDER_INCOMPLETE')
-            return text
         return self.execute(generate,check,'PROVIDER_UNAVAILABLE')
 
     def validate(self,question,answer,check):
@@ -93,3 +104,23 @@ class OpenAIProvider:
                 raise ServiceError(grpc.StatusCode.UNAVAILABLE,'SAFETY_CHECK_UNAVAILABLE')
             return verdict=='ALLOW'
         return self.execute(validate,check,'SAFETY_CHECK_UNAVAILABLE')
+
+    def relevant(self, messages, check):
+        async def classify(client):
+            schema = {'type': 'object', 'properties': {'relevant': {'type': 'boolean'}},
+                      'required': ['relevant'], 'additionalProperties': False}
+            response = await client.chat.completions.create(
+                model=self.settings.model, messages=messages, stream=False, max_tokens=32,
+                response_format={'type': 'json_schema', 'json_schema': {'name': 'relevance', 'strict': True, 'schema': schema}})
+            choice, = response.choices
+            if choice.finish_reason != 'stop' or choice.message.refusal or not isinstance(choice.message.content, str):
+                raise ValueError
+            # Preserve object pairs so duplicate keys cannot hide a conflicting verdict.
+            fields = json.loads(choice.message.content, object_pairs_hook=tuple)
+            if not isinstance(fields, tuple) or len(fields) != 1:
+                raise ValueError
+            key, value = fields[0]
+            if key != 'relevant' or type(value) is not bool:
+                raise ValueError
+            return value
+        return self.execute(classify, check, 'RELEVANCE_CHECK_UNAVAILABLE')

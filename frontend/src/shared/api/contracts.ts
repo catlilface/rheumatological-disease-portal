@@ -92,15 +92,6 @@ export type Result = SurveyRef &
     recommendations: { code: string; text: string }[]
   }
 
-export type Explanation = {
-  result: ResultRef
-  mode: 'generated' | 'curated_fallback'
-  explanation: string
-  questions_for_doctor: string[]
-  disclaimer: string
-  sources: { slug: string; version: number }[]
-}
-
 type Reviewed = {
   title: string
   version: number

@@ -8,7 +8,6 @@ import type {
   Regimen,
   Article,
   ArticlePage,
-  Explanation,
   EditorialBody,
   EditorialTransition,
   CommunityMessage,
@@ -238,7 +237,6 @@ export function createBffClient(
         screenings: 'screening',
         surveys: 'screening',
         me: 'cabinet',
-        results: 'ai',
         reports: path === '/reports' ? 'reporting' : 'files',
       }
       const owner = owners[path.split('/')[1]]
@@ -260,7 +258,6 @@ export function createBffClient(
         } catch (error) {
           // Broker acknowledgement can precede the owner's operation commit.
           if (
-            owner === 'ai' ||
             !(error instanceof BffError) ||
             error.status !== 404 ||
             error.code !== 'NOT_FOUND'
@@ -643,10 +640,6 @@ export function createBffClient(
       command(screeningPath(id) + '/completions', body),
     result: (ref: ResultRef, signal: AbortSignal) =>
       get<Result>(resultPath(ref), signal),
-    explanation: (ref: ResultRef, signal: AbortSignal) =>
-      get<Explanation>(resultPath(ref) + '/explanation', signal),
-    requestExplanation: (ref: ResultRef) =>
-      command(resultPath(ref) + '/explanation'),
     site: async (signal: AbortSignal) =>
       (
         await json<{ settings: SiteCatalog }>(

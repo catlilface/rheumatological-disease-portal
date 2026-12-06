@@ -1,23 +1,54 @@
-import { useCallback } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import { CreateReport } from '../../../features/reports/Reports'
 import { Link, useParams } from 'react-router'
 import { bff, BffError } from '@shared/api/client'
-import type { Explanation, Result, ResultRef } from '@shared/api/contracts'
-import { useBffCommand, useBffQuery } from '@shared/api/useBff'
+import type { Result } from '@shared/api/contracts'
+import { useBffQuery } from '@shared/api/useBff'
+import { usePortalPrincipal } from '@shared/api/usePortalPrincipal'
+import { ResultChat } from './ResultChat'
 import { t } from '@shared/i18n'
 import { RequestStatus } from '@shared/ui/RequestStatus'
 import { LoadingState } from '@shared/ui/Workspace'
 
 export function ResultPage() {
   const { resultId = '', version = '' } = useParams()
+  const { state, reload } = usePortalPrincipal()
+  const user = state.status === 'success' ? state.data : undefined
+  const session =
+    user?.kind === 'member' || user?.kind === 'staff'
+      ? user.session_id
+      : undefined
+  const signedOut =
+    user?.kind === 'guest' ||
+    (state.status === 'error' &&
+      state.error instanceof BffError &&
+      state.error.code === 'SESSION_REQUIRED')
   return (
     <section className="article portal-flow work-read-region">
       <h1>{t('result.title')}</h1>
-      <ResultContent
-        key={resultId + ':' + version}
-        id={resultId}
-        version={version}
-      />
+      {state.status === 'loading' ? (
+        <LoadingState />
+      ) : (
+        <ResultContent
+          key={JSON.stringify([resultId, version, user?.session_id])}
+          id={resultId}
+          version={version}
+        >
+          {session ? (
+            <ResultChat
+              session={session}
+              result={{ result_id: resultId, version: Number(version) }}
+            />
+          ) : signedOut ? (
+            <p>
+              Чат об этом результате доступен после входа.{' '}
+              <Link to="/cabinet">Войти в личный кабинет</Link>
+            </p>
+          ) : (
+            <RequestStatus {...state} onRetry={reload} />
+          )}
+        </ResultContent>
+      )}
     </section>
   )
 }
@@ -29,7 +60,15 @@ const riskLabels = {
   red_flag: 'result.redFlag',
 } as const
 
-function ResultContent({ id, version }: { id: string; version: string }) {
+function ResultContent({
+  id,
+  version,
+  children,
+}: {
+  id: string
+  version: string
+  children: ReactNode
+}) {
   const load = useCallback(
     (signal: AbortSignal) =>
       bff.result({ result_id: id, version: Number(version) }, signal),
@@ -73,65 +112,7 @@ function ResultContent({ id, version }: { id: string; version: string }) {
       </ul>
       <Link to="/doctor">{t('nav.doctor')}</Link>
       <CreateReport result={result} />
-      <ResultExplanation result={result} />
-    </div>
-  )
-}
-
-function ResultExplanation({ result }: { result: ResultRef }) {
-  const { result_id, version } = result
-  const command = useBffCommand<Explanation>()
-
-  function explain() {
-    const ref = { result_id, version }
-    const submit = bff.requestExplanation(ref)
-    void command.run(async (signal, pending) => {
-      try {
-        return await bff.explanation(ref, signal)
-      } catch (error) {
-        if (
-          !(error instanceof BffError) ||
-          error.code !== 'EXPLANATION_NOT_READY'
-        )
-          throw error
-      }
-      await submit(signal, pending)
-      return bff.explanation(ref, signal)
-    })
-  }
-
-  const saved =
-    command.state.status === 'success' ? command.state.data : undefined
-  return (
-    <div className="portal-flow">
-      <h2>{t('result.explanation')}</h2>
-      {saved ? (
-        <>
-          <p>{saved.explanation}</p>
-          <p>{saved.disclaimer}</p>
-          {saved.questions_for_doctor.length > 0 && (
-            <ul>
-              {saved.questions_for_doctor.map((question) => (
-                <li key={question}>{question}</li>
-              ))}
-            </ul>
-          )}
-        </>
-      ) : (
-        <div>
-          <button
-            type="button"
-            disabled={command.busy || command.retryable}
-            onClick={explain}
-          >
-            {t('result.explain')}
-          </button>
-        </div>
-      )}
-      <RequestStatus
-        {...command.state}
-        onRetry={command.retryable ? command.retry : undefined}
-      />
+      {children}
     </div>
   )
 }

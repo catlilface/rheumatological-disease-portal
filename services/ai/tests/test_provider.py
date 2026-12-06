@@ -7,6 +7,12 @@ from services.ai.errors import ServiceError
 from services.ai.tests.http_provider import provider_server
 
 
+def generate(provider,messages,check):
+    chunks = []
+    provider.generate(messages,check,lambda kind,text:chunks.append((kind,text)))
+    return chunks
+
+
 class ProviderTests(unittest.TestCase):
     def config(self, url):
         return Settings.from_environ({'AI_ENABLED':'true','AI_API_HOSTNAME':url,
@@ -17,8 +23,8 @@ class ProviderTests(unittest.TestCase):
             with provider_server() as (url, calls, replies):
                 config = self.config(url.removesuffix('/v1')+path)
                 with OpenAIProvider(config) as p:
-                    self.assertEqual(p.generate([{'role':'user','content':'question'}], lambda:None),
-                                     'Нейтральное пояснение.')
+                    self.assertEqual(generate(p,[{'role':'user','content':'question'}], lambda:None),
+                                     [('delta','Нейтральное '),('delta','пояснение.')])
                     self.assertTrue(p.validate('question','answer',lambda:None))
                 self.assertEqual(calls[0][0], path+'/chat/completions')
                 self.assertEqual(calls[0][1], 'Bearer test-secret')
@@ -30,6 +36,8 @@ class ProviderTests(unittest.TestCase):
     def test_generation_failure_is_closed_and_sanitized(self):
         fixtures = [({'status':401},grpc.StatusCode.UNAVAILABLE),
                     ({'tokens':[]},grpc.StatusCode.UNAVAILABLE),
+                    ({'tokens':[{'reasoning':'Only reasoning.'}]},grpc.StatusCode.UNAVAILABLE),
+                    ({'tokens':[{'reasoning':['invalid']}]},grpc.StatusCode.UNAVAILABLE),
                     ({'finish':False},grpc.StatusCode.UNAVAILABLE),
                     ({'reason':'length'},grpc.StatusCode.RESOURCE_EXHAUSTED),
                     ({'reason':'tool_calls'},grpc.StatusCode.UNAVAILABLE),
@@ -40,27 +48,27 @@ class ProviderTests(unittest.TestCase):
                 with self.subTest(reply=str(reply)[:70]):
                     replies.append(reply)
                     with self.assertRaises(ServiceError) as caught:
-                        p.generate([],lambda:None)
+                        generate(p,[],lambda:None)
                     self.assertEqual(caught.exception.status,status)
                     self.assertNotIn('secret',str(caught.exception))
 
     def test_usage_only_stream_frame_does_not_discard_answer(self):
         with provider_server() as (url,calls,replies), OpenAIProvider(self.config(url)) as p:
             replies.append({'raw':b'data: {"id":"usage","choices":[]}\n\n'})
-            self.assertEqual(p.generate([],lambda:None),'Нейтральное пояснение.')
+            self.assertEqual(generate(p,[],lambda:None),[('delta','Нейтральное '),('delta','пояснение.')])
 
     def test_timeout_and_cancellation(self):
         with provider_server() as (url, calls, replies):
             replies.append({'delay':.1})
             with OpenAIProvider(replace(self.config(url),timeout=.01)) as p:
                 with self.assertRaises(ServiceError) as caught:
-                    p.generate([],lambda:None)
+                    generate(p,[],lambda:None)
                 self.assertEqual(caught.exception.status,grpc.StatusCode.DEADLINE_EXCEEDED)
             def cancelled():
                 raise ServiceError(grpc.StatusCode.CANCELLED,'CANCELLED')
             with OpenAIProvider(self.config(url)) as p:
                 with self.assertRaises(ServiceError) as caught:
-                    p.generate([],cancelled)
+                    generate(p,[],cancelled)
                 self.assertEqual(caught.exception.status,grpc.StatusCode.CANCELLED)
 
     def test_checker_timeout_fails_closed(self):
@@ -89,7 +97,7 @@ class ProviderTests(unittest.TestCase):
             with OpenAIProvider(replace(self.config(url),timeout=.3)) as p:
                 start = monotonic()
                 with self.assertRaises(ServiceError) as caught:
-                    p.generate([],lambda:None)
+                    generate(p,[],lambda:None)
                 self.assertEqual(caught.exception.status,grpc.StatusCode.DEADLINE_EXCEEDED)
                 self.assertLess(monotonic()-start,1)
                 self.assertTrue(closed.wait(1))
@@ -120,7 +128,7 @@ class ProviderTests(unittest.TestCase):
                     raise ServiceError(grpc.StatusCode.CANCELLED,'CANCELLED')
             with OpenAIProvider(replace(self.config(url),timeout=2)) as p:
                 with self.assertRaises(ServiceError) as caught:
-                    p.generate([],check)
+                    generate(p,[],check)
                 self.assertEqual(caught.exception.status,grpc.StatusCode.CANCELLED)
                 self.assertTrue(closed.wait(.5))
 
@@ -136,7 +144,7 @@ class ProviderTests(unittest.TestCase):
         self.addCleanup(logger.removeHandler,handler)
         self.addCleanup(logger.setLevel,before)
         with provider_server() as (url,calls,replies), OpenAIProvider(self.config(url)) as p:
-            p.generate([{'role':'user','content':'PRIVATE_MEDICAL_MARKER'}],lambda:None)
+            generate(p,[{'role':'user','content':'PRIVATE_MEDICAL_MARKER'}],lambda:None)
             replies.append({'status':500})
             with self.assertRaises(ServiceError):
                 p.validate('PRIVATE_MEDICAL_MARKER','PRIVATE_ANSWER',lambda:None)

@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"google.golang.org/grpc"
 
 	"portal/bff/cmd/config"
+	ai "portal/bff/internal/gen/aiv1"
 	"portal/bff/internal/handler"
 	"portal/bff/internal/models"
 	"portal/bff/internal/repo"
@@ -23,6 +25,7 @@ import (
 )
 
 type dependencies struct {
+	aiConn          *grpc.ClientConn
 	reportDocs      *reports.Client
 	auth            handler.Identity
 	archive         *archive.Store
@@ -88,6 +91,11 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 	}
 	api.SurveyPublication(deps.screeningOwner)
 	api.Explanations(screening)
+	var chat ai.AiServiceClient
+	if deps.aiConn != nil {
+		chat = ai.NewAiServiceClient(deps.aiConn)
+	}
+	api.ResultChat(chat, deps.screeningOwner.Exact)
 	if deps.demo {
 		api.Community(service.NewCommunity(runtime))
 		api.Content(content)

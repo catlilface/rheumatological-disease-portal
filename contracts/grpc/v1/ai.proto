@@ -30,13 +30,15 @@ message ChatResponse {
   uint64 revision = 2;
   string answer = 3;
   bool safety_refusal = 4;
+  bool off_topic = 5; // Transient reply; neither side of the turn is saved, revision is unchanged.
 }
 message ChatEvent {
   uint32 sequence = 1; // Starts at 1 for each call.
   oneof payload {
     string state = 2; // preparing, generating, validating.
     string delta = 3; // ONLY validated output, never raw provider tokens.
-    ChatResponse completed = 4; // Sent only after successful commit.
+    ChatResponse completed = 4; // Canonical answer; replaces any preview. Accepted turns have committed.
+    string thinking = 5; // Optional validated provider reasoning, not part of the answer or history.
   }
 }
 message GetConversationRequest {

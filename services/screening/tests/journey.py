@@ -46,16 +46,22 @@ def run(port, empty=False, pdf_probe=None):
             time.sleep(.25)
         raise AssertionError('Operation not committed')
 
+    def register_patient():
+        status, _, cookies = http('POST', '/auth/registrations', {'email': f'{uuid4()}@example.test',
+            'password': token_urlsafe(24), 'medical_data_consent': {'version': 'demo-medical-v1', 'accepted': True}})
+        assert status == 201
+        return cookies['portal_session'].value
+
+    def detail(item):
+        return '/results/{result_id}/versions/{version}'.format(**item)
+
     if empty:
         status, problem, _ = http('GET', '/surveys/current')
         assert (status, problem['code']) == (404, 'NOT_FOUND')
         return
     survey = get('/surveys/example')
     assert (survey['survey_id'], survey['thresholds_status']) == ('example', 'draft')
-    status, _, cookies = http('POST', '/auth/registrations', {'email': f'{uuid4()}@example.test',
-        'password': token_urlsafe(24), 'medical_data_consent': {'version': 'demo-medical-v1', 'accepted': True}})
-    assert status == 201
-    token = cookies['portal_session'].value
+    token = first_patient = register_patient()
     body = {k: survey[k] for k in ('survey_id', 'weights_version', 'disclaimer_version')}
     body['disclaimer_accepted'] = True
     key = str(uuid4())
@@ -70,7 +76,7 @@ def run(port, empty=False, pdf_probe=None):
     command(session + '/continuations', {'expected_session_version': 2})
     command(session + '/completions', {'expected_session_version': 3})
     assert get(session)['status'] == 'completed'
-    exact = '/results/' + snap['result_id'] + '/versions/1'
+    exact = detail(snap)
     assert get(exact) == snap
     if pdf_probe:
         project, leaf = pdf_probe
@@ -81,8 +87,28 @@ def run(port, empty=False, pdf_probe=None):
                         'python', '-m', 'service.tests.pdf_probe'], text=True, check=True,
                        input=json.dumps([token, {'result_id': snap['result_id'], 'version': 1}]))
     assert http('GET', exact[:-1] + '3')[0] == 404
-    history = get('/me/screening-results?limit=1&offset=1')
-    assert history['total'] == 2 and history['items'] == [snap]
+    final = get(session + '/results')
+    assert final['result_id'] == snap['result_id'] and final['version'] == 2
+
+    token = ''  # Independent registration, not conversion of an existing session.
+    token = second_patient = register_patient()
+    second_session = '/screenings/' + command('/screenings', body)['resources'][0]['resource_id']
+    command(second_session + '/answers', cmd)
+    second_result = get(second_session + '/results')
+    assert second_result['result_id'] != snap['result_id']
+
+    for token, own, foreign in ((second_patient, [second_result], [final, snap]),
+                                (first_patient, [final, snap], [second_result])):
+        for offset in range(len(own) + 1):
+            page = get(f'/me/screening-results?limit=1&offset={offset}')
+            assert page['total'] == len(own) and page['items'] == own[offset:offset + 1]
+            for item in page['items']:
+                assert get(detail(item)) == item
+        for item in foreign:
+            status, problem, _ = http('GET', detail(item))
+            assert (status, problem['code']) == (404, 'NOT_FOUND')
+
+    token = first_patient
     other = command('/screenings', body)['resources'][0]['resource_id']
     command(f'/screenings/{other}/abandonments', {'expected_session_version': 1})
     assert get(f'/screenings/{other}')['status'] == 'abandoned'

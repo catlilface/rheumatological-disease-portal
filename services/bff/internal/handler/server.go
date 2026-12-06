@@ -190,6 +190,15 @@ func cookie(r *http.Request, key string) string {
 	return c.Value
 }
 
+func (a *API) trustedOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return origin == scheme+"://"+r.Host || (origin != "" && origin != "*" && origin != "null" && slices.Contains(a.cfg.CORS.Origins, origin))
+}
+
 func (a *API) prepare(w http.ResponseWriter, r *http.Request, e endpoint) (*call, error) {
 	c := &call{
 		status:        http.StatusOK,
@@ -200,13 +209,7 @@ func (a *API) prepare(w http.ResponseWriter, r *http.Request, e endpoint) (*call
 		refreshCookie: cookie(r, refreshCookieName),
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		scheme := "http"
-		if r.TLS != nil {
-			scheme = "https"
-		}
-		sameOrigin := c.origin == scheme+"://"+r.Host
-		allowedOrigin := c.origin != "" && c.origin != "*" && slices.Contains(a.cfg.CORS.Origins, c.origin)
-		if !(sameOrigin || allowedOrigin) || r.Header.Get(portalRequestHeader) != portalRequestMarker {
+		if !a.trustedOrigin(r) || r.Header.Get(portalRequestHeader) != portalRequestMarker {
 			return nil, models.Fail(models.Forbidden, "BROWSER_REQUEST_DENIED")
 		}
 	}

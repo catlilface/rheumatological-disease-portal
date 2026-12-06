@@ -3,17 +3,10 @@ package iam
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"errors"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/google/uuid"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -21,24 +14,13 @@ import (
 	pb "portal/bff/internal/gen/iamv1"
 	"portal/bff/internal/models"
 	"portal/bff/internal/service"
+	"portal/bff/pkg/credentials"
 )
 
 type Client struct{ rpc pb.IamServiceClient }
 
 func Dial(target, dir string) (*Client, error) {
-	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key"))
-	if err != nil {
-		return nil, err
-	}
-	pem, err := os.ReadFile(filepath.Join(dir, "ca.crt"))
-	if err != nil {
-		return nil, err
-	}
-	ca := x509.NewCertPool()
-	if !ca.AppendCertsFromPEM(pem) {
-		return nil, errors.New("invalid IAM CA")
-	}
-	conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12, RootCAs: ca, Certificates: []tls.Certificate{cert}})), grpc.WithDisableRetry())
+	conn, err := credentials.DialPrivate(target, dir)
 	if err != nil {
 		return nil, err
 	}

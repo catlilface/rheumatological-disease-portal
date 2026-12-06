@@ -20,15 +20,23 @@ def request(**overrides):
 class Model:
     def __init__(self):
         self.messages = []
+        self.relevance_messages = []
+        self.on_topic = True
         self.answer = 'Термин поясняет длительность ощущения скованности.'
+        self.chunks = []
         self.allowed = True
         self.fail = None
-    def generate(self, messages, check):
+    def generate(self, messages, check, on_chunk):
         check()
         self.messages.append(messages)
         if self.fail:
             raise self.fail
-        return self.answer
+        for kind,text in self.chunks or [('delta',self.answer)]:
+            on_chunk(kind,text)
+    def relevant(self, messages, check):
+        check()
+        self.relevance_messages.append(messages)
+        return self.on_topic
     def validate(self, question, answer, check):
         check()
         return self.allowed

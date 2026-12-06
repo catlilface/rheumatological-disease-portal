@@ -47,8 +47,9 @@ class AiService(rpc.AiServiceServicer):
             check,authorize = self.boundary(request,context)
             result = None
             for event in self.workflow.stream(request,authorize,check):
-                audit(request,'generating','IN_PROGRESS')
-                if 'completed' in event:
+                if event.get('state')=='generating':
+                    audit(request,'generating','IN_PROGRESS')
+                elif 'completed' in event:
                     authorize(event['snapshot'],'getExplanation')
                     check()
                     result = event['completed']
@@ -69,22 +70,20 @@ class AiService(rpc.AiServiceServicer):
             sequence = 0
             for event in self.workflow.stream(request,authorize,check):
                 check()
+                sequence += 1
                 if 'state' in event:
                     audit(request,event['state'] if event['state'] in ('preparing','generating','validating') else 'processing','IN_PROGRESS')
-                    sequence += 1
                     yield api.ChatEvent(sequence=sequence,state=event['state'])
                 else:
-                    result = event['completed']
-                    for start in range(0,len(result.answer),256):
-                        authorize(event['snapshot'],'getExplanation')
-                        check()
-                        sequence += 1
-                        yield api.ChatEvent(sequence=sequence,delta=result.answer[start:start+256])
                     authorize(event['snapshot'],'getExplanation')
                     check()
-                    sequence += 1
-                    audit(request,'completed','OK')
-                    yield api.ChatEvent(sequence=sequence,completed=result)
+                    if 'completed' in event:
+                        audit(request,'completed','OK')
+                        yield api.ChatEvent(sequence=sequence,completed=event['completed'])
+                    elif 'thinking' in event:
+                        yield api.ChatEvent(sequence=sequence,thinking=event['thinking'])
+                    else:
+                        yield api.ChatEvent(sequence=sequence,delta=event['delta'])
         except ServiceError as error:
             audit(request,'failed',error.status.name)
             context.abort(error.status,error.code)

@@ -430,7 +430,7 @@ class MockTransportTests(unittest.IsolatedAsyncioTestCase):
             read_check = patch('services.screening.main.check_read', AsyncMock())
             read_check.start()
             self.addCleanup(read_check.stop)
-            verified.start()
+            principal = verified.start()
             self.addCleanup(verified.stop)
             operation = await client.GetOperation(operation_request, timeout=5)
             session_id = operation.resources[0].resource_id
@@ -461,3 +461,14 @@ class MockTransportTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(grpc.aio.AioRpcError) as denied:
                 await client.GetSessionResult(query, timeout=5)
             self.assertEqual(denied.exception.code(), grpc.StatusCode.PERMISSION_DENIED)
+
+            # A different *authenticated* actor, not just a mismatched request context.
+            other = command(subject="another").metadata.actor
+            principal.return_value = other
+            other_context = metadata.RequestContext(actor=other)
+            page = await client.ListResults(queries.ListResultsRequest(context=other_context, limit=1), timeout=5)
+            self.assertEqual((page.total, list(page.items)), (0, []))
+            foreign = queries.GetResultRequest(context=other_context, result=result.reference)
+            with self.assertRaises(grpc.aio.AioRpcError) as denied:
+                await client.GetResult(foreign, timeout=5)
+            self.assertIn(denied.exception.code(), (grpc.StatusCode.PERMISSION_DENIED, grpc.StatusCode.NOT_FOUND))

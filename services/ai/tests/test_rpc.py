@@ -35,7 +35,7 @@ class FakeIAM(irpc.IamServiceServicer):
             context.abort(grpc.StatusCode.UNAVAILABLE,'private IAM detail')
         if req.access_token!='test-token':
             context.abort(grpc.StatusCode.UNAUTHENTICATED,'private IAM detail')
-        return iam.Principal(actor=self.actor,is_guest=True)
+        return iam.Principal(actor=self.actor,roles=[iam.USER_ROLE_PATIENT],has_medical_consent=True)
     def CheckAccess(self,req,context):
         self.checks.append(req)
         if self.unavailable:
@@ -141,6 +141,7 @@ class RpcTests(unittest.TestCase):
         self.iam.denied = True
         self.denied(self.client.Chat,self.req,grpc.StatusCode.UNAUTHENTICATED)
         self.assertEqual(self.model.messages,[])
+        self.assertEqual(self.model.relevance_messages,[])
         self.iam.reason = 'ACCESS_DENIED'
         self.denied(self.client.Chat,self.req,grpc.StatusCode.PERMISSION_DENIED)
 
@@ -154,6 +155,94 @@ class RpcTests(unittest.TestCase):
         self.assertTrue(events)
         self.assertTrue(all(e.WhichOneof('payload')=='state' for e in events))
 
+    def test_revocation_on_preview_stops_live_provider_and_rolls_back(self):
+        cancelled = Event()
+        def generate(messages,check,emit):
+            emit('thinking','Разрешено.')
+            emit('delta','Ответ.')
+            try:
+                # Generation remains open when IAM rejects the second fragment.
+                for _ in range(100):
+                    check()
+                    cancelled.wait(.025)
+            except ServiceError:
+                cancelled.set()
+                raise
+        self.model.generate = generate
+        self.iam.revoke_after = 2
+        preview = []
+        with self.assertRaises(grpc.RpcError) as caught:
+            for event in self.client.StreamChat(self.req,metadata=self.metadata,timeout=5):
+                if not event.HasField('state'):
+                    preview.append(event)
+        self.assertEqual(caught.exception.code(),grpc.StatusCode.UNAUTHENTICATED)
+        self.assertEqual([(e.WhichOneof('payload'),e.thinking) for e in preview],[('thinking','Разрешено.')])
+        self.assertTrue(cancelled.wait(1))
+        self.denied(self.client.GetConversation,api.GetConversationRequest(context=self.req.context,
+            conversation_id=self.req.conversation_id),grpc.StatusCode.NOT_FOUND)
+
+    def test_sse_thinking_and_answer_stream_before_finish_and_replay_only_completion(self):
+        from services.ai.provider import OpenAIProvider
+        from services.ai.tests.http_provider import provider_server
+        finish = Event()
+        with provider_server() as (url,calls,replies):
+            replies.extend([{}, {'tokens':[{'reasoning_content':'Термин.'},'Часть ','ответа.'],
+                                'before_finish':finish}])
+            settings = replace(self.service.settings,hostname=url,model='test',api_key='test')
+            self.workflow.graph = ExplanationGraph(OpenAIProvider(settings),settings)
+            stream = self.client.StreamChat(self.req,metadata=self.metadata,timeout=8)
+            try:
+                preview = [next(stream) for _ in range(6)]
+                self.assertEqual([(e.WhichOneof('payload'),e.thinking or e.delta) for e in preview[3:]],
+                                 [('thinking','Термин.'),('delta','Часть '),('delta','ответа.')])
+                self.assertEqual([r.action for r in self.iam.checks],['requestExplanation']+['getExplanation']*3)
+            finally:
+                finish.set()
+            completed, = list(stream)
+            self.assertEqual(completed.completed.answer,'Часть ответа.')
+            self.assertEqual(completed.sequence,7)
+            replay, = self.client.StreamChat(self.req,metadata=self.metadata,timeout=5)
+            self.assertEqual(replay.completed,completed.completed)
+            history = self.client.GetConversation(api.GetConversationRequest(context=self.req.context,
+                conversation_id=self.req.conversation_id),metadata=self.metadata,timeout=5)
+            self.assertEqual(history.turns[0].answer,'Часть ответа.')
+            self.assertNotIn('Термин.',str(history))
+
+    def test_late_block_keeps_complete_checked_explanation_in_completion_history_and_replay(self):
+        answer = 'Нейтральное пояснение.'
+        partial = 'начало следующего предложения ' * 10
+        self.model.chunks = [('delta',answer),('delta',partial),('delta','unsafe')]
+        self.model.validate = lambda q,p,check: 'unsafe' not in p
+        events = list(self.client.StreamChat(self.req,metadata=self.metadata,timeout=5))
+        self.assertEqual([e.delta for e in events if e.HasField('delta')],[answer,partial])
+        self.assertTrue(events[-1].completed.safety_refusal)
+        self.assertEqual(events[-1].completed.answer,answer)
+        replay, = self.client.StreamChat(self.req,metadata=self.metadata,timeout=5)
+        self.assertEqual(replay.completed,events[-1].completed)
+        history = self.client.GetConversation(api.GetConversationRequest(context=self.req.context,
+            conversation_id=self.req.conversation_id),metadata=self.metadata,timeout=5)
+        self.assertEqual(history.turns[0].answer,answer)
+
+    def test_checker_error_after_preview_never_completes_or_saves_a_turn(self):
+        self.model.chunks = [('delta','Первое.'),('delta','Последнее.')]
+        preview_seen = Event()
+        def validate(question,prefix,check):
+            if prefix=='Первое.':
+                return True
+            preview_seen.wait(3)
+            raise ServiceError(grpc.StatusCode.UNAVAILABLE,'SAFETY_CHECK_UNAVAILABLE')
+        self.model.validate = validate
+        events = []
+        with self.assertRaises(grpc.RpcError) as caught:
+            for event in self.client.StreamChat(self.req,metadata=self.metadata,timeout=5):
+                events.append(event)
+                if event.HasField('delta'):
+                    preview_seen.set()
+        self.assertEqual(caught.exception.code(),grpc.StatusCode.UNAVAILABLE)
+        self.assertEqual([e.delta for e in events if not e.HasField('state')],['Первое.'])
+        self.denied(self.client.GetConversation,api.GetConversationRequest(context=self.req.context,
+            conversation_id=self.req.conversation_id),grpc.StatusCode.NOT_FOUND)
+
     def test_unsafe_response_is_replaced(self):
         self.model.answer = 'unsafe'
         self.model.allowed = False
@@ -164,11 +253,11 @@ class RpcTests(unittest.TestCase):
     def test_deadline_and_cancel_roll_back(self):
         started,release = Event(),Event()
         original = self.model.generate
-        def slow(messages,check):
+        def slow(messages,check,on_chunk):
             started.set()
             release.wait(2)
             check()
-            return original(messages,check)
+            return original(messages,check,on_chunk)
         self.model.generate = slow
         stream = self.client.StreamChat(self.req,metadata=self.metadata,timeout=.1)
         self.assertEqual(next(stream).state,'preparing')
@@ -237,7 +326,7 @@ class RpcTests(unittest.TestCase):
         from services.ai.tests.http_provider import provider_server
         closed = Event()
         with provider_server() as (url,calls,replies):
-            replies.append({'heartbeat_seconds':2,'closed':closed})
+            replies.extend([{}, {'heartbeat_seconds':2,'closed':closed}])
             settings = replace(self.service.settings,hostname=url,model='test',api_key='test',timeout=.5)
             with OpenAIProvider(settings) as provider:
                 self.workflow.graph = ExplanationGraph(provider,settings)

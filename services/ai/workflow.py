@@ -6,6 +6,7 @@ import grpc
 from contracts.grpc.v1 import ai_pb2 as api
 from .domain import Snapshot, Turn, identifier
 from .errors import ServiceError
+from .relevance import OFF_TOPIC_REPLY, is_relevant
 
 
 def validate_context(request):
@@ -61,25 +62,35 @@ class ChatWorkflow:
                         or (snapshot.version==saved.snapshot.version and snapshot.canonical()!=saved.snapshot.canonical())):
                     raise ServiceError(grpc.StatusCode.ABORTED,'CONTEXT_VERSION_CONFLICT')
                 authorize(snapshot,'requestExplanation')
-                candidate = None
-                for event in self.graph.stream(snapshot,saved.turns if saved else (),request.message,check):
-                    check()
-                    if 'state' in event:
-                        yield event
-                    else:
-                        candidate = event
-                if candidate is None:
-                    raise ServiceError(grpc.StatusCode.UNAVAILABLE,'GENERATION_INCOMPLETE')
+                relevant = is_relevant(self.graph.provider,snapshot,tx.history(snapshot.version),request.message,check)
+                if relevant:
+                    candidate = yield from self.generate(snapshot,saved.turns if saved else (),request.message,check)
                 check()
                 authorize(snapshot,'getExplanation')
                 check()
-                turn = Turn(request.context.request_id,revision+1,snapshot.version,request.message,
-                            candidate['answer'],candidate['safety_refusal'],fingerprint)
-                tx.save(snapshot,turn)
-                check()
-                result = response(request.conversation_id,turn)
-        # Never announce success or yield text before the transaction commits.
+                if relevant:
+                    turn = Turn(request.context.request_id,revision+1,snapshot.version,request.message,
+                                candidate['answer'],candidate['safety_refusal'],fingerprint)
+                    tx.save(snapshot,turn)
+                    check()
+                    result = response(request.conversation_id,turn)
+                else:
+                    result = api.ChatResponse(conversation_id=request.conversation_id,revision=revision,
+                                              answer=OFF_TOPIC_REPLY,off_topic=True)
+        # Previews are provisional. Only announce completion after commit.
         yield {'completed':result,'snapshot':snapshot}
+
+    def generate(self,snapshot,turns,message,check):
+        candidate = None
+        for event in self.graph.stream(snapshot,turns,message,check):
+            check()
+            if 'answer' in event:
+                candidate = event
+            else:
+                yield {**event,'snapshot':snapshot}
+        if candidate is None:
+            raise ServiceError(grpc.StatusCode.UNAVAILABLE,'GENERATION_INCOMPLETE')
+        return candidate
 
     def get(self, request, authorize, check):
         validate_context(request)

@@ -485,6 +485,32 @@ paths:
         '404': {description: 'Результат или версия не найдены у владельца (`NOT_FOUND`) либо версия существует, но пояснение для неё ещё не готово (`EXPLANATION_NOT_READY`).', content: *errorBody}
         '422': *result422
         '500': *internal500
+  /results/{result_id}/versions/{version}/explanation/chat:
+    parameters: *resultPath
+    get:
+      tags: [Результаты и пояснения]
+      operationId: streamResultChat
+      summary: Обсудить свой результат с ИИ по WebSocket
+      description: |
+        Один WebSocket — один вопрос. Требуются cookie зарегистрированного пользователя и доверенный Origin.
+        Клиент отправляет JSON {conversation_id, request_id, expected_revision, message}. Идентификаторы — UUIDv7;
+        для нового диалога revision равна 0. При повторе после обрыва кадр не меняется.
+        BFF получает снимок точной версии из Screening, а не от клиента. Сервер отправляет кадры {type, text}:
+        state (этап), thinking (свёрнут по умолчанию), delta (проверенный фрагмент), error (ошибка).
+        Завершающий completed или rejected содержит text и revision. Канонический text заменяет предварительный текст.
+        При safety_refusal: true в completed уберите thinking и покажите только полученный text:
+        это независимо проверенная законченная часть пояснения или, если её нет, безопасная отбивка.
+        При rejected вопрос и ответ не сохранены и revision не изменяется. Для следующего вопроса откройте новый WS
+        с тем же conversation_id, последней revision и новым request_id.
+      responses:
+        '101': {description: Переход на протокол WebSocket}
+        '400': *host400
+        '401': *session401
+        '403': *browser403
+        '404': *notOwned404
+        '422': *result422
+        '426': {description: Требуется WebSocket Upgrade}
+        '503': *iam503
   /site/legal/{slug}:
     get:
       tags: [Редакция Content]
