@@ -28,4 +28,5 @@ CREATE TABLE IF NOT EXISTS community_moderation_actions (
 REVOKE UPDATE, DELETE ON community_moderation_actions FROM mis_content_app;
 
 -- migrate:down
+SET LOCAL search_path = public;
 DROP TABLE community_moderation_actions;

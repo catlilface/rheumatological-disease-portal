@@ -20,4 +20,5 @@ CREATE TABLE publication_restriction_audit (
 REVOKE UPDATE, DELETE ON publication_restriction_audit FROM mis_iam_app;
 
 -- migrate:down
+SET LOCAL search_path = public;
 DROP TABLE publication_restriction_audit, publication_restrictions;
