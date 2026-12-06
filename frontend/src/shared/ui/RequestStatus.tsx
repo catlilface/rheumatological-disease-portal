@@ -11,6 +11,7 @@ const messages = new Map([
   ['SESSION_REQUIRED', t('api.sessionRequired')],
   ['CONSENT_REQUIRED', t('api.consentRequired')],
   ['NOT_FOUND', t('api.notFound')],
+  ['SCREENING_STAFF_SESSION', t('screening.staffSession')],
   ['SESSION_VERSION_CONFLICT', t('api.versionConflict')],
   ['DISCLAIMER_VERSION_MISMATCH', t('api.disclaimerChanged')],
 ])

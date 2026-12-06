@@ -102,6 +102,8 @@ def calculate_result(
     flags, recommendation_codes = _match_flags(
         scoring["red_flags"], answer_codes, previous_red_flag_codes,
     )
+    for code, cap in scoring.get('block_caps', {}).items():
+        block_scores[code] = min(block_scores[code], cap)
     total_score = None if missing_required else sum(block_scores.values())
     matched_range = None
     if flags:
