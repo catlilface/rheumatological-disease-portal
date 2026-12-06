@@ -1,6 +1,6 @@
 from uuid import uuid7
 from contracts.grpc.v1 import ai_pb2 as api
-from services.ai.settings import Settings
+from ..settings import Settings
 
 
 def request(**overrides):
