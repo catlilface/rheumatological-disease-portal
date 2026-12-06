@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import replace
+import json
 import os
 import unittest
 from uuid import uuid7
@@ -87,7 +88,8 @@ class WorkflowTests(unittest.TestCase):
                          answer=OFF_TOPIC_REPLY,off_topic=True,revision=0))
         self.assertEqual(self.auth,[(1,'requestExplanation'),(1,'getExplanation')])
         self.assertEqual(self.model.messages,[])
-        self.assertEqual(self.model.relevance_messages[0][-1]['content'],self.req.message)
+        self.assertEqual(json.loads(self.model.relevance_messages[0][-1]['content'].splitlines()[0]),
+                         {'question': self.req.message})
         with self.assertRaises(ServiceError):
             self.get()
         self.model.on_topic = True
@@ -98,8 +100,9 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(reply.revision,1)
         self.assertEqual(self.get().revision,1)
         self.assertEqual(len(self.model.messages),1)
-        self.assertEqual([m['content'] for m in self.model.relevance_messages[-1][2:]],
-                         [self.req.message,self.model.answer,self.followup().message])
+        history = self.model.relevance_messages[-1][2:]
+        self.assertEqual([m['content'] for m in history[:-1]], [self.req.message, self.model.answer])
+        self.assertEqual(json.loads(history[-1]['content'].splitlines()[0]), {'question': self.followup().message})
         # An accepted idempotent replay skips both generation and classification.
         self.assertFalse(self.chat()[-1]['completed'].off_topic)
         self.assertEqual(len(self.model.relevance_messages),3)

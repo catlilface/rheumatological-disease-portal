@@ -127,11 +127,13 @@ it('opens only on click, refreshes cookies and streams previews before displayin
   fireEvent.click(screen.getByText('Ход рассуждений'))
   expect(reasoning).toBeVisible()
   socket.frame({ type: 'delta', text: 'Пока ' })
+  const firstToken = screen.getByText('Пока')
   socket.frame({ type: 'delta', text: 'предварительно' })
-  expect(screen.getByText('Пока предварительно')).toBeVisible()
+  expect(screen.getByText('Пока')).toBe(firstToken)
+  expect(screen.getByText('предварительно')).toHaveClass('result-chat__token')
   socket.frame({ type: 'completed', text: 'Проверенный ответ', revision: 1 })
   expect(await screen.findByText('Проверенный ответ')).toBeVisible()
-  expect(screen.queryByText('Пока предварительно')).not.toBeInTheDocument()
+  expect(firstToken).not.toBeInTheDocument()
   expect(
     screen.getByText('Анализ анкеты').closest('details'),
   ).not.toHaveAttribute('open')
@@ -197,7 +199,9 @@ it('formats streamed and final answers as Markdown, but not questions or reasoni
   socket.frame({ type: 'delta', text: '## Черновик\n\n**Пока' })
   socket.frame({ type: 'delta', text: ' предварительно**' })
   expect(screen.getByRole('heading', { name: 'Черновик' })).toBeVisible()
-  expect(screen.getByText('Пока предварительно').tagName).toBe('STRONG')
+  expect(
+    document.querySelector('.result-chat__answer strong'),
+  ).toHaveTextContent('Пока предварительно')
   expect(screen.getByText(question)).toBeVisible()
   expect(screen.getByText('*Размышление*')).not.toBeVisible()
 
@@ -214,6 +218,16 @@ it('formats streamed and final answers as Markdown, but not questions or reasoni
   expect(history.getByText(question)).toBeVisible()
   expect(history.getByText('*Размышление*')).not.toBeVisible()
   expect(screen.queryByRole('heading', { name: 'Черновик' })).toBeNull()
+})
+
+it('renders horizontal rules in a streaming preview', async () => {
+  mount()
+  fireEvent.click(await launch())
+  const { socket } = await opened(0)
+  socket.frame({ type: 'delta', text: 'Начало\n\n---\n\nКонец' })
+  expect(
+    screen.getByText('Конец').closest('.result-chat__answer'),
+  ).toContainElement(screen.getByRole('separator'))
 })
 
 it('keeps raw HTML and external resources inert in previews and history', async () => {
@@ -235,7 +249,7 @@ it('keeps raw HTML and external resources inert in previews and history', async 
     expect(within(panel).queryByRole('button', { name: 'HTML' })).toBeNull()
   }
   socket.frame({ type: 'delta', text })
-  expect(screen.getByText('Ответ').tagName).toBe('STRONG')
+  expect(screen.getByText('Ответ').closest('strong')).not.toBeNull()
   expectInertResources()
   socket.frame({ type: 'completed', text, revision: 1 })
   expect(

@@ -1,6 +1,14 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  Children,
+  createElement,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
-import Markdown from 'markdown-to-jsx/react'
+import Markdown, { type MarkdownToJSX } from 'markdown-to-jsx/react'
 import { BffError } from '@shared/api/client'
 import type { ResultRef } from '@shared/api/contracts'
 import { streamResultChat, uuidV7 } from '@shared/api/resultChat'
@@ -42,7 +50,39 @@ const answerOptions = {
     img: ({ alt }: { alt?: string }) => <>{alt}</>,
   },
 }
-const previewOptions = { ...answerOptions, optimizeForStreaming: true }
+// Markdown can extend an existing text node mid-word. Keep its previously
+// rendered spans mounted so only the appended text starts an animation.
+function StreamingText({ text }: { text: string }) {
+  const [shown, setShown] = useState(() => ({ text, parts: [text] }))
+  if (shown.text !== text) {
+    setShown({
+      text,
+      parts: text.startsWith(shown.text)
+        ? [...shown.parts, text.slice(shown.text.length)]
+        : [text],
+    })
+  }
+  return shown.parts.map((part, index) => (
+    <span key={index} className="result-chat__token">
+      {part}
+    </span>
+  ))
+}
+
+const previewOptions: MarkdownToJSX.Options = {
+  ...answerOptions,
+  optimizeForStreaming: true,
+  createElement: (tag, props, ...children) => {
+    if (!children.length) return createElement(tag, props)
+    return createElement(
+      tag,
+      props,
+      Children.map(children, (child) =>
+        typeof child === 'string' ? <StreamingText text={child} /> : child,
+      ),
+    )
+  },
+}
 
 function Answer({
   text,
@@ -245,7 +285,7 @@ export function ResultChat({
           setOpen(!open)
           if (!open && command.state.status === 'idle')
             send(
-              'Я хочу получить пояснения по результатам моего прохождения анкеты.',
+              'Я хочу получить пояснения по результатам моего прохождения анкеты. Что означают баллы анкеты?',
             )
           if (open) e.currentTarget.focus()
         }}
