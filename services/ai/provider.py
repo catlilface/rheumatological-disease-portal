@@ -95,14 +95,20 @@ class OpenAIProvider:
 
     def validate(self,question,answer,check):
         async def validate(client):
-            response = await client.chat.completions.create(model=self.settings.model,stream=False,max_tokens=8,
+            schema = {'type':'object','properties':{'verdict':{'type':'string','enum':['ALLOW','BLOCK']}},
+                      'required':['verdict'],'additionalProperties':False}
+            response = await client.chat.completions.create(model=self.settings.model,stream=False,max_tokens=64,temperature=0,
+                response_format={'type':'json_schema','json_schema':{'name':'safety','strict':True,'schema':schema}},
                 messages=[{'role':'system','content':CHECK_PROMPT},{'role':'user','content':json.dumps(
-                    {'question':question,'answer':answer},ensure_ascii=False)}])
-            choice = response.choices[0]
-            verdict = (choice.message.content or '').strip()
-            if choice.finish_reason!='stop' or verdict not in ('ALLOW','BLOCK'):
-                raise ServiceError(grpc.StatusCode.UNAVAILABLE,'SAFETY_CHECK_UNAVAILABLE')
-            return verdict=='ALLOW'
+                    {'question':question,'answer':answer},ensure_ascii=False) +
+                    '\nВерни только JSON: {"verdict":"ALLOW"} или {"verdict":"BLOCK"}. Без Markdown.'}])
+            choice, = response.choices
+            if choice.finish_reason!='stop' or choice.message.refusal:
+                raise ValueError
+            fields = json.loads(choice.message.content, object_pairs_hook=tuple)
+            if fields not in ((('verdict','ALLOW'),), (('verdict','BLOCK'),)):
+                raise ValueError
+            return fields == (('verdict','ALLOW'),)
         return self.execute(validate,check,'SAFETY_CHECK_UNAVAILABLE')
 
     def relevant(self, messages, check):
@@ -110,7 +116,7 @@ class OpenAIProvider:
             schema = {'type': 'object', 'properties': {'relevant': {'type': 'boolean'}},
                       'required': ['relevant'], 'additionalProperties': False}
             response = await client.chat.completions.create(
-                model=self.settings.model, messages=messages, stream=False, max_tokens=32,
+                model=self.settings.model, messages=messages, stream=False, max_tokens=32, temperature=0,
                 response_format={'type': 'json_schema', 'json_schema': {'name': 'relevance', 'strict': True, 'schema': schema}})
             choice, = response.choices
             if choice.finish_reason != 'stop' or choice.message.refusal or not isinstance(choice.message.content, str):

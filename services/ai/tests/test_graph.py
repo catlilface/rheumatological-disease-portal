@@ -72,7 +72,7 @@ class GraphTests(unittest.TestCase):
                     self.assertEqual([event for event in preview if 'state' not in event],
                                      [{'thinking':'Мысль'},{'thinking':'.'},{'delta':'Ответ'},{'delta':'.'}])
                     # The fixture cannot send finish_reason/close its response before release.
-                    self.assertEqual([json.loads(c[2]['messages'][1]['content'])['answer']
+                    self.assertEqual([json.loads(c[2]['messages'][1]['content'].split('\n',1)[0])['answer']
                                       for c in calls[1:]], ['Мысль.','Ответ.'])
                 finally:
                     finish.set()

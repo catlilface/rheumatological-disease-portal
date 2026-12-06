@@ -68,6 +68,21 @@
   white-space: normal;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .result-chat__token {
+    animation: result-chat-fade-in 600ms ease-out;
+  }
+}
+
+@keyframes result-chat-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .result-chat__answer :is(h1, h2, h3, h4, h5, h6) {
   margin: 0 0 var(--space-1);
   font: inherit;

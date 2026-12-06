@@ -1,3 +1,4 @@
+import json
 import os
 import unittest
 from uuid import uuid7
@@ -50,7 +51,12 @@ class RelevanceTests(unittest.TestCase):
             expected = []
             for turn in history:
                 expected.extend([{'role': 'user', 'content': turn.question}, {'role': 'assistant', 'content': turn.answer}])
-            self.assertEqual(dialogue, expected + [{'role': 'user', 'content': question}])
+            self.assertEqual(dialogue[:-1], expected)
+            self.assertEqual(dialogue[-1]['role'], 'user')
+            data, instruction = dialogue[-1]['content'].split('\n', 1)
+            self.assertEqual(json.loads(data), {'question': question})
+            self.assertIn('{"relevant":false}', instruction)
+            self.assertEqual(body['temperature'], 0)
             for private in [snapshot.result_id, snapshot.owner_subject_id, req.conversation_id,
                             req.context.actor.session_id, *(turn.request_id for turn in history)]:
                 self.assertNotIn(private, str(body))

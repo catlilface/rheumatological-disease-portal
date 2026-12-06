@@ -50,10 +50,10 @@ def provider_server(address=('127.0.0.1', 0)):
                         self.wfile.write(('data: '+json.dumps(item)+'\n\ndata: [DONE]\n\n').encode())
                 else:
                     schema = body.get('response_format', {}).get('json_schema', {})
-                    default = '{"relevant":true}' if schema.get('name') == 'relevance' else 'ALLOW'
+                    default = '{"relevant":true}' if schema.get('name') == 'relevance' else '{"verdict":"ALLOW"}'
                     payload = json.dumps({'id':'test', 'object':'chat.completion', 'created':0,
                         'model':body['model'], 'choices':[{'index':0,'finish_reason':reply.get('reason','stop'),
-                        'message':{'role':'assistant','content':reply.get('verdict',default)}}]}).encode()
+                        'message':{'role':'assistant','refusal':reply.get('refusal'),'content':reply.get('verdict',default)}}]}).encode()
                     if reply.get('slow_json'):
                         for byte in payload:
                             self.wfile.write(bytes([byte]))

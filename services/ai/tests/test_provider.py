@@ -31,6 +31,10 @@ class ProviderTests(unittest.TestCase):
                 self.assertTrue(calls[0][2]['stream'])
                 self.assertFalse(calls[1][2]['stream'])
                 self.assertEqual(calls[1][2]['messages'][0]['role'], 'system')
+                self.assertEqual(calls[1][2]['temperature'], 0)
+                schema = calls[1][2]['response_format']['json_schema']
+                self.assertIs(schema['strict'], True)
+                self.assertEqual(schema['schema']['properties']['verdict']['enum'], ['ALLOW','BLOCK'])
 
     def test_generation_failure_is_closed_and_sanitized(self):
         fixtures = [({'status':401},grpc.StatusCode.UNAVAILABLE),
@@ -80,9 +84,12 @@ class ProviderTests(unittest.TestCase):
 
     def test_checker_accepts_only_explicit_allow_or_block(self):
         with provider_server() as (url, calls, replies), OpenAIProvider(self.config(url)) as p:
-            replies.append({'verdict':'BLOCK'})
+            replies.append({'verdict':'{"verdict":"BLOCK"}'})
             self.assertFalse(p.validate('question','unsafe answer',lambda:None))
-            for reply in ({'verdict':'maybe'}, {'verdict':None}, {'reason':'length'}, {'status':500}):
+            for reply in ({'verdict':'maybe'}, {'verdict':None}, {'reason':'length'}, {'status':500},
+                          {'verdict':'{"verdict":"BLOCK","verdict":"ALLOW"}'}, {'verdict':'{"verdict":"maybe"}'},
+                          {'verdict':'{"verdict":"ALLOW","other":1}'}, {'verdict':'[["verdict","ALLOW"]]'},
+                          {'refusal':'refused','verdict':'{"verdict":"ALLOW"}'}):
                 replies.append(reply)
                 with self.assertRaises(ServiceError):
                     p.validate('question','answer',lambda:None)

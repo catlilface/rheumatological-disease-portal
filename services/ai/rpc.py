@@ -111,7 +111,8 @@ class AiService(rpc.AiServiceServicer):
                     else:
                         yield api.ChatEvent(sequence=sequence,delta=event['delta'])
         except ServiceError as error:
-            audit(request,'failed',error.status.name)
+            # Internal reason codes only; never log a provider response or patient text.
+            audit(request,'failed',error.status.name + ' reason=' + error.code)
             context.abort(error.status,error.code)
         except Exception:
             audit(request,'failed','UNAVAILABLE')
