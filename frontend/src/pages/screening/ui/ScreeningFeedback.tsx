@@ -1,5 +1,4 @@
 import { t, type MessageKey } from '@shared/i18n'
-import { Skeleton } from '@shared/ui/Skeleton'
 import './screening-feedback.css'
 
 export function ScreeningAction({
@@ -33,33 +32,6 @@ export function ScreeningAction({
       <span className="screening-feedback__sr-only" role="status">
         {busy && t(busyLabel)}
       </span>
-    </div>
-  )
-}
-
-export function ScreeningSkeleton({
-  questionnaire = false,
-}: {
-  questionnaire?: boolean
-}) {
-  return (
-    <div className="screening-skeleton" role="status">
-      <span className="screening-feedback__sr-only">
-        {t('screening.loading')}
-      </span>
-      {questionnaire ? (
-        <>
-          <Skeleton className="screening-skeleton__line" />
-          <Skeleton className="screening-skeleton__card" />
-          <Skeleton className="screening-skeleton__card" />
-        </>
-      ) : (
-        <>
-          <Skeleton className="screening-skeleton__line" />
-          <Skeleton className="screening-skeleton__line screening-skeleton__line--short" />
-          <Skeleton className="screening-skeleton__button" />
-        </>
-      )}
     </div>
   )
 }

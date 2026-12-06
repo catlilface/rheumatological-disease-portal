@@ -1,0 +1,112 @@
+.article--reader {
+  --article-content-width: 70rem;
+}
+
+.reader-toolbar,
+.reader-toolbar__admin,
+.reader-toolbar__id {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  min-inline-size: 0;
+}
+
+.reader-toolbar {
+  justify-content: space-between;
+}
+
+.reader-toolbar > .request-status {
+  flex-basis: 100%;
+}
+
+.reader-toolbar__id {
+  gap: var(--space-1) var(--space-2);
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.reader-toolbar__id code {
+  max-inline-size: 100%;
+  padding: 0.2rem 0.48rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.4rem;
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+.reader-heading {
+  display: grid;
+  gap: 0.75rem;
+  padding-block: 0.6rem 1.3rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.reader-heading h1 {
+  max-width: 24ch;
+  font-size: clamp(2.15rem, 5vw, 4rem);
+  text-wrap: balance;
+}
+
+.reader-heading .article__meta {
+  margin: 0;
+}
+
+.reader-summary {
+  max-width: 64ch;
+  color: var(--color-muted);
+  font-size: clamp(1.02rem, 0.95rem + 0.35vw, 1.2rem);
+}
+
+.reader-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 0.34fr);
+  align-items: start;
+  gap: clamp(1.25rem, 5vw, 3.5rem);
+  padding-block-start: 0.65rem;
+}
+
+.reader-body {
+  display: grid;
+  gap: 1.15rem;
+  max-width: 69ch;
+  font-size: clamp(1.02rem, 0.95rem + 0.35vw, 1.19rem);
+  line-height: 1.78;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.reader-sources {
+  display: grid;
+  gap: 0.7rem;
+  padding: clamp(0.85rem, 2vw, 1.2rem);
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  background: var(--color-surface);
+  font-size: 0.94rem;
+  overflow-wrap: anywhere;
+}
+
+.reader-sources h2 {
+  font-size: 1.1rem;
+}
+.reader-sources ul {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+}
+.reader-sources li + li {
+  margin-block-start: 0.6rem;
+}
+
+@media (max-width: 49rem) {
+  .reader-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.library-catalog {
+  --article-content-width: 89rem;
+}
+
+.library-catalog .material-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+}

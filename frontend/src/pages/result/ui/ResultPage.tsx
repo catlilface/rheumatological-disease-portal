@@ -6,11 +6,12 @@ import type { Explanation, Result, ResultRef } from '@shared/api/contracts'
 import { useBffCommand, useBffQuery } from '@shared/api/useBff'
 import { t } from '@shared/i18n'
 import { RequestStatus } from '@shared/ui/RequestStatus'
+import { LoadingState } from '@shared/ui/Workspace'
 
 export function ResultPage() {
   const { resultId = '', version = '' } = useParams()
   return (
-    <section className="article portal-flow">
+    <section className="article portal-flow work-read-region">
       <h1>{t('result.title')}</h1>
       <ResultContent
         key={resultId + ':' + version}
@@ -35,11 +36,12 @@ function ResultContent({ id, version }: { id: string; version: string }) {
     [id, version],
   )
   const { state, reload } = useBffQuery(load)
+  if (state.status === 'loading') return <LoadingState />
   if (state.status !== 'success')
     return <RequestStatus {...state} onRetry={reload} />
   const result: Result = state.data
   return (
-    <>
+    <div className="portal-flow" data-reveal>
       {result.thresholds_status === 'draft' && <p>{t('screening.draft')}</p>}
       <p role={result.red_flag ? 'alert' : undefined}>
         {t(riskLabels[result.risk_level])}
@@ -72,7 +74,7 @@ function ResultContent({ id, version }: { id: string; version: string }) {
       <Link to="/doctor">{t('nav.doctor')}</Link>
       <CreateReport result={result} />
       <ResultExplanation result={result} />
-    </>
+    </div>
   )
 }
 

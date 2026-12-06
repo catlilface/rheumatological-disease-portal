@@ -155,7 +155,7 @@ function Medications({
                 Изменить схему
               </button>
               {editing === medication_id && (
-                <div>
+                <div className="portal-flow cabinet-medication-controls">
                   <MedicationForm
                     {...action}
                     medicine={{ medication_id, regimen }}
@@ -320,7 +320,10 @@ function PatientDataForSession({ session }: { session: string }) {
               <PatientJournal {...action} profile={currentProfile} />
             </>
           )}
-          <section aria-label="Медицинское согласие">
+          <section
+            className="cabinet-section cabinet-consent"
+            aria-label="Медицинское согласие"
+          >
             <p>
               После отзыва во всех ваших сессиях закроется доступ к медицинским
               данным кабинета и врачебным отчётам.

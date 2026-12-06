@@ -34,12 +34,18 @@ try {
   ])
   await staff.getByRole('heading', { name: 'Администрирование' }).waitFor()
   await editor.getByText('Доступ только для администратора.').waitFor()
-  // The cabinet link must agree with the deployment path.
+  // The cabinet and deployment route share the same administrator workspace.
   await staff.goto(url('/cabinet'))
-  const link = staff.getByRole('link', { name: 'Администрирование' })
-  assert.equal(await link.getAttribute('href'), route)
-  await link.click()
   await staff.getByRole('heading', { name: 'Администрирование' }).waitFor()
+  const sections = staff.getByRole('navigation', {
+    name: 'Разделы администрирования',
+  })
+  assert.equal(
+    await sections
+      .getByRole('link', { name: 'Библиотека' })
+      .getAttribute('href'),
+    route,
+  )
   await editor.goto(url(route))
   await editor.getByText('Доступ только для администратора.').waitFor()
   const patient = await browser.newPage()
@@ -90,15 +96,44 @@ try {
     })
     assert.equal(status, 403)
   }
+  await staff.getByRole('link', { name: 'Пользователи и роли' }).click()
   const directory = staff.getByRole('region', { name: 'Реестр пользователей' })
   await directory
     .getByLabel('Поиск по точному email')
     .fill(accounts.editor.email)
   await directory.getByRole('button', { name: 'Найти пользователей' }).click()
-  const subject = directory.getByRole('button', { name: /^[0-9a-f]{8}-/ })
-  const id = await subject.innerText()
+  const subject = directory.getByRole('button', {
+    name: accounts.editor.email,
+    exact: true,
+  })
+  const id = await subject.getAttribute('data-account-id')
   await subject.click()
-  await directory.getByText('Материалы пользователя').waitFor()
+  const profile = staff.getByRole('dialog', { name: 'Карточка пользователя' })
+  await profile.getByText('Материалы пользователя').waitFor()
+  await profile
+    .getByRole('button', {
+      name: /^(Запретить публикации|Снять запрет публикаций)$/,
+    })
+    .click()
+  const reason = staff.getByRole('dialog', {
+    name: /^(Запретить публикации|Снять запрет публикаций)$/,
+  })
+  assert.ok(
+    await reason.getByLabel('Причина').evaluate((field) => {
+      const dialog = field.closest('[role="dialog"]').getBoundingClientRect()
+      const input = field.getBoundingClientRect()
+      return (
+        input.left - dialog.left >= 16 &&
+        dialog.right - input.right >= 16 &&
+        dialog.bottom -
+          field.form.querySelector('button').getBoundingClientRect().bottom >=
+          16
+      )
+    }),
+  )
+  await staff.keyboard.press('Escape')
+  await reason.waitFor({ state: 'hidden' })
+  await profile.waitFor()
   const authorPath = '/api/v1/admin/accounts/' + id + '/content'
   for (const path of ['/api/v1/admin/accounts', authorPath]) {
     for (const viewer of [editor, patient])
@@ -116,6 +151,8 @@ try {
       /^\/api\/v1\/(me|screenings|results|reports)\b/.test(p),
     ),
   )
+  await profile.getByRole('button', { name: 'Закрыть' }).click()
+  await staff.getByRole('link', { name: 'Оформление сайта' }).click()
   const form = staff.getByRole('region', {
     name: 'Оформление, реквизиты и документы',
   })

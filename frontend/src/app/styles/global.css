@@ -1,6 +1,16 @@
 :root {
   color-scheme: light;
-  scroll-padding-block: 6rem var(--mobile-nav-clearance, 0px);
+  scrollbar-gutter: stable;
+  scroll-padding-block: calc(var(--header-offset) + 0.75rem)
+    env(safe-area-inset-bottom);
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --radius-panel: 1.05rem;
+  --shell-gutter: clamp(0.75rem, 1.9vw, 2rem);
+  --shell-max: 89rem;
   --color-bg: light-dark(#f5f9fb, #10202b);
   --color-surface: light-dark(#fff, #172d3a);
   --color-text: light-dark(#102e42, #eff7f9);
@@ -26,11 +36,85 @@
   --action-shine: light-dark(rgb(219 250 255 / 30%), rgb(255 255 255 / 63%));
   --glass-shadow:
     inset 0 1px 0 var(--glass-edge), 0 16px 42px rgb(15 53 75 / 8%);
+  /* Liquid glass material */
+  --glass-blur: 22px;
+  --glass-saturate: 175%;
+  --glass-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  --glass-tint: light-dark(rgb(255 255 255 / 66%), rgb(22 44 58 / 72%));
+  --glass-tint-strong: light-dark(rgb(255 255 255 / 84%), rgb(20 40 53 / 88%));
+  --glass-tint-soft: light-dark(rgb(255 255 255 / 44%), rgb(30 56 72 / 52%));
+  --glass-border: light-dark(rgb(255 255 255 / 78%), rgb(160 214 232 / 18%));
+  --glass-rim: light-dark(rgb(166 205 219 / 55%), rgb(0 0 0 / 34%));
+  --glass-specular:
+    inset 0 1px 0 0 light-dark(rgb(255 255 255 / 95%), rgb(214 241 252 / 22%)),
+    inset 0 0 0 1px light-dark(rgb(255 255 255 / 32%), rgb(255 255 255 / 4%)),
+    inset 0 -1px 0 0 var(--glass-rim);
+  --glass-sheen: linear-gradient(
+    160deg,
+    light-dark(rgb(255 255 255 / 70%), rgb(190 232 248 / 12%)) 0%,
+    transparent 38%,
+    transparent 72%,
+    light-dark(rgb(196 234 246 / 30%), rgb(120 190 220 / 7%)) 100%
+  );
+  --glass-surface: var(--glass-sheen), var(--glass-tint);
+  --glass-surface-strong: var(--glass-sheen), var(--glass-tint-strong);
+  /* Floating layers over content: menus, pickers, dialogs. */
+  --glass-tint-overlay: light-dark(rgb(250 253 255 / 94%), rgb(18 36 48 / 95%));
+  --glass-filter-overlay: blur(36px) saturate(180%);
+  --glass-border-overlay: light-dark(rgb(190 218 228), rgb(78 110 126));
+  --glass-surface-overlay:
+    linear-gradient(
+      170deg,
+      light-dark(rgb(255 255 255 / 80%), rgb(190 232 248 / 8%)),
+      transparent 45%
+    ),
+    var(--glass-tint-overlay);
+  --glass-shadow-overlay:
+    var(--glass-specular),
+    0 0 0 1px light-dark(rgb(16 58 82 / 4%), rgb(0 0 0 / 30%)), var(--shadow-3);
+  /* Form fields */
+  --field-height: 2.75rem;
+  --field-radius: 0.75rem;
+  --field-bg: light-dark(rgb(255 255 255 / 78%), rgb(12 28 38 / 62%));
+  --field-bg-hover: light-dark(rgb(255 255 255 / 92%), rgb(12 28 38 / 78%));
+  --field-border: light-dark(rgb(160 196 210 / 75%), rgb(96 132 150 / 60%));
+  --field-shadow:
+    inset 0 1px 2px light-dark(rgb(16 58 82 / 6%), rgb(0 0 0 / 30%)),
+    0 1px 0 light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 4%));
+  --role-admin: light-dark(#7a3f99, #e2b8f7);
+  --role-admin-soft: light-dark(rgb(122 63 153 / 10%), rgb(226 184 247 / 14%));
+  --role-editor: light-dark(#8a5a08, #f3cf86);
+  --role-editor-soft: light-dark(rgb(178 120 16 / 12%), rgb(243 207 134 / 13%));
+  --role-patient: light-dark(#1f6a5f, #a2ddd0);
+  --role-patient-soft: light-dark(rgb(37 99 92 / 10%), rgb(162 221 208 / 13%));
+  --header-offset: 6.25rem;
+  --shadow-1:
+    0 1px 2px light-dark(rgb(16 58 82 / 6%), rgb(0 0 0 / 30%)),
+    0 4px 12px light-dark(rgb(16 58 82 / 6%), rgb(0 0 0 / 22%));
+  --shadow-2:
+    0 2px 4px light-dark(rgb(16 58 82 / 6%), rgb(0 0 0 / 28%)),
+    0 10px 24px light-dark(rgb(16 58 82 / 8%), rgb(0 0 0 / 28%)),
+    0 22px 48px light-dark(rgb(16 58 82 / 7%), rgb(0 0 0 / 22%));
+  --shadow-3:
+    0 4px 8px light-dark(rgb(16 58 82 / 8%), rgb(0 0 0 / 30%)),
+    0 18px 40px light-dark(rgb(16 58 82 / 12%), rgb(0 0 0 / 36%)),
+    0 40px 90px light-dark(rgb(16 58 82 / 12%), rgb(0 0 0 / 34%));
+  /* Motion */
+  --duration-instant: 110ms;
+  --duration-fast: 180ms;
+  --duration-base: 280ms;
+  --duration-slow: 480ms;
+  --duration-entry: 620ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.42, 0.5, 1);
+  --ease-bounce: cubic-bezier(0.3, 1.8, 0.45, 0.9);
+  --press-scale: 0.97;
+  --lift: -2px;
   --hero-background: light-dark(#f8fcff, #152c39);
   --visual-background: light-dark(#e6f5fa, #1c3a4c);
-  --hero-image-tint: light-dark(transparent, rgb(8 29 43 / 44%));
-  --font-display: Georgia, 'Times New Roman', serif;
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-sans);
+  font-optical-sizing: auto;
   line-height: 1.6;
   color: var(--color-text);
   background: var(--color-bg);
@@ -48,24 +132,39 @@ body {
 
 h1,
 h2,
+h3,
 p {
   margin: 0;
 }
 
 h1,
-h2 {
+h2,
+h3 {
   line-height: 1.2;
 }
 
 h1 {
   font-family: var(--font-display);
-  font-size: clamp(2.1rem, 4.2vw, 3.35rem);
-  font-weight: 400;
-  letter-spacing: -0.045em;
+  font-size: clamp(2rem, 3.8vw, 3rem);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking);
 }
 
 h2 {
   font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+h2,
+h3 {
+  font-weight: 600;
+}
+
+/* Counters, dates and badges line up when their digits change. */
+time,
+.work-badge,
+.account-page-count {
+  font-variant-numeric: tabular-nums;
 }
 
 a,
@@ -76,7 +175,8 @@ a,
 
 .portal-flow {
   display: grid;
-  gap: 1rem;
+  align-content: start;
+  gap: var(--space-4);
 }
 
 .portal-flow fieldset {
@@ -87,6 +187,28 @@ a,
   border-radius: 1rem;
   background: var(--color-surface);
   box-shadow: inset 0 1px 0 var(--glass-glint);
+}
+
+/* A legend is a small label inside the box, never a notch in its border. */
+legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+legend + * {
+  clear: both;
+}
+
+/* In grid or flex fieldsets the legend is an ordinary item on its own row. */
+fieldset > legend {
+  grid-column: 1 / -1;
+  flex-basis: 100%;
 }
 
 .portal-flow fieldset label {
@@ -100,7 +222,7 @@ a,
   padding: 0.6rem 1.125rem;
   border: 1px solid transparent;
   border-radius: 999px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .portal-flow button,
@@ -167,6 +289,7 @@ a,
 
 :is(.portal-flow button, .primary-link, .secondary-link):active:not(:disabled) {
   box-shadow: inset 0 2px 6px var(--glass-cast);
+  scale: var(--press-scale);
 }
 
 .portal-flow button:disabled {
@@ -232,7 +355,6 @@ button {
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
-  padding-bottom: var(--mobile-nav-clearance, 0px);
 }
 
 .page-backdrop {
@@ -241,6 +363,18 @@ button {
   inset: 0;
   overflow: clip;
   pointer-events: none;
+  background:
+    radial-gradient(
+      circle at var(--mesh-x, 82%) var(--mesh-y, 88%),
+      light-dark(rgb(190 214 250 / 55%), rgb(52 74 140 / 34%)),
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 8% 10%,
+      light-dark(rgb(214 240 250 / 80%), rgb(26 74 98 / 40%)),
+      transparent 38%
+    ),
+    var(--color-bg);
 }
 
 .page-backdrop::before,
@@ -274,13 +408,40 @@ button {
   transform: translate(1%, -5%) rotate(-16deg);
 }
 
+@property --mesh-x {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 82%;
+}
+
+@property --mesh-y {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 88%;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .page-backdrop {
+    animation: portal-backdrop-mesh 26s ease-in-out infinite alternate;
+  }
+
   .page-backdrop::before {
-    animation: portal-backdrop-tide 10s ease-in-out infinite alternate;
+    animation: portal-backdrop-tide 18s ease-in-out infinite alternate;
   }
 
   .page-backdrop::after {
-    animation: portal-backdrop-sheen 8s ease-in-out infinite alternate;
+    animation: portal-backdrop-sheen 13s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes portal-backdrop-mesh {
+  50% {
+    --mesh-x: 58%;
+    --mesh-y: 70%;
+  }
+  to {
+    --mesh-x: 90%;
+    --mesh-y: 46%;
   }
 }
 
@@ -304,44 +465,68 @@ button {
 
 .container {
   width: min(
-    100% -
+    var(--shell-max),
+    100% - 2 *
       max(
-        clamp(1.25rem, 5vw, 4rem),
-        calc(2 * max(env(safe-area-inset-left), env(safe-area-inset-right)))
-      ),
-    76rem
+        var(--shell-gutter),
+        env(safe-area-inset-left),
+        env(safe-area-inset-right)
+      )
   );
   margin-inline: auto;
 }
 
 .main {
   flex: 1;
-  padding-block: clamp(0.95rem, 2.75vw, 2.5rem) clamp(2.25rem, 5vw, 4.5rem);
+}
+
+/* While the page is still loading, the footer stays hidden instead of being
+   pushed around in view; it appears in its final place once content is in. */
+.page:has(.main :is(.work-loading, .skeleton)) .footer {
+  visibility: hidden;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.main {
+  padding-block: clamp(1rem, 2.25vw, 2rem) clamp(2rem, 4vw, 3.5rem);
 }
 
 .article {
-  width: min(100%, 62rem);
+  --article-padding: clamp(1rem, 3vw, 2.25rem);
+  /* The card hugs its content width instead of filling the shell. */
+  width: min(
+    100%,
+    var(--article-content-width, 46rem) + 2 * var(--article-padding)
+  );
   margin-inline: auto;
-  padding: clamp(1.25rem, 5vw, 3.5rem);
+  padding: var(--article-padding);
   overflow-wrap: anywhere;
-  border: 1px solid var(--glass-outline);
-  border-radius: clamp(1.25rem, 3vw, 2.25rem);
-  background:
-    linear-gradient(150deg, var(--glass-glint), transparent 17rem),
-    var(--glass-fill);
-  box-shadow:
-    var(--glass-inset),
-    0 16px 45px var(--glass-cast);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-panel);
+  background: var(--glass-surface-strong);
+  box-shadow: var(--glass-specular), var(--shadow-2);
+  backdrop-filter: var(--glass-filter);
 }
 
 .article__lead,
-.article__meta,
-.article section p {
+.article__meta {
   margin-top: 0.75rem;
 }
 
 .article__meta {
   font-size: 0.875rem;
+}
+
+.portal-flow > .article__meta {
+  margin: 0;
 }
 
 .article__meta,
@@ -350,8 +535,19 @@ button {
   color: var(--color-muted);
 }
 
-.article section {
+.article:not(.portal-flow) > section {
   margin-top: 2rem;
+}
+
+.portal-flow > :is(ul, ol):not([class]) {
+  margin-block: 0;
+  padding-inline-start: var(--space-6);
+}
+
+.request-status {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
 }
 
 .text-button {
@@ -361,21 +557,44 @@ button {
   text-decoration: underline;
 }
 
+@supports (corner-shape: squircle) {
+  :is(
+    .article,
+    .work-panel,
+    .work-heading,
+    .home-section,
+    .hero,
+    .work-dialog
+  ) {
+    corner-shape: squircle;
+  }
+}
+
 :root[data-theme='dark'] {
   color-scheme: dark;
 }
 
-@media (max-width: 47rem) {
+/* Without backdrop blur the translucent tints would hurt legibility. */
+@supports not (backdrop-filter: blur(1px)) {
   :root {
-    --mobile-nav-inset: max(0.65rem, env(safe-area-inset-bottom));
-    --mobile-nav-clearance: calc(3.65rem + var(--mobile-nav-inset));
-    scroll-padding-top: 4.6rem;
+    --glass-tint-overlay: var(--color-surface);
+    --glass-tint: var(--color-surface);
+    --glass-tint-strong: var(--color-surface);
+    --glass-tint-soft: var(--color-surface);
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   :root {
     --glass-fill: var(--color-surface);
+    --glass-tint: var(--color-surface);
+    --glass-tint-strong: var(--color-surface);
+    --glass-tint-soft: var(--color-surface);
+    --glass-filter: none;
+    --glass-filter-overlay: none;
+    --glass-tint-overlay: var(--color-surface);
+    --field-bg: var(--color-surface);
+    --glass-sheen: linear-gradient(transparent, transparent);
   }
 }
 
@@ -390,21 +609,210 @@ button {
   a,
   .text-button {
     transition:
-      color 180ms ease,
-      background-color 180ms ease,
-      border-color 180ms ease;
+      color var(--duration-fast) var(--ease-standard),
+      background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard);
   }
 
   :is(.portal-flow button, .primary-link, .secondary-link) {
     transition:
-      color 180ms ease,
-      border-color 180ms ease,
-      box-shadow 220ms ease;
+      color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-base) var(--ease-out),
+      translate var(--duration-base) var(--ease-spring),
+      scale var(--duration-instant) var(--ease-standard);
+  }
+
+  :is(.portal-flow button, .primary-link, .secondary-link):hover:not(
+      :disabled
+    ) {
+    translate: 0 -1px;
   }
 
   :is(.portal-flow button, .primary-link, .secondary-link)::before {
     transition:
-      transform 300ms cubic-bezier(0.2, 0.75, 0.25, 1),
-      opacity 220ms ease;
+      transform var(--duration-slow) var(--ease-out),
+      opacity var(--duration-base) var(--ease-standard);
+  }
+
+  @supports (animation-timeline: view()) {
+    /* Library cards further down the page reveal as they scroll into view. */
+    .material-list > li {
+      animation: portal-scroll-in linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 50%;
+    }
+  }
+}
+
+@keyframes portal-scroll-in {
+  from {
+    opacity: 0;
+    translate: 0 0.75rem;
+  }
+}
+
+/* Select: glass field everywhere, glass picker where base-select is supported. */
+select {
+  min-height: var(--field-height);
+  padding-inline: 0.8rem 2.4rem;
+  border: 1px solid var(--field-border);
+  border-radius: var(--field-radius);
+  color: var(--color-text);
+  background-color: var(--field-bg);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right 1.05rem top 55%,
+    right 0.75rem top 55%;
+  background-size: 0.32rem 0.32rem;
+  background-repeat: no-repeat;
+  box-shadow: var(--field-shadow);
+  font: inherit;
+  font-weight: 400;
+  appearance: none;
+  cursor: pointer;
+}
+
+select:hover:not(:disabled) {
+  border-color: color-mix(
+    in srgb,
+    var(--color-accent) 45%,
+    var(--field-border)
+  );
+  background-color: var(--field-bg-hover);
+}
+
+select:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+select:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline-end: 0.8rem;
+    background-image: none;
+  }
+
+  select > button {
+    display: contents;
+  }
+
+  select::picker-icon {
+    width: 0.45rem;
+    height: 0.45rem;
+    margin-inline-start: auto;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    color: var(--color-accent);
+    content: '';
+    transform: translateY(-0.12rem) rotate(45deg);
+  }
+
+  select:open::picker-icon {
+    transform: translateY(0.12rem) rotate(225deg);
+  }
+
+  select::picker(select) {
+    min-inline-size: anchor-size(inline);
+    max-block-size: min(21rem, 50dvh);
+    margin-block: 0.4rem;
+    padding: 0.3rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--glass-border-overlay);
+    border-radius: 0.9rem;
+    color: var(--color-text);
+    background: var(--glass-surface-overlay);
+    box-shadow: var(--glass-shadow-overlay);
+    backdrop-filter: var(--glass-filter-overlay);
+  }
+
+  select option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.4rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: 0.6rem;
+    white-space: normal;
+    cursor: pointer;
+  }
+
+  select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--color-accent);
+    content: '\2713';
+    font-weight: 700;
+  }
+
+  select option:is(:not(:checked), :disabled)::checkmark {
+    visibility: hidden;
+  }
+
+  select option:is(:hover, :focus-visible):not(:disabled) {
+    color: var(--color-text);
+    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+    outline: none;
+  }
+
+  select option:focus-visible {
+    box-shadow: inset 0 0 0 2px
+      color-mix(in srgb, var(--color-accent) 55%, transparent);
+  }
+
+  select option:checked {
+    color: var(--color-accent);
+    background: var(--color-accent-soft);
+    font-weight: 600;
+  }
+
+  select option:disabled {
+    color: var(--color-muted);
+    cursor: default;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    select::picker-icon {
+      transition: transform var(--duration-base) var(--ease-spring);
+    }
+
+    select::picker(select) {
+      opacity: 1;
+      scale: 1;
+      transform-origin: top center;
+      transition:
+        opacity var(--duration-fast) var(--ease-out),
+        scale var(--duration-base) var(--ease-spring),
+        overlay var(--duration-fast) allow-discrete,
+        display var(--duration-fast) allow-discrete;
+    }
+
+    select:not(:open)::picker(select) {
+      opacity: 0;
+      scale: 0.95;
+    }
+
+    @starting-style {
+      select:open::picker(select) {
+        opacity: 0;
+        scale: 0.92;
+      }
+    }
   }
 }

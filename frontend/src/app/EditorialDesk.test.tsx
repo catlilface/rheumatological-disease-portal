@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
@@ -26,15 +32,23 @@ afterEach(() => vi.unstubAllGlobals())
 
 function cabinet(
   role: string,
-  handler: (path: string, init: RequestInit) => Response,
+  handler: (path: string, init: RequestInit) => Response | Promise<Response>,
+  isRestricted = () => false,
 ) {
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
-    if (path === '/api/v1/auth/session')
+    if (path === '/api/v1/auth/session') {
+      const active = isRestricted()
       return Response.json({
         kind: 'staff',
         roles: [role],
         session_id: session,
+        publication_restriction: {
+          active,
+          reason: active ? 'Нарушение правил' : null,
+          since: active ? '2026-01-01T00:00:00Z' : null,
+        },
       })
+    }
     expect(new Headers(init.headers).get('X-Portal-Session')).toBe(session)
     return handler(path, init)
   })
@@ -62,9 +76,36 @@ it('opens a pending revision from the admin queue without typing an ID', async (
       })
     throw new Error('Unexpected ' + path)
   })
-  fireEvent.click(await screen.findByRole('button', { name: body.title }))
+  const pending = await screen.findByText(body.title, { selector: 'button' })
+  expect(pending).toHaveAccessibleName(body.title)
+  fireEvent.click(pending)
   expect(await screen.findByRole('button', { name: 'Одобрить' })).toBeEnabled()
   expect(screen.getByLabelText('ID материала')).toHaveValue('')
+})
+
+it('keeps the empty queue visible while refreshing', async () => {
+  const response = { items: [], total: 0, limit: 20, offset: 0 }
+  const path = '/api/v1/content/review-queue?limit=20&offset=0'
+  let release: (() => void) | undefined
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let calls = 0
+  cabinet('admin', (url) => {
+    if (url !== path) throw new Error('Unexpected ' + url)
+    if (++calls === 1) return Response.json(response)
+    return delayed.then(() => Response.json(response))
+  })
+  const empty = await screen.findByText(
+    'Материалов на проверке или к публикации пока нет.',
+  )
+  const refresh = screen.getByRole('button', { name: 'Обновить список' })
+  fireEvent.click(refresh)
+  expect(refresh).toHaveAttribute('aria-busy', 'true')
+  expect(empty).toBeVisible()
+  release?.()
+  await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'false'))
+  expect(empty).toBeInTheDocument()
 })
 
 async function openMaterial() {
@@ -74,54 +115,122 @@ async function openMaterial() {
   fireEvent.click(screen.getByRole('button', { name: 'Открыть материал' }))
 }
 
-it('creates a doctor route and opens the material returned by Content', async () => {
-  const content = { ...body, kind: 'doctor_route', section: '', sources: [] }
-  const writes: unknown[] = []
-  cabinet('editor', (path, init) => {
-    if (path === base && init.method === 'POST') {
-      writes.push(JSON.parse(String(init.body)))
-      return Response.json(
-        { operation_id: op, status_url: status },
-        { status: 202 },
-      )
-    }
-    if (path === status)
-      return Response.json({
-        operation_id: op,
-        state: 'succeeded',
-        resources: [
-          { resource_type: 'doctor_route', resource_id: id, version: 1 },
-        ],
-      })
-    if (path === base + '/' + id)
-      return Response.json({
-        material_id: id,
-        version: 1,
-        status: 'draft',
-        content,
-      })
-    throw new Error('Unexpected ' + path)
-  })
-  const form = within(
-    await screen.findByRole('form', { name: 'Текст материала' }),
+it('warns a banned editor and keeps existing drafts readable', async () => {
+  let restricted = true
+  cabinet(
+    'editor',
+    (path) => {
+      if (path === base + '/' + id)
+        return Response.json({
+          material_id: id,
+          version: 1,
+          status: 'draft',
+          content: body,
+        })
+      throw new Error('Unexpected ' + path)
+    },
+    () => restricted,
   )
-  for (const [label, value] of [
-    ['Тип материала', content.kind],
-    ['Slug', content.slug],
-    ['Редакционный код', content.editorial_code],
-    ['Версия исходника', content.source_version],
-    ['Заголовок', content.title],
-    ['Краткое описание', content.summary],
-    ['Текст (Markdown)', content.body_markdown],
-  ]) {
-    fireEvent.change(form.getByLabelText(label), { target: { value } })
-  }
-  fireEvent.click(form.getByRole('button', { name: 'Сохранить черновик' }))
+  expect(await screen.findByText(/Нарушение правил/)).toBeVisible()
+  expect(
+    screen.queryByRole('form', { name: 'Текст материала' }),
+  ).not.toBeInTheDocument()
+  await openMaterial()
+  expect(await screen.findByText(body.body_markdown)).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: 'На рецензирование' }),
+  ).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('link', { name: 'Новая статья' }),
+  ).not.toBeInTheDocument()
+  restricted = false
+  fireEvent.focus(window)
   expect(
     await screen.findByRole('button', { name: 'На рецензирование' }),
   ).toBeEnabled()
-  expect(writes).toEqual([{ content }])
+  expect(screen.getByLabelText('Текст (Markdown)')).toHaveValue(
+    body.body_markdown,
+  )
 })
+
+it.each([
+  {
+    content: { ...body, kind: 'doctor_route', section: '', sources: [] },
+    resourceType: 'doctor_route',
+  },
+  { content: body, resourceType: 'knowledge_article' },
+])(
+  'creates $resourceType and opens the material returned by Content',
+  async ({ content, resourceType }) => {
+    const writes: unknown[] = []
+    cabinet('editor', (path, init) => {
+      if (path === base && init.method === 'POST') {
+        writes.push(JSON.parse(String(init.body)))
+        return Response.json(
+          { operation_id: op, status_url: status },
+          { status: 202 },
+        )
+      }
+      if (path === status)
+        return Response.json({
+          operation_id: op,
+          state: 'succeeded',
+          resources: [
+            { resource_type: resourceType, resource_id: id, version: 1 },
+          ],
+        })
+      if (path === base + '/' + id)
+        return Response.json({
+          material_id: id,
+          version: 1,
+          status: 'draft',
+          content,
+        })
+      throw new Error('Unexpected ' + path)
+    })
+    expect(
+      screen.queryByRole('form', { name: 'Текст материала' }),
+    ).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('link', { name: 'Новая статья' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Новая статья' }),
+    ).toBeVisible()
+    const form = within(
+      await screen.findByRole('form', { name: 'Текст материала' }),
+    )
+    for (const [label, value] of [
+      ['Тип материала', content.kind],
+      ['Slug', content.slug],
+      ['Редакционный код', content.editorial_code],
+      ['Версия исходника', content.source_version],
+      ['Заголовок', content.title],
+      ['Краткое описание', content.summary],
+      ['Текст (Markdown)', content.body_markdown],
+    ]) {
+      fireEvent.change(form.getByLabelText(label), { target: { value } })
+    }
+    const save = form.getByRole('button', { name: 'Сохранить черновик' })
+    for (const source of content.sources) {
+      fireEvent.click(form.getByRole('button', { name: 'Добавить источник' }))
+      fireEvent.change(form.getByLabelText('Название 1'), {
+        target: { value: source.title },
+      })
+      const url = form.getByLabelText('URL 1')
+      fireEvent.input(url, { target: { value: 'ftp://example.test/guide' } })
+      fireEvent.click(save)
+      expect(url).toBeInvalid()
+      expect(writes).toEqual([])
+      fireEvent.input(url, {
+        target: { value: source.url.replace('https://', '') },
+      })
+    }
+    fireEvent.click(save)
+    expect(
+      await screen.findByRole('button', { name: 'На рецензирование' }),
+    ).toBeEnabled()
+    expect(writes).toEqual([{ content }])
+  },
+)
 
 it('opens an exact historical revision read-only, even for an administrator', async () => {
   cabinet('admin', (path) => {

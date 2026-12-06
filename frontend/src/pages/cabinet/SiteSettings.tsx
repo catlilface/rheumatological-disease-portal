@@ -11,6 +11,7 @@ import {
   type SiteField,
 } from '@shared/siteSettings'
 import { RequestStatus } from '@shared/ui/RequestStatus'
+import { FileField } from '@shared/ui/FileField'
 
 function base64(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -29,12 +30,21 @@ export function SiteSettings({ session }: { session: string }) {
   const file = fileFields.some((k) => k === field)
   const version = current?.version ?? 0
   return (
-    <section aria-labelledby="site-settings-heading">
+    <section
+      className="work-stack admin-settings"
+      aria-labelledby="site-settings-heading"
+    >
       <h2 id="site-settings-heading">Оформление, реквизиты и документы</h2>
-      <p>
-        Публикуйте только открытые сведения. Документы пациентов сюда загружать
-        нельзя. Предыдущие версии опубликованных файлов сохраняются.
-      </p>
+      <div className="work-stack admin-settings__intro">
+        <p>
+          Публикуйте только открытые сведения. Документы пациентов сюда
+          загружать нельзя. Предыдущие версии опубликованных файлов сохраняются.
+        </p>
+        <p>
+          Согласие на обработку медицинских данных связано с регистрацией и не
+          заменяется через эту форму.
+        </p>
+      </div>
       {failed && (
         <p role="alert">
           Не удалось загрузить настройки.{' '}
@@ -42,7 +52,7 @@ export function SiteSettings({ session }: { session: string }) {
         </p>
       )}
       <form
-        className="cabinet-form"
+        className="admin-settings-form"
         onChange={action.reset}
         onSubmit={(event) => {
           event.preventDefault()
@@ -73,34 +83,45 @@ export function SiteSettings({ session }: { session: string }) {
       >
         <fieldset disabled={!ready || action.busy || action.retryable}>
           <legend>Публичная настройка</legend>
-          <label>
-            Что изменить
+          <label className="work-field--short">
+            <span id="site-field-label">Что изменить</span>
             <select
+              className="work-select"
+              aria-labelledby="site-field-label"
               value={field}
               onChange={(e) => select(e.target.value as SiteField)}
             >
-              {(['title', ...operatorFields, ...fileFields] as const).map(
-                (f) => (
+              <optgroup label="Оформление">
+                <option value="title">{fieldLabel('title')}</option>
+                <option value="logo">{fieldLabel('logo')}</option>
+              </optgroup>
+              <optgroup label="Реквизиты оператора">
+                {operatorFields.map((f) => (
                   <option key={f} value={f}>
                     {fieldLabel(f)}
                   </option>
-                ),
-              )}
+                ))}
+              </optgroup>
+              <optgroup label="Документы">
+                {fileFields
+                  .filter((f) => f !== 'logo')
+                  .map((f) => (
+                    <option key={f} value={f}>
+                      {fieldLabel(f)}
+                    </option>
+                  ))}
+              </optgroup>
             </select>
           </label>
-          <div key={`${field}:${version}`}>
+          <div className="work-stack" key={`${field}:${version}`}>
             {file ? (
               <>
-                <label>
-                  Новый файл ({field === 'logo' ? 'PNG, до 2048 × 2048' : 'PDF'}
-                  , до 700 КиБ)
-                  <input
-                    type="file"
-                    name="file"
-                    required
-                    accept={field === 'logo' ? 'image/png' : 'application/pdf'}
-                  />
-                </label>
+                <FileField
+                  label={`Новый файл (${field === 'logo' ? 'PNG, до 2048 × 2048' : 'PDF'}, до 700 КиБ)`}
+                  name="file"
+                  required
+                  accept={field === 'logo' ? 'image/png' : 'application/pdf'}
+                />
                 {current && (
                   <a href={siteAsset(current.id)}>
                     Открыть опубликованный файл
@@ -154,10 +175,6 @@ export function SiteSettings({ session }: { session: string }) {
           Загрузить актуальную версию
         </button>
       )}
-      <p>
-        Согласие на обработку медицинских данных связано с регистрацией и не
-        заменяется через эту форму.
-      </p>
     </section>
   )
 }

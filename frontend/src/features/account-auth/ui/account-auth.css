@@ -104,7 +104,7 @@
   position: relative;
   gap: 0.3rem;
   font-size: 0.9375rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .account-auth__field input {
@@ -371,7 +371,7 @@
   background: transparent;
   box-shadow: none;
   font-size: 0.875rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .account-auth__panel .account-auth__password-toggle::before {

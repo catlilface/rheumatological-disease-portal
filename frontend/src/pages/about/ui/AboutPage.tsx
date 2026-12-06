@@ -3,6 +3,7 @@ import { policyHref } from '@entities'
 import { t } from '@shared/i18n'
 
 import { operatorFields, useSite } from '@shared/siteSettings'
+import { Skeleton } from '@shared/ui/Skeleton'
 
 function OperatorDetails() {
   const { settings, failed, ready, reload } = useSite()
@@ -13,16 +14,25 @@ function OperatorDetails() {
         <button onClick={reload}>Повторить</button>
       </p>
     )
-  if (!ready) return <p role="status">Загрузка реквизитов…</p>
+  // While loading, the table keeps its final shape so the text below stays put.
   return (
-    <section>
+    <section aria-busy={!ready}>
       <h2>{t('about.details.title')}</h2>
+      {!ready && (
+        <p role="status" className="visually-hidden">
+          Загрузка реквизитов…
+        </p>
+      )}
       <dl className="operator-details">
         {operatorFields.map((field) => (
           <div key={field}>
             <dt>{t(`about.details.${field}`)}</dt>
             <dd>
-              {settings[field]?.value ?? t(`about.details.${field}Value`)}
+              {ready ? (
+                (settings[field]?.value ?? t(`about.details.${field}Value`))
+              ) : (
+                <Skeleton className="operator-details__skeleton" />
+              )}
             </dd>
           </div>
         ))}
@@ -53,7 +63,7 @@ function LegalReferences() {
 
 export default function AboutPage() {
   return (
-    <article className="article">
+    <article className="article about">
       <h1>{t('about.title')}</h1>
       <p className="article__lead">{t('about.lead')}</p>
       <p className="article__meta">

@@ -2,24 +2,30 @@ import { Link } from 'react-router'
 import { bff, BffError } from '@shared/api/client'
 import { useBffCommand } from '@shared/api/useBff'
 import { RequestStatus } from '@shared/ui/RequestStatus'
+import { FileField } from '@shared/ui/FileField'
 
 export function SurveyPublication({ session }: { session: string }) {
   const action = useBffCommand<{ id: string; version: string }>()
   return (
-    <section aria-labelledby="publish-survey-heading">
+    <section
+      className="work-stack admin-settings"
+      aria-labelledby="publish-survey-heading"
+    >
       <h2 id="publish-survey-heading">Публикация анкеты</h2>
-      <p>
-        Выберите готовый JSON с вопросами и правилами расчёта. Чтобы изменить
-        правила, укажите в файле новую версию весов. Публикация не означает
-        клинического утверждения.
-      </p>
-      <p>
-        Раздел «Скрининг» показывает анкету с настроенным ID (по умолчанию{' '}
-        <code>rheuma_screening_v1</code>). Для анкеты с другим ID после
-        публикации появится прямая ссылка.
-      </p>
+      <div className="work-stack admin-settings__intro">
+        <p>
+          Выберите готовый JSON с вопросами и правилами расчёта. Чтобы изменить
+          правила, укажите в файле новую версию весов. Публикация не означает
+          клинического утверждения.
+        </p>
+        <p>
+          Раздел «Скрининг» показывает анкету с настроенным ID (по умолчанию{' '}
+          <code>rheuma_screening_v1</code>). Для анкеты с другим ID после
+          публикации появится прямая ссылка.
+        </p>
+      </div>
       <form
-        className="cabinet-form"
+        className="admin-settings-form"
         onChange={action.reset}
         onSubmit={(event) => {
           event.preventDefault()
@@ -63,16 +69,13 @@ export function SurveyPublication({ session }: { session: string }) {
       >
         <fieldset disabled={action.busy || action.retryable}>
           <legend>Новая версия</legend>
-          <label>
-            Определение анкеты (JSON, до 128 КиБ)
-            <input
-              type="file"
-              name="definition"
-              accept=".json,application/json"
-              required
-            />
-          </label>
-          <label>
+          <FileField
+            label="Определение анкеты (JSON, до 128 КиБ)"
+            name="definition"
+            accept=".json,application/json"
+            required
+          />
+          <label className="work-field--short">
             Версия предупреждения
             <input name="version" maxLength={128} required />
           </label>
