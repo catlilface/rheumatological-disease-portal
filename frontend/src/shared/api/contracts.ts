@@ -184,6 +184,18 @@ export type SiteChange = { field: string; expected_version: number } & (
   { value: string } | { file: string }
 )
 
+export type AiConfiguration = {
+  enabled: boolean
+  hostname: string
+  model: string
+  timeout_seconds: number
+  max_output_tokens: number
+  max_history_pairs: number
+  max_context_chars: number
+}
+export type AiSettings = AiConfiguration & { has_api_key: boolean }
+export type AiSettingsUpdate = AiConfiguration & { api_key?: string }
+
 export type Principal = {
   has_medical_consent: boolean
   kind: 'guest' | 'member' | 'staff'

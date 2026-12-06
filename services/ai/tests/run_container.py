@@ -31,7 +31,8 @@ def main():
         root = Path(tmp)
         certificates(root)
         password,app_password,iam_password = secrets.token_hex(24),secrets.token_hex(24),secrets.token_hex(24)
-        for name,value in [('db-ai',app_password),('db-iam',iam_password),('iam-key',secrets.token_hex(32))]:
+        for name,value in [('db-ai',app_password),('db-iam',iam_password),('iam-key',secrets.token_hex(32)),
+                           ('ai-settings-key',secrets.token_hex(32))]:
             (root/name).write_text(value)
             (root/name).chmod(0o444)
         try:
@@ -51,14 +52,17 @@ def main():
             prepare_iam(port,password,iam_password)
             def mount(path,target):
                 return ['-v',f'{root/path}:{target}:ro']
+            admin_env = {**os.environ, 'IAM_ADMIN_EMAIL':'admin@example.test',
+                         'IAM_ADMIN_PASSWORD':secrets.token_urlsafe(32)}
             iam = start('iam','rdp-iam:local-test','-e','PGHOST=postgres',
+                '-e','IAM_ADMIN_EMAIL','-e','IAM_ADMIN_PASSWORD',env=admin_env,
                 *mount('iam','/run/iam-tls'),*mount('db-iam','/run/secrets/db-password'),
                 *mount('iam-key','/run/secrets/iam-key'))
             start('provider','rdp-ai:local-test',network=egress,
                   command=('python','-m','service.tests.container_provider'))
-            ai = start('ai','rdp-ai:local-test','-e','PGHOST=postgres','-e','AI_ENABLED=true',
-                '-e','AI_API_HOSTNAME=http://provider:9000/v1','-e','AI_MODEL=synthetic-test-model',
-                '-e','AI_API_KEY=test-only',*mount('ai','/run/iam-tls'),*mount('db-ai','/run/secrets/db-password'))
+            ai = start('ai','rdp-ai:local-test','-e','PGHOST=postgres',
+                *mount('ai','/run/iam-tls'),*mount('db-ai','/run/secrets/db-password'),
+                *mount('ai-settings-key','/run/secrets/ai-settings-key'))
             docker('network','connect',egress,ai)
             until = monotonic()+45
             while True:
@@ -70,7 +74,8 @@ def main():
                 sleep(.25)
             assert docker('port',ai)=='', 'AI ports must not be published'
             subprocess.run(['docker','run','--rm','--network',internal,
-                *mount('bff','/run/iam-tls'),'rdp-ai:local-test','python','-m','service.tests.container_client'],check=True)
+                '-e','IAM_ADMIN_EMAIL','-e','IAM_ADMIN_PASSWORD',*mount('bff','/run/iam-tls'),
+                'rdp-ai:local-test','python','-m','service.tests.container_client'],check=True,env=admin_env)
         finally:
             for cid in reversed(containers):
                 subprocess.run(['docker','rm','-f',cid],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

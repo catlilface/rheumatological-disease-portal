@@ -23,6 +23,210 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type GetAISettingsRequest struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Context       *commonv1.RequestContext `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAISettingsRequest) Reset() {
+	*x = GetAISettingsRequest{}
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAISettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAISettingsRequest) ProtoMessage() {}
+
+func (x *GetAISettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAISettingsRequest.ProtoReflect.Descriptor instead.
+func (*GetAISettingsRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *GetAISettingsRequest) GetContext() *commonv1.RequestContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+type UpdateAISettingsRequest struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Context       *commonv1.RequestContext `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	Settings      *AISettings              `protobuf:"bytes,2,opt,name=settings,proto3" json:"settings,omitempty"`
+	ApiKey        *string                  `protobuf:"bytes,3,opt,name=api_key,json=apiKey,proto3,oneof" json:"api_key,omitempty"` // Omitted preserves the stored key. Never log.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateAISettingsRequest) Reset() {
+	*x = UpdateAISettingsRequest{}
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAISettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAISettingsRequest) ProtoMessage() {}
+
+func (x *UpdateAISettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAISettingsRequest.ProtoReflect.Descriptor instead.
+func (*UpdateAISettingsRequest) Descriptor() ([]byte, []int) {
+	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *UpdateAISettingsRequest) GetContext() *commonv1.RequestContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *UpdateAISettingsRequest) GetSettings() *AISettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+func (x *UpdateAISettingsRequest) GetApiKey() string {
+	if x != nil && x.ApiKey != nil {
+		return *x.ApiKey
+	}
+	return ""
+}
+
+type AISettings struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Enabled         bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Hostname        string                 `protobuf:"bytes,2,opt,name=hostname,proto3" json:"hostname,omitempty"`
+	Model           string                 `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
+	TimeoutSeconds  float64                `protobuf:"fixed64,4,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
+	MaxOutputTokens uint32                 `protobuf:"varint,5,opt,name=max_output_tokens,json=maxOutputTokens,proto3" json:"max_output_tokens,omitempty"`
+	MaxHistoryPairs uint32                 `protobuf:"varint,6,opt,name=max_history_pairs,json=maxHistoryPairs,proto3" json:"max_history_pairs,omitempty"`
+	MaxContextChars uint32                 `protobuf:"varint,7,opt,name=max_context_chars,json=maxContextChars,proto3" json:"max_context_chars,omitempty"`
+	HasApiKey       bool                   `protobuf:"varint,8,opt,name=has_api_key,json=hasApiKey,proto3" json:"has_api_key,omitempty"` // Output only.
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *AISettings) Reset() {
+	*x = AISettings{}
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AISettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AISettings) ProtoMessage() {}
+
+func (x *AISettings) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AISettings.ProtoReflect.Descriptor instead.
+func (*AISettings) Descriptor() ([]byte, []int) {
+	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AISettings) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *AISettings) GetHostname() string {
+	if x != nil {
+		return x.Hostname
+	}
+	return ""
+}
+
+func (x *AISettings) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *AISettings) GetTimeoutSeconds() float64 {
+	if x != nil {
+		return x.TimeoutSeconds
+	}
+	return 0
+}
+
+func (x *AISettings) GetMaxOutputTokens() uint32 {
+	if x != nil {
+		return x.MaxOutputTokens
+	}
+	return 0
+}
+
+func (x *AISettings) GetMaxHistoryPairs() uint32 {
+	if x != nil {
+		return x.MaxHistoryPairs
+	}
+	return 0
+}
+
+func (x *AISettings) GetMaxContextChars() uint32 {
+	if x != nil {
+		return x.MaxContextChars
+	}
+	return 0
+}
+
+func (x *AISettings) GetHasApiKey() bool {
+	if x != nil {
+		return x.HasApiKey
+	}
+	return false
+}
+
 type Snapshot struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ResultId       string                 `protobuf:"bytes,1,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`                     // UUIDv7, immutable for this conversation.
@@ -36,7 +240,7 @@ type Snapshot struct {
 
 func (x *Snapshot) Reset() {
 	*x = Snapshot{}
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[0]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48,7 +252,7 @@ func (x *Snapshot) String() string {
 func (*Snapshot) ProtoMessage() {}
 
 func (x *Snapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[0]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -61,7 +265,7 @@ func (x *Snapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Snapshot.ProtoReflect.Descriptor instead.
 func (*Snapshot) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{0}
+	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Snapshot) GetResultId() string {
@@ -112,7 +316,7 @@ type ChatRequest struct {
 
 func (x *ChatRequest) Reset() {
 	*x = ChatRequest{}
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[1]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -124,7 +328,7 @@ func (x *ChatRequest) String() string {
 func (*ChatRequest) ProtoMessage() {}
 
 func (x *ChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[1]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -137,7 +341,7 @@ func (x *ChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatRequest.ProtoReflect.Descriptor instead.
 func (*ChatRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{1}
+	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ChatRequest) GetContext() *commonv1.RequestContext {
@@ -188,7 +392,7 @@ type ChatResponse struct {
 
 func (x *ChatResponse) Reset() {
 	*x = ChatResponse{}
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[2]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -200,7 +404,7 @@ func (x *ChatResponse) String() string {
 func (*ChatResponse) ProtoMessage() {}
 
 func (x *ChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[2]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -213,7 +417,7 @@ func (x *ChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatResponse.ProtoReflect.Descriptor instead.
 func (*ChatResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{2}
+	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ChatResponse) GetConversationId() string {
@@ -267,7 +471,7 @@ type ChatEvent struct {
 
 func (x *ChatEvent) Reset() {
 	*x = ChatEvent{}
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[3]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -279,7 +483,7 @@ func (x *ChatEvent) String() string {
 func (*ChatEvent) ProtoMessage() {}
 
 func (x *ChatEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[3]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -292,7 +496,7 @@ func (x *ChatEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatEvent.ProtoReflect.Descriptor instead.
 func (*ChatEvent) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{3}
+	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ChatEvent) GetSequence() uint32 {
@@ -383,7 +587,7 @@ type GetConversationRequest struct {
 
 func (x *GetConversationRequest) Reset() {
 	*x = GetConversationRequest{}
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[4]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -395,7 +599,7 @@ func (x *GetConversationRequest) String() string {
 func (*GetConversationRequest) ProtoMessage() {}
 
 func (x *GetConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[4]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -408,7 +612,7 @@ func (x *GetConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConversationRequest.ProtoReflect.Descriptor instead.
 func (*GetConversationRequest) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{4}
+	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetConversationRequest) GetContext() *commonv1.RequestContext {
@@ -439,7 +643,7 @@ type Turn struct {
 
 func (x *Turn) Reset() {
 	*x = Turn{}
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[5]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -451,7 +655,7 @@ func (x *Turn) String() string {
 func (*Turn) ProtoMessage() {}
 
 func (x *Turn) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[5]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -464,7 +668,7 @@ func (x *Turn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Turn.ProtoReflect.Descriptor instead.
 func (*Turn) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{5}
+	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Turn) GetRequestId() string {
@@ -521,7 +725,7 @@ type Conversation struct {
 
 func (x *Conversation) Reset() {
 	*x = Conversation{}
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[6]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -533,7 +737,7 @@ func (x *Conversation) String() string {
 func (*Conversation) ProtoMessage() {}
 
 func (x *Conversation) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[6]
+	mi := &file_contracts_grpc_v1_ai_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -546,7 +750,7 @@ func (x *Conversation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Conversation.ProtoReflect.Descriptor instead.
 func (*Conversation) Descriptor() ([]byte, []int) {
-	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{6}
+	return file_contracts_grpc_v1_ai_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Conversation) GetConversationId() string {
@@ -581,7 +785,25 @@ var File_contracts_grpc_v1_ai_proto protoreflect.FileDescriptor
 
 const file_contracts_grpc_v1_ai_proto_rawDesc = "" +
 	"\n" +
-	"\x1acontracts/grpc/v1/ai.proto\x12\x11rheuma.ai.grpc.v1\x1a\"contracts/common/v1/metadata.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xdb\x01\n" +
+	"\x1acontracts/grpc/v1/ai.proto\x12\x11rheuma.ai.grpc.v1\x1a\"contracts/common/v1/metadata.proto\x1a\x1cgoogle/protobuf/struct.proto\"R\n" +
+	"\x14GetAISettingsRequest\x12:\n" +
+	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\"\xba\x01\n" +
+	"\x17UpdateAISettingsRequest\x12:\n" +
+	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x129\n" +
+	"\bsettings\x18\x02 \x01(\v2\x1d.rheuma.ai.grpc.v1.AISettingsR\bsettings\x12\x1c\n" +
+	"\aapi_key\x18\x03 \x01(\tH\x00R\x06apiKey\x88\x01\x01B\n" +
+	"\n" +
+	"\b_api_key\"\xa5\x02\n" +
+	"\n" +
+	"AISettings\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x1a\n" +
+	"\bhostname\x18\x02 \x01(\tR\bhostname\x12\x14\n" +
+	"\x05model\x18\x03 \x01(\tR\x05model\x12'\n" +
+	"\x0ftimeout_seconds\x18\x04 \x01(\x01R\x0etimeoutSeconds\x12*\n" +
+	"\x11max_output_tokens\x18\x05 \x01(\rR\x0fmaxOutputTokens\x12*\n" +
+	"\x11max_history_pairs\x18\x06 \x01(\rR\x0fmaxHistoryPairs\x12*\n" +
+	"\x11max_context_chars\x18\a \x01(\rR\x0fmaxContextChars\x12\x1e\n" +
+	"\vhas_api_key\x18\b \x01(\bR\thasApiKey\"\xdb\x01\n" +
 	"\bSnapshot\x12\x1b\n" +
 	"\tresult_id\x18\x01 \x01(\tR\bresultId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12(\n" +
@@ -622,12 +844,14 @@ const file_contracts_grpc_v1_ai_proto_rawDesc = "" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x127\n" +
 	"\bsnapshot\x18\x03 \x01(\v2\x1b.rheuma.ai.grpc.v1.SnapshotR\bsnapshot\x12-\n" +
-	"\x05turns\x18\x04 \x03(\v2\x17.rheuma.ai.grpc.v1.TurnR\x05turns2\x81\x02\n" +
+	"\x05turns\x18\x04 \x03(\v2\x17.rheuma.ai.grpc.v1.TurnR\x05turns2\xb9\x03\n" +
 	"\tAiService\x12G\n" +
 	"\x04Chat\x12\x1e.rheuma.ai.grpc.v1.ChatRequest\x1a\x1f.rheuma.ai.grpc.v1.ChatResponse\x12L\n" +
 	"\n" +
 	"StreamChat\x12\x1e.rheuma.ai.grpc.v1.ChatRequest\x1a\x1c.rheuma.ai.grpc.v1.ChatEvent0\x01\x12]\n" +
-	"\x0fGetConversation\x12).rheuma.ai.grpc.v1.GetConversationRequest\x1a\x1f.rheuma.ai.grpc.v1.ConversationB\x1eZ\x1cportal/bff/internal/gen/aiv1b\x06proto3"
+	"\x0fGetConversation\x12).rheuma.ai.grpc.v1.GetConversationRequest\x1a\x1f.rheuma.ai.grpc.v1.Conversation\x12W\n" +
+	"\rGetAISettings\x12'.rheuma.ai.grpc.v1.GetAISettingsRequest\x1a\x1d.rheuma.ai.grpc.v1.AISettings\x12]\n" +
+	"\x10UpdateAISettings\x12*.rheuma.ai.grpc.v1.UpdateAISettingsRequest\x1a\x1d.rheuma.ai.grpc.v1.AISettingsB\x1eZ\x1cportal/bff/internal/gen/aiv1b\x06proto3"
 
 var (
 	file_contracts_grpc_v1_ai_proto_rawDescOnce sync.Once
@@ -641,38 +865,48 @@ func file_contracts_grpc_v1_ai_proto_rawDescGZIP() []byte {
 	return file_contracts_grpc_v1_ai_proto_rawDescData
 }
 
-var file_contracts_grpc_v1_ai_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_contracts_grpc_v1_ai_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_contracts_grpc_v1_ai_proto_goTypes = []any{
-	(*Snapshot)(nil),                // 0: rheuma.ai.grpc.v1.Snapshot
-	(*ChatRequest)(nil),             // 1: rheuma.ai.grpc.v1.ChatRequest
-	(*ChatResponse)(nil),            // 2: rheuma.ai.grpc.v1.ChatResponse
-	(*ChatEvent)(nil),               // 3: rheuma.ai.grpc.v1.ChatEvent
-	(*GetConversationRequest)(nil),  // 4: rheuma.ai.grpc.v1.GetConversationRequest
-	(*Turn)(nil),                    // 5: rheuma.ai.grpc.v1.Turn
-	(*Conversation)(nil),            // 6: rheuma.ai.grpc.v1.Conversation
-	(*structpb.Struct)(nil),         // 7: google.protobuf.Struct
-	(*commonv1.RequestContext)(nil), // 8: rheuma.common.v1.RequestContext
+	(*GetAISettingsRequest)(nil),    // 0: rheuma.ai.grpc.v1.GetAISettingsRequest
+	(*UpdateAISettingsRequest)(nil), // 1: rheuma.ai.grpc.v1.UpdateAISettingsRequest
+	(*AISettings)(nil),              // 2: rheuma.ai.grpc.v1.AISettings
+	(*Snapshot)(nil),                // 3: rheuma.ai.grpc.v1.Snapshot
+	(*ChatRequest)(nil),             // 4: rheuma.ai.grpc.v1.ChatRequest
+	(*ChatResponse)(nil),            // 5: rheuma.ai.grpc.v1.ChatResponse
+	(*ChatEvent)(nil),               // 6: rheuma.ai.grpc.v1.ChatEvent
+	(*GetConversationRequest)(nil),  // 7: rheuma.ai.grpc.v1.GetConversationRequest
+	(*Turn)(nil),                    // 8: rheuma.ai.grpc.v1.Turn
+	(*Conversation)(nil),            // 9: rheuma.ai.grpc.v1.Conversation
+	(*commonv1.RequestContext)(nil), // 10: rheuma.common.v1.RequestContext
+	(*structpb.Struct)(nil),         // 11: google.protobuf.Struct
 }
 var file_contracts_grpc_v1_ai_proto_depIdxs = []int32{
-	7,  // 0: rheuma.ai.grpc.v1.Snapshot.questionnaire:type_name -> google.protobuf.Struct
-	7,  // 1: rheuma.ai.grpc.v1.Snapshot.result:type_name -> google.protobuf.Struct
-	8,  // 2: rheuma.ai.grpc.v1.ChatRequest.context:type_name -> rheuma.common.v1.RequestContext
-	0,  // 3: rheuma.ai.grpc.v1.ChatRequest.snapshot:type_name -> rheuma.ai.grpc.v1.Snapshot
-	2,  // 4: rheuma.ai.grpc.v1.ChatEvent.completed:type_name -> rheuma.ai.grpc.v1.ChatResponse
-	8,  // 5: rheuma.ai.grpc.v1.GetConversationRequest.context:type_name -> rheuma.common.v1.RequestContext
-	0,  // 6: rheuma.ai.grpc.v1.Conversation.snapshot:type_name -> rheuma.ai.grpc.v1.Snapshot
-	5,  // 7: rheuma.ai.grpc.v1.Conversation.turns:type_name -> rheuma.ai.grpc.v1.Turn
-	1,  // 8: rheuma.ai.grpc.v1.AiService.Chat:input_type -> rheuma.ai.grpc.v1.ChatRequest
-	1,  // 9: rheuma.ai.grpc.v1.AiService.StreamChat:input_type -> rheuma.ai.grpc.v1.ChatRequest
-	4,  // 10: rheuma.ai.grpc.v1.AiService.GetConversation:input_type -> rheuma.ai.grpc.v1.GetConversationRequest
-	2,  // 11: rheuma.ai.grpc.v1.AiService.Chat:output_type -> rheuma.ai.grpc.v1.ChatResponse
-	3,  // 12: rheuma.ai.grpc.v1.AiService.StreamChat:output_type -> rheuma.ai.grpc.v1.ChatEvent
-	6,  // 13: rheuma.ai.grpc.v1.AiService.GetConversation:output_type -> rheuma.ai.grpc.v1.Conversation
-	11, // [11:14] is the sub-list for method output_type
-	8,  // [8:11] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	10, // 0: rheuma.ai.grpc.v1.GetAISettingsRequest.context:type_name -> rheuma.common.v1.RequestContext
+	10, // 1: rheuma.ai.grpc.v1.UpdateAISettingsRequest.context:type_name -> rheuma.common.v1.RequestContext
+	2,  // 2: rheuma.ai.grpc.v1.UpdateAISettingsRequest.settings:type_name -> rheuma.ai.grpc.v1.AISettings
+	11, // 3: rheuma.ai.grpc.v1.Snapshot.questionnaire:type_name -> google.protobuf.Struct
+	11, // 4: rheuma.ai.grpc.v1.Snapshot.result:type_name -> google.protobuf.Struct
+	10, // 5: rheuma.ai.grpc.v1.ChatRequest.context:type_name -> rheuma.common.v1.RequestContext
+	3,  // 6: rheuma.ai.grpc.v1.ChatRequest.snapshot:type_name -> rheuma.ai.grpc.v1.Snapshot
+	5,  // 7: rheuma.ai.grpc.v1.ChatEvent.completed:type_name -> rheuma.ai.grpc.v1.ChatResponse
+	10, // 8: rheuma.ai.grpc.v1.GetConversationRequest.context:type_name -> rheuma.common.v1.RequestContext
+	3,  // 9: rheuma.ai.grpc.v1.Conversation.snapshot:type_name -> rheuma.ai.grpc.v1.Snapshot
+	8,  // 10: rheuma.ai.grpc.v1.Conversation.turns:type_name -> rheuma.ai.grpc.v1.Turn
+	4,  // 11: rheuma.ai.grpc.v1.AiService.Chat:input_type -> rheuma.ai.grpc.v1.ChatRequest
+	4,  // 12: rheuma.ai.grpc.v1.AiService.StreamChat:input_type -> rheuma.ai.grpc.v1.ChatRequest
+	7,  // 13: rheuma.ai.grpc.v1.AiService.GetConversation:input_type -> rheuma.ai.grpc.v1.GetConversationRequest
+	0,  // 14: rheuma.ai.grpc.v1.AiService.GetAISettings:input_type -> rheuma.ai.grpc.v1.GetAISettingsRequest
+	1,  // 15: rheuma.ai.grpc.v1.AiService.UpdateAISettings:input_type -> rheuma.ai.grpc.v1.UpdateAISettingsRequest
+	5,  // 16: rheuma.ai.grpc.v1.AiService.Chat:output_type -> rheuma.ai.grpc.v1.ChatResponse
+	6,  // 17: rheuma.ai.grpc.v1.AiService.StreamChat:output_type -> rheuma.ai.grpc.v1.ChatEvent
+	9,  // 18: rheuma.ai.grpc.v1.AiService.GetConversation:output_type -> rheuma.ai.grpc.v1.Conversation
+	2,  // 19: rheuma.ai.grpc.v1.AiService.GetAISettings:output_type -> rheuma.ai.grpc.v1.AISettings
+	2,  // 20: rheuma.ai.grpc.v1.AiService.UpdateAISettings:output_type -> rheuma.ai.grpc.v1.AISettings
+	16, // [16:21] is the sub-list for method output_type
+	11, // [11:16] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_contracts_grpc_v1_ai_proto_init() }
@@ -680,7 +914,8 @@ func file_contracts_grpc_v1_ai_proto_init() {
 	if File_contracts_grpc_v1_ai_proto != nil {
 		return
 	}
-	file_contracts_grpc_v1_ai_proto_msgTypes[3].OneofWrappers = []any{
+	file_contracts_grpc_v1_ai_proto_msgTypes[1].OneofWrappers = []any{}
+	file_contracts_grpc_v1_ai_proto_msgTypes[6].OneofWrappers = []any{
 		(*ChatEvent_State)(nil),
 		(*ChatEvent_Delta)(nil),
 		(*ChatEvent_Completed)(nil),
@@ -692,7 +927,7 @@ func file_contracts_grpc_v1_ai_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_grpc_v1_ai_proto_rawDesc), len(file_contracts_grpc_v1_ai_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

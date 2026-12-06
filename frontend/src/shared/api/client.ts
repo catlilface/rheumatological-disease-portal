@@ -1,4 +1,6 @@
 import type {
+  AiSettings,
+  AiSettingsUpdate,
   Answer,
   CabinetPage,
   Dose,
@@ -35,6 +37,7 @@ import type {
 import { notifySessionChange } from './sessionChange'
 
 const prefix = '/api/v1'
+const aiSettingsPath = '/admin/ai-settings'
 const sessionHeaders = (session?: string): Record<string, string> =>
   session ? { 'X-Portal-Session': session } : {}
 const segment = encodeURIComponent
@@ -648,6 +651,16 @@ export function createBffClient(
           }),
         )
       ).settings,
+    aiSettings: (session: string, signal: AbortSignal) =>
+      get<AiSettings>(aiSettingsPath, signal, session),
+    updateAiSettings: async (
+      session: string,
+      body: AiSettingsUpdate,
+      signal: AbortSignal,
+    ) => {
+      const { path, init } = post(aiSettingsPath, body, undefined, session)
+      await request(path, signal, { ...init, method: 'PUT' })
+    },
     publishSetting: (session: string, setting: SiteChange) =>
       command('/content/site-settings', setting, 'POST', session),
     accounts: (

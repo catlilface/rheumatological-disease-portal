@@ -556,6 +556,34 @@ paths:
         '404': *notOwned404
         '422': {description: 'Некорректный UUID файла (`VALIDATION_ERROR`).', content: *errorBody}
         '503': *iam503
+  /admin/ai-settings:
+    get:
+      tags: [Результаты и пояснения]
+      operationId: getAISettings
+      summary: Настройки AI (только admin). Сам ключ не возвращается.
+      parameters: [{$ref: '#/components/parameters/SessionHint'}]
+      responses:
+        '200': &aiSettingsOK {description: Настройки провайдера, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/AISettings'}}}}
+        '400': *host400
+        '401': *session401
+        '403': {$ref: '#/components/responses/Error'}
+        '409': *changed409
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    put:
+      tags: [Результаты и пояснения]
+      operationId: updateAISettings
+      summary: Обновить настройки AI (только admin).
+      parameters: [{$ref: '#/components/parameters/BrowserRequest'}, {$ref: '#/components/parameters/SessionHint'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/UpdateAISettings'}}}}
+      responses:
+        '200': *aiSettingsOK
+        '400': *write400
+        '401': *session401
+        '403': {$ref: '#/components/responses/Error'}
+        '409': *changed409
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /admin/accounts:
     get:
       tags: [Сессии и согласие]

@@ -23,7 +23,7 @@ class InfrastructureTests(unittest.TestCase):
             self.assertTrue(config['networks']['rpc']['internal'])
             self.assertIn('ai_egress',ai['networks'])
             self.assertFalse(config['networks']['ai_egress'].get('internal',False))
-            self.assertEqual(ai['environment']['AI_ENABLED'],'false')
+            self.assertFalse(any(key.startswith('AI_') for key in ai['environment']))
             self.assertNotIn('ai_egress',config['services']['postgres']['networks'])
     def test_kubernetes_is_cluster_internal_and_bff_only(self):
         docs = list(yaml.safe_load_all((ROOT/'infra/k8s/ai.yaml').read_text()))
@@ -35,8 +35,7 @@ class InfrastructureTests(unittest.TestCase):
         deployment = next(d for d in docs if d['kind']=='Deployment')
         container = deployment['spec']['template']['spec']['containers'][0]
         self.assertNotIn('hostPort',container['ports'][0])
-        env = {e['name']:e for e in container['env']}
-        self.assertEqual(env['AI_API_KEY']['valueFrom']['secretKeyRef']['name'],'ai-provider')
+        self.assertFalse(any(e['name'].startswith('AI_') for e in container['env']))
     def test_tls_upgrade_preserves_keys_is_repeatable_and_refuses_corruption(self):
         with TemporaryDirectory(prefix='ai-bootstrap-') as tmp:
             env = {**os.environ,'MIS_SECRET_DIR':tmp}

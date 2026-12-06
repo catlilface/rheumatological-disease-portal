@@ -15,8 +15,7 @@ def generate(provider,messages,check):
 
 class ProviderTests(unittest.TestCase):
     def config(self, url):
-        return Settings.from_environ({'AI_ENABLED':'true','AI_API_HOSTNAME':url,
-                                     'AI_MODEL':'test-free-model','AI_API_KEY':'test-secret'})
+        return Settings(True,url,'test-free-model','test-secret').validated()
 
     def test_real_sdk_uses_configured_endpoint_model_and_stream(self):
         for path in ('/v1', '/custom/api'):

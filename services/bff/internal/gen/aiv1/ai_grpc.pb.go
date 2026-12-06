@@ -19,9 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AiService_Chat_FullMethodName            = "/rheuma.ai.grpc.v1.AiService/Chat"
-	AiService_StreamChat_FullMethodName      = "/rheuma.ai.grpc.v1.AiService/StreamChat"
-	AiService_GetConversation_FullMethodName = "/rheuma.ai.grpc.v1.AiService/GetConversation"
+	AiService_Chat_FullMethodName             = "/rheuma.ai.grpc.v1.AiService/Chat"
+	AiService_StreamChat_FullMethodName       = "/rheuma.ai.grpc.v1.AiService/StreamChat"
+	AiService_GetConversation_FullMethodName  = "/rheuma.ai.grpc.v1.AiService/GetConversation"
+	AiService_GetAISettings_FullMethodName    = "/rheuma.ai.grpc.v1.AiService/GetAISettings"
+	AiService_UpdateAISettings_FullMethodName = "/rheuma.ai.grpc.v1.AiService/UpdateAISettings"
 )
 
 // AiServiceClient is the client API for AiService service.
@@ -34,6 +36,8 @@ type AiServiceClient interface {
 	Chat(ctx context.Context, in *ChatRequest, opts ...grpc.CallOption) (*ChatResponse, error)
 	StreamChat(ctx context.Context, in *ChatRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ChatEvent], error)
 	GetConversation(ctx context.Context, in *GetConversationRequest, opts ...grpc.CallOption) (*Conversation, error)
+	GetAISettings(ctx context.Context, in *GetAISettingsRequest, opts ...grpc.CallOption) (*AISettings, error)
+	UpdateAISettings(ctx context.Context, in *UpdateAISettingsRequest, opts ...grpc.CallOption) (*AISettings, error)
 }
 
 type aiServiceClient struct {
@@ -83,6 +87,26 @@ func (c *aiServiceClient) GetConversation(ctx context.Context, in *GetConversati
 	return out, nil
 }
 
+func (c *aiServiceClient) GetAISettings(ctx context.Context, in *GetAISettingsRequest, opts ...grpc.CallOption) (*AISettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AISettings)
+	err := c.cc.Invoke(ctx, AiService_GetAISettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *aiServiceClient) UpdateAISettings(ctx context.Context, in *UpdateAISettingsRequest, opts ...grpc.CallOption) (*AISettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AISettings)
+	err := c.cc.Invoke(ctx, AiService_UpdateAISettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AiServiceServer is the server API for AiService service.
 // All implementations must embed UnimplementedAiServiceServer
 // for forward compatibility.
@@ -93,6 +117,8 @@ type AiServiceServer interface {
 	Chat(context.Context, *ChatRequest) (*ChatResponse, error)
 	StreamChat(*ChatRequest, grpc.ServerStreamingServer[ChatEvent]) error
 	GetConversation(context.Context, *GetConversationRequest) (*Conversation, error)
+	GetAISettings(context.Context, *GetAISettingsRequest) (*AISettings, error)
+	UpdateAISettings(context.Context, *UpdateAISettingsRequest) (*AISettings, error)
 	mustEmbedUnimplementedAiServiceServer()
 }
 
@@ -111,6 +137,12 @@ func (UnimplementedAiServiceServer) StreamChat(*ChatRequest, grpc.ServerStreamin
 }
 func (UnimplementedAiServiceServer) GetConversation(context.Context, *GetConversationRequest) (*Conversation, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetConversation not implemented")
+}
+func (UnimplementedAiServiceServer) GetAISettings(context.Context, *GetAISettingsRequest) (*AISettings, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetAISettings not implemented")
+}
+func (UnimplementedAiServiceServer) UpdateAISettings(context.Context, *UpdateAISettingsRequest) (*AISettings, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateAISettings not implemented")
 }
 func (UnimplementedAiServiceServer) mustEmbedUnimplementedAiServiceServer() {}
 func (UnimplementedAiServiceServer) testEmbeddedByValue()                   {}
@@ -180,6 +212,42 @@ func _AiService_GetConversation_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AiService_GetAISettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAISettingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AiServiceServer).GetAISettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AiService_GetAISettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AiServiceServer).GetAISettings(ctx, req.(*GetAISettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AiService_UpdateAISettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateAISettingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AiServiceServer).UpdateAISettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AiService_UpdateAISettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AiServiceServer).UpdateAISettings(ctx, req.(*UpdateAISettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AiService_ServiceDesc is the grpc.ServiceDesc for AiService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -194,6 +262,14 @@ var AiService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetConversation",
 			Handler:    _AiService_GetConversation_Handler,
+		},
+		{
+			MethodName: "GetAISettings",
+			Handler:    _AiService_GetAISettings_Handler,
+		},
+		{
+			MethodName: "UpdateAISettings",
+			Handler:    _AiService_UpdateAISettings_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

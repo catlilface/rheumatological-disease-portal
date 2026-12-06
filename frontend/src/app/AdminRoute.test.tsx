@@ -52,6 +52,73 @@ it.each([
     await screen.findByRole('heading', { name: 'Публикация анкеты' }),
   ).toBeInTheDocument()
 })
+it('loads AI settings from the admin panel and treats the API key as write-only', async () => {
+  const settings = {
+    enabled: false,
+    hostname: 'https://ai.example',
+    model: 'first',
+    timeout_seconds: 30.5,
+    max_output_tokens: 256,
+    max_history_pairs: 4,
+    max_context_chars: 4096,
+  }
+  let current = { ...settings, has_api_key: false }
+  const writes: object[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/auth/session'))
+      return Response.json({ kind: 'staff', roles: ['admin'], session_id: 's' })
+    if (url !== '/api/v1/admin/ai-settings')
+      return Response.json({ items: [], total: 0 })
+    expect(new Headers(init.headers).get('X-Portal-Session')).toBe('s')
+    if (init.method === 'PUT') {
+      expect(new Headers(init.headers).get('X-Portal-Request')).toBe('1')
+      const { api_key, ...fields } = JSON.parse(String(init.body))
+      writes.push(JSON.parse(String(init.body)))
+      current = {
+        ...fields,
+        has_api_key: Boolean(api_key) || current.has_api_key,
+      }
+    }
+    return Response.json(current)
+  })
+  render(
+    <MemoryRouter initialEntries={['/admin']}>
+      <App />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('link', { name: 'Настройки ИИ' }))
+  const key = () => screen.getByLabelText('Новый API-ключ')
+  expect(await screen.findByDisplayValue('first')).toBeVisible()
+  expect(key()).toHaveAttribute('type', 'password')
+  fireEvent.click(screen.getByLabelText('Включить ИИ'))
+  fireEvent.change(key(), { target: { value: 'test-secret' } })
+  const save = () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }))
+  save()
+  expect(await screen.findByText('API-ключ настроен.')).toBeVisible()
+  expect(key()).toHaveValue('')
+  expect(screen.queryByDisplayValue('test-secret')).toBeNull()
+  fireEvent.change(screen.getByLabelText('Модель'), {
+    target: { value: 'second' },
+  })
+  fireEvent.change(key(), { target: { value: '   ' } })
+  save()
+  await screen.findByText('Настройки сохранены.')
+  expect(await screen.findByDisplayValue('second')).toBeVisible()
+  fireEvent.change(await screen.findByLabelText('URL провайдера'), {
+    target: { value: 'https://another.example' },
+  })
+  expect(key()).toBeRequired()
+  expect(key()).toHaveAccessibleDescription(
+    /При смене URL провайдера введите новый ключ/,
+  )
+  save()
+  expect(key()).toBeInvalid()
+  expect(writes).toEqual([
+    { ...settings, enabled: true, api_key: 'test-secret' },
+    { ...settings, enabled: true, model: 'second' },
+  ])
+})
 it('does not leave an alias at /admin when the route changes', async () => {
   const calls = open('/admin', 'admin', '/staff/console')
   expect(
@@ -101,7 +168,7 @@ it.each([
 it.each(['patient', 'editor'])(
   'does not request admin data for %s',
   async (role) => {
-    const calls = open('/admin', role)
+    const calls = open('/admin?section=ai', role)
     expect(
       await screen.findByText('Доступ только для администратора.'),
     ).toBeInTheDocument()

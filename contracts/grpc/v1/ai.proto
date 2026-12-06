@@ -10,6 +10,26 @@ service AiService {
   rpc Chat(ChatRequest) returns (ChatResponse);
   rpc StreamChat(ChatRequest) returns (stream ChatEvent);
   rpc GetConversation(GetConversationRequest) returns (Conversation);
+  rpc GetAISettings(GetAISettingsRequest) returns (AISettings);
+  rpc UpdateAISettings(UpdateAISettingsRequest) returns (AISettings);
+}
+message GetAISettingsRequest {
+  rheuma.common.v1.RequestContext context = 1;
+}
+message UpdateAISettingsRequest {
+  rheuma.common.v1.RequestContext context = 1;
+  AISettings settings = 2;
+  optional string api_key = 3; // Omitted preserves the stored key. Never log.
+}
+message AISettings {
+  bool enabled = 1;
+  string hostname = 2;
+  string model = 3;
+  double timeout_seconds = 4;
+  uint32 max_output_tokens = 5;
+  uint32 max_history_pairs = 6;
+  uint32 max_context_chars = 7;
+  bool has_api_key = 8; // Output only.
 }
 message Snapshot {
   string result_id = 1; // UUIDv7, immutable for this conversation.

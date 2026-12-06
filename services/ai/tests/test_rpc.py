@@ -24,6 +24,7 @@ from services.ai.tests.tls import certificates
 class FakeIAM(irpc.IamServiceServicer):
     def __init__(self):
         self.actor = None
+        self.role = iam.USER_ROLE_PATIENT
         self.denied = False
         self.unavailable = False
         self.expiry = 5
@@ -35,7 +36,7 @@ class FakeIAM(irpc.IamServiceServicer):
             context.abort(grpc.StatusCode.UNAVAILABLE,'private IAM detail')
         if req.access_token!='test-token':
             context.abort(grpc.StatusCode.UNAUTHENTICATED,'private IAM detail')
-        return iam.Principal(actor=self.actor,roles=[iam.USER_ROLE_PATIENT],has_medical_consent=True)
+        return iam.Principal(actor=self.actor,roles=[self.role],has_medical_consent=True)
     def CheckAccess(self,req,context):
         self.checks.append(req)
         if self.unavailable:
@@ -81,11 +82,13 @@ class RpcTests(unittest.TestCase):
         self.req = request()
         self.iam.actor = iam.Principal(actor=self.req.context.actor).actor
         self.model = Model()
-        settings = replace(Settings(),enabled=True)
+        settings = Settings(True,'http://127.0.0.1/v1','test','test-only')
         connection = lambda:connect(host='127.0.0.1',port=int(os.environ['AI_TEST_PORT']),
                   user='mis_ai_app',database='mis_ai',password=os.environ['AI_TEST_PASSWORD'])
-        self.workflow = ChatWorkflow(PostgresStore(connection),ExplanationGraph(self.model,settings),settings)
-        self.service = AiService(self.workflow,authorizer,settings)
+        self.workflow = ChatWorkflow(PostgresStore(connection,key_reader=lambda:'ab'*32),ExplanationGraph(self.model,settings),settings)
+        self.store = self.workflow.store
+        self.store.update_settings(api.UpdateAISettingsRequest(settings=settings.public(),api_key=settings.api_key))
+        self.service = AiService(lambda _: self.workflow,authorizer,self.store)
         self.target = self.server(rpc.add_AiServiceServicer_to_server,self.service,'ai')
         self.client = rpc.AiServiceStub(self.channel(self.target,'bff'))
         self.metadata = [('authorization','Bearer test-token')]
@@ -94,6 +97,56 @@ class RpcTests(unittest.TestCase):
             call(req,metadata=self.metadata if metadata is None else metadata,timeout=5)
         self.assertEqual(caught.exception.code(),status)
         self.assertNotIn('private',caught.exception.details())
+
+    def test_private_admin_settings_and_live_reload(self):
+        from services.ai.main import build_server
+        from services.ai.tests.http_provider import provider_server
+        server,port = build_server(self.service.authorizer,self.store,self.root/'ai','127.0.0.1:0')
+        server.start()
+        self.addCleanup(lambda:server.stop(0).wait())
+        client = rpc.AiServiceStub(self.channel('localhost:'+str(port),'bff'))
+        get = api.GetAISettingsRequest(context=self.req.context)
+        update = api.UpdateAISettingsRequest(context=self.req.context,settings=Settings().public(),api_key='')
+        for role in (iam.USER_ROLE_PATIENT,iam.USER_ROLE_EDITOR):
+            self.iam.role = role
+            self.denied(client.GetAISettings,get,grpc.StatusCode.PERMISSION_DENIED)
+            self.denied(client.UpdateAISettings,update,grpc.StatusCode.PERMISSION_DENIED)
+        self.iam.role = iam.USER_ROLE_ADMIN
+        self.denied(client.GetAISettings,get,grpc.StatusCode.UNAUTHENTICATED,[])
+        call = lambda method,req: method(req,metadata=self.metadata,timeout=5)
+        self.assertFalse(call(client.UpdateAISettings,update).has_api_key)
+        self.denied(client.Chat,self.req,grpc.StatusCode.FAILED_PRECONDITION)
+        with provider_server() as (url,calls,_):
+            update.settings.CopyFrom(Settings(True,url,'test-model','',2,345).public())
+            self.denied(client.UpdateAISettings,update,grpc.StatusCode.INVALID_ARGUMENT)
+            update.api_key = 'test-only-replacement'
+            saved = call(client.UpdateAISettings,update)
+            self.assertEqual(saved,call(client.GetAISettings,get))
+            self.assertNotIn(update.api_key,str(saved))
+            with self.store.connection() as db:
+                cursor = db.cursor()
+                cursor.execute('SELECT api_key FROM public.ai_settings')
+                ciphertext = bytes(cursor.fetchone()[0])
+                self.assertNotIn(update.api_key.encode(),ciphertext)
+            # Public reads and preserved-key edits do not need to decrypt.
+            reader = self.store.key_reader
+            self.store.key_reader = lambda: self.fail('unexpected secret read')
+            update.ClearField('api_key')
+            update.settings.hostname += '/new'
+            self.denied(client.UpdateAISettings,update,grpc.StatusCode.INVALID_ARGUMENT)
+            self.assertEqual(call(client.GetAISettings,get),saved)
+            update.settings.hostname = url
+            update.settings.model = 'next-model'
+            self.assertTrue(call(client.UpdateAISettings,update).has_api_key)
+            self.assertTrue(call(client.GetAISettings,get).has_api_key)
+            self.store.key_reader = reader
+            self.assertTrue(call(client.Chat,self.req).answer)
+            self.assertTrue(all(auth=='Bearer test-only-replacement' and body['model']=='next-model'
+                                for _,auth,body in calls))
+            self.assertEqual(next(body['max_tokens'] for _,_,body in calls if body.get('stream')),345)
+        self.store.connection = lambda: (_ for _ in ()).throw(OSError('private detail'))
+        self.denied(client.GetAISettings,get,grpc.StatusCode.UNAVAILABLE)
+        self.denied(client.UpdateAISettings,update,grpc.StatusCode.UNAVAILABLE)
 
     def test_unary_stream_history_and_fresh_authorization_on_retry(self):
         events = list(self.client.StreamChat(self.req,metadata=self.metadata,timeout=5))
@@ -188,7 +241,7 @@ class RpcTests(unittest.TestCase):
         with provider_server() as (url,calls,replies):
             replies.extend([{}, {'tokens':[{'reasoning_content':'Термин.'},'Часть ','ответа.'],
                                 'before_finish':finish}])
-            settings = replace(self.service.settings,hostname=url,model='test',api_key='test')
+            settings = replace(self.store.settings(),hostname=url,model='test',api_key='test')
             self.workflow.graph = ExplanationGraph(OpenAIProvider(settings),settings)
             stream = self.client.StreamChat(self.req,metadata=self.metadata,timeout=8)
             try:
@@ -327,10 +380,10 @@ class RpcTests(unittest.TestCase):
         closed = Event()
         with provider_server() as (url,calls,replies):
             replies.extend([{}, {'heartbeat_seconds':2,'closed':closed}])
-            settings = replace(self.service.settings,hostname=url,model='test',api_key='test',timeout=.5)
+            settings = replace(self.store.settings(),hostname=url,model='test',api_key='test',timeout=.5)
             with OpenAIProvider(settings) as provider:
                 self.workflow.graph = ExplanationGraph(provider,settings)
-                self.service.settings = settings
+                self.store.update_settings(api.UpdateAISettingsRequest(settings=settings.public(),api_key=settings.api_key))
                 events = []
                 with self.assertRaises(grpc.RpcError) as caught:
                     for event in self.client.StreamChat(self.req,metadata=self.metadata,timeout=5):

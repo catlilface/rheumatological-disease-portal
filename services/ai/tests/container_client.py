@@ -1,4 +1,5 @@
 """BFF-identity client for real IAM → AI → provider container smoke test."""
+import os
 from pathlib import Path
 from uuid import uuid7
 import grpc
@@ -12,6 +13,8 @@ def main():
                                (root/'tls.key').read_bytes(),(root/'tls.crt').read_bytes())
     with grpc.secure_channel('iam:50051',credentials) as channel:
         accounts = irpc.IamServiceStub(channel)
+        admin = accounts.SignInStaff(iam.SignInStaffRequest(request_id=str(uuid7()),
+            email=os.environ['IAM_ADMIN_EMAIL'],password=os.environ['IAM_ADMIN_PASSWORD']),timeout=5)
         guest = accounts.CreateGuestSession(iam.CreateGuestSessionRequest(request_id=str(uuid7())),timeout=5)
         patient = accounts.RegisterPatient(iam.RegisterPatientRequest(request_id=str(uuid7()),
             email=f'{uuid7()}@example.test',password='container-test-password',consent_version='demo-medical-v1'),timeout=5)
@@ -21,6 +24,16 @@ def main():
     metadata = [('authorization','Bearer '+patient.access_token)]
     with grpc.secure_channel('ai:50051',credentials) as channel:
         client = rpc.AiServiceStub(channel)
+        ctx = request().context
+        ctx.actor.CopyFrom(admin.principal.actor)
+        admin_auth = [('authorization','Bearer '+admin.access_token)]
+        before = client.GetAISettings(api.GetAISettingsRequest(context=ctx),metadata=admin_auth,timeout=5)
+        assert not before.enabled and not before.has_api_key
+        before.enabled, before.hostname, before.model = True, 'http://provider:9000/v1', 'synthetic-test-model'
+        ctx.request_id = str(uuid7())
+        saved = client.UpdateAISettings(api.UpdateAISettingsRequest(context=ctx,settings=before,
+            api_key='test-only'),metadata=admin_auth,timeout=5)
+        assert saved.enabled and saved.has_api_key and not hasattr(saved,'api_key')
         try:
             list(client.StreamChat(req,metadata=[('authorization','Bearer '+guest.access_token)],timeout=5))
         except grpc.RpcError as error:

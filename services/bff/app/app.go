@@ -96,6 +96,7 @@ func build(root string, cfg config.Settings, deps dependencies) (http.Handler, e
 		chat = ai.NewAiServiceClient(deps.aiConn)
 	}
 	api.ResultChat(chat, deps.screeningOwner.Exact)
+	api.AISettings(chat)
 	if deps.demo {
 		api.Community(service.NewCommunity(runtime))
 		api.Content(content)

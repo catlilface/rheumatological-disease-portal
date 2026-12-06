@@ -1,37 +1,50 @@
+from dataclasses import replace
 import unittest
+from contracts.grpc.v1 import ai_pb2 as api
 from services.ai.settings import Settings
 
 
 class SettingsTests(unittest.TestCase):
-    def test_disabled_has_safe_defaults(self):
-        s = Settings.from_environ({})
-        self.assertFalse(s.enabled)
-        self.assertEqual(s.max_history_pairs, 10)
-        self.assertNotIn('secret', repr(s))
-
-    def test_provider_and_limits_are_configurable(self):
-        s = Settings.from_environ({'AI_ENABLED':'true', 'AI_API_HOSTNAME':'http://localhost:9000/v1/',
-             'AI_MODEL':'custom-model', 'AI_API_KEY':'secret', 'AI_MAX_HISTORY_PAIRS':'3',
-             'AI_REQUEST_TIMEOUT_SECONDS':'2.5'})
-        self.assertEqual(s.hostname, 'http://localhost:9000/v1')
-        self.assertEqual(s.model, 'custom-model')
-        self.assertEqual(s.timeout, 2.5)
-        self.assertEqual(s.max_history_pairs, 3)
-        self.assertNotIn('secret', repr(s))
-
-    def test_invalid_settings_fail_without_secrets(self):
-        base = {'AI_ENABLED':'true', 'AI_API_HOSTNAME':'https://example.test/v1',
-                'AI_MODEL':'model', 'AI_API_KEY':'secret'}
-        for extra in ({'AI_ENABLED':'yes'}, {'AI_API_KEY':''}, {'AI_MODEL':' '},
-                      {'AI_API_HOSTNAME':'ftp://host'}, {'AI_API_HOSTNAME':'https://user:secret@host'},
-                      {'AI_API_HOSTNAME':'https://host/#secret'}, {'AI_API_HOSTNAME':'https://host/?key=secret'},
-                      {'AI_API_HOSTNAME':'http://'}, {'AI_MAX_HISTORY_PAIRS':'0'},
-                      {'AI_MAX_HISTORY_PAIRS':'1.5'}, {'AI_MAX_CONTEXT_CHARS':'999999999'},
-                      {'AI_REQUEST_TIMEOUT_SECONDS':'nan'}, {'AI_REQUEST_TIMEOUT_SECONDS':'inf'},
-                      {'AI_MAX_OUTPUT_TOKENS':'-1'}):
-            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, '^Invalid AI configuration$'):
-                Settings.from_environ(base | extra)
-
-    def test_context_limit_must_fit_system_prompt_and_minimal_snapshot(self):
+    def test_public_view_is_write_only(self):
+        stored = Settings(hostname='https://host/v1',api_key='test-only')
+        self.assertNotIn('test-only',repr(stored))
+        self.assertNotIn('test-only',str(stored.public()))
+        self.assertTrue(stored.public().has_api_key)
+        req = api.UpdateAISettingsRequest(settings=stored.public())
+        req.settings.has_api_key = False
+        previous = stored.public()
+        self.assertTrue(Settings.from_update(req,previous).public(has_api_key=True).has_api_key)
+        req.settings.hostname += '/'
+        self.assertEqual(Settings.from_update(req,previous).hostname,stored.hostname)
+        req.settings.hostname += 'new'
         with self.assertRaises(ValueError):
-            Settings.from_environ({'AI_MAX_CONTEXT_CHARS':'1024'})
+            Settings.from_update(req,previous)
+        req.api_key = 'replacement'
+        self.assertEqual(Settings.from_update(req,previous).api_key,'replacement')
+        req.api_key = ''
+        self.assertFalse(Settings.from_update(req,previous).public().has_api_key)
+
+    def test_encryption_secret_format(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from services.ai.store import encryption_secret
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/'secret'
+            path.write_text('ab'*32+'\n')
+            self.assertEqual(encryption_secret(path),'ab'*32)
+            path.write_text('invalid-marker')
+            with self.assertRaisesRegex(RuntimeError,'^Invalid AI settings encryption secret$'):
+                encryption_secret(path)
+
+    def test_invalid_settings_fail_without_input(self):
+        base = Settings(True,'https://host/v1','model','test-only')
+        for extra in ({'hostname':''},{'model':' '},{'api_key':''},{'hostname':'https://host:99999'},
+                      {'hostname':'ftp://host'},{'hostname':'https://user:test-only@host'},
+                      {'hostname':'https://host/#'},{'hostname':'https://host/?secret'},
+                      {'hostname':'http://'}, {'hostname':'https://host\\evil'}, {'model':'bad\nmodel'},
+                      {'api_key':'bad\nkey'}, {'max_output_tokens':0},{'max_history_pairs':101},
+                      {'max_context_chars':1024},{'timeout':float('nan')},{'timeout':301}):
+            with self.subTest(fields=list(extra)),self.assertRaisesRegex(ValueError,'^Invalid AI configuration$'):
+                replace(base,**extra).validated()
+        with self.assertRaises(ValueError):
+            replace(base,enabled=False,hostname='https://user:pass@host').validated()

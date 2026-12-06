@@ -16,6 +16,7 @@ secret() {
 }
 secret "$root/postgres-password" 600
 secret "$root/iam-key" 444
+secret "$root/ai-settings-key" 444
 sh infra/db/prepare-command-auth.sh
 sh infra/db/prepare-command-auth.sh screening
 sh infra/db/prepare-command-auth.sh cabinet
