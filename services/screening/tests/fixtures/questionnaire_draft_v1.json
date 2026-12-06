@@ -1,0 +1,489 @@
+{
+  "id": "rheuma_screening_v1",
+  "weights_version": "draft-v1",
+  "language": "ru",
+  "blocks": [
+    {
+      "code": "A",
+      "title": "Суставной синдром",
+      "max_score": 12,
+      "questions": [
+        {
+          "code": "A1",
+          "type": "boolean",
+          "text": "Беспокоит ли вас боль или припухлость в суставах?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 1
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "A2",
+          "type": "single_choice",
+          "text": "Какие суставы вовлечены?",
+          "required": true,
+          "options": [
+            {
+              "value": "small",
+              "label": "Мелкие суставы кистей и/или стоп",
+              "weight": 2
+            },
+            {
+              "value": "large",
+              "label": "Крупные суставы (колени, плечи, тазобедренные)",
+              "weight": 1
+            },
+            {
+              "value": "spine",
+              "label": "Позвоночник",
+              "weight": 1
+            },
+            {
+              "value": "multiple",
+              "label": "Несколько групп суставов",
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "code": "A3",
+          "type": "single_choice",
+          "text": "Поражение симметрично (одинаковые суставы с двух сторон)?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 2
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            },
+            {
+              "value": "unknown",
+              "label": "Не знаю",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "A4",
+          "type": "boolean",
+          "text": "Есть ли припухлость (отёк мягких тканей), а не только «хруст»?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 2
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "A5",
+          "type": "boolean",
+          "text": "Есть ли утренняя скованность?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 1
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "A6",
+          "type": "single_choice",
+          "text": "Сколько длится скованность после пробуждения?",
+          "required": true,
+          "options": [
+            {
+              "value": "lt30",
+              "label": "Меньше 30 минут",
+              "weight": 0
+            },
+            {
+              "value": "30-60",
+              "label": "От 30 до 60 минут",
+              "weight": 1
+            },
+            {
+              "value": "gt60",
+              "label": "Больше 60 минут",
+              "weight": 2
+            }
+          ]
+        },
+        {
+          "code": "A7",
+          "type": "single_choice",
+          "text": "Симптомы длятся более 6 недель?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 2
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            },
+            {
+              "value": "unknown",
+              "label": "Не знаю",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "A8",
+          "type": "boolean",
+          "text": "Боль усиливается в покое и уменьшается при движении?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 1
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "B",
+      "title": "Системные проявления",
+      "max_score": 13,
+      "questions": [
+        {
+          "code": "Б1",
+          "type": "boolean",
+          "text": "Была ли немотивированная лихорадка (без признаков инфекции) за последние 3 месяца?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 2
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "Б2",
+          "type": "boolean",
+          "text": "Теряли ли вы вес без диеты (более 5% за 3 месяца)?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 2
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "Б3",
+          "type": "boolean",
+          "text": "Была ли сыпь: покраснение на лице в форме «бабочки», кольцевидные пятна, мелкие кровоизлияния (пурпура)?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 2
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "Б4",
+          "type": "boolean",
+          "text": "Белеют или синеют ли пальцы рук на холоде или при стрессе (синдром Рейно)?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 2
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "Б5",
+          "type": "boolean",
+          "text": "Отмечается ли стойкая сухость глаз и рта?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 1
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "Б6",
+          "type": "boolean",
+          "text": "Было ли покраснение и боль в глазу вместе со светобоязнью?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 2
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "Б7",
+          "type": "boolean",
+          "text": "Есть ли изменения в моче (кровь, пена/белок) или отёки на ногах и лице?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 2
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "V",
+      "title": "Красные флаги",
+      "red_flag": true,
+      "interrupt": true,
+      "questions": [
+        {
+          "code": "В1",
+          "type": "boolean",
+          "text": "Острое резкое воспаление одного сустава с невозможностью движения (сильная боль, отёк, жар, покраснение)?",
+          "required": true,
+          "red_flag": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": null
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "В2",
+          "type": "boolean",
+          "text": "Ночная боль, не зависящая от положения тела (будит по ночам, не проходит при смене позы)?",
+          "required": true,
+          "red_flag": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": null
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "В3",
+          "type": "boolean",
+          "text": "Кровохарканье или одышка в покое?",
+          "required": true,
+          "red_flag": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": null
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "В4",
+          "type": "boolean",
+          "text": "Резкое уменьшение количества мочи, выраженные отёки или кровь в моче?",
+          "required": true,
+          "red_flag": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": null
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "G",
+      "title": "Факторы риска",
+      "max_score": 3,
+      "questions": [
+        {
+          "code": "Г1",
+          "type": "boolean",
+          "text": "Есть ли у вас кровные родственники с ревматическими заболеваниями (ревматоидный артрит, волчанка, подагра и др.)?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 1
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "Г2",
+          "type": "boolean",
+          "text": "Курите ли вы сейчас или курили в прошлом?",
+          "required": true,
+          "options": [
+            {
+              "value": "yes",
+              "label": "Да",
+              "weight": 1
+            },
+            {
+              "value": "no",
+              "label": "Нет",
+              "weight": 0
+            }
+          ]
+        },
+        {
+          "code": "Г3",
+          "type": "single_choice",
+          "text": "Ваш возраст?",
+          "required": true,
+          "options": [
+            {
+              "value": "30-60",
+              "label": "От 30 до 60 лет",
+              "weight": 1
+            },
+            {
+              "value": "other",
+              "label": "Меньше 30 или больше 60 лет",
+              "weight": 0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "scoring": {
+    "sum_blocks": [
+      "A",
+      "B",
+      "G"
+    ],
+    "thresholds": {
+      "low": [
+        0,
+        4
+      ],
+      "medium": [
+        5,
+        10
+      ],
+      "high": [
+        11,
+        null
+      ]
+    },
+    "red_flag_overrides": true
+  },
+  "result_texts": {
+    "low": "По вашим ответам признаков, требующих срочного обращения к врачу, не выявлено. Это не означает, что проблемы нет: если симптомы сохраняются или усиливаются, обсудите их с терапевтом или ревматологом. Ниже — материалы о суставном здоровье и профилактике.",
+    "medium": "Ваши ответы указывают на симптомы, которые стоит обсудить с врачом. Рекомендуем плановую консультацию ревматолога или терапевта в течение 2–4 недель. Это не диагноз — решение принимает врач после осмотра и обследования. Мы подготовили список вопросов, которые стоит задать на приёме.",
+    "high": "Ваши ответы указывают на симптомы, при которых рекомендуется консультация ревматолога в ближайшие дни. Это не диагноз, но откладывать визит не стоит. Ниже — что взять на приём и какие обследования обычно обсуждают с врачом.",
+    "red_flag": "Один из ваших ответов указывает на состояние, требующее срочной медицинской оценки (в течение 24–48 часов). Пожалуйста, обратитесь к врачу или в службу неотложной помощи. Это не диагноз — но такие симптомы нельзя оставлять без внимания."
+  }
+}

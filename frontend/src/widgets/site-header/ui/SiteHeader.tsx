@@ -10,6 +10,7 @@ import {
 import { Link, NavLink } from 'react-router'
 import { t } from '@shared/i18n'
 import { useSite, siteAsset } from '@shared/siteSettings'
+import { ThemeSwitch, type Theme } from '@features'
 
 const NavigationGlass = lazy(() => import('./NavigationGlass'))
 
@@ -28,8 +29,17 @@ class NavigationGlassBoundary extends Component<
   }
 }
 
-export default function SiteHeader() {
+export default function SiteHeader({
+  theme,
+  canChangeTheme,
+  onChangeTheme,
+}: {
+  theme: Theme
+  canChangeTheme: boolean
+  onChangeTheme: (theme: Theme) => void
+}) {
   const headerRef = useRef<HTMLElement>(null)
+  const sections = useRef<HTMLDetailsElement>(null)
   const { settings } = useSite()
 
   useEffect(() => {
@@ -45,8 +55,42 @@ export default function SiteHeader() {
 
     syncScrolled()
     window.addEventListener('scroll', syncScrolled, { passive: true })
-    return () => window.removeEventListener('scroll', syncScrolled)
+
+    // Sticky page columns sit below the real header height at every width.
+    const root = document.documentElement
+    const syncOffset = () =>
+      root.style.setProperty('--header-offset', header.offsetHeight + 'px')
+    syncOffset()
+    const resize =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver(syncOffset)
+    resize?.observe(header)
+
+    return () => {
+      window.removeEventListener('scroll', syncScrolled)
+      resize?.disconnect()
+    }
   }, [])
+
+  useEffect(() => {
+    function dismiss(event: PointerEvent) {
+      const menu = sections.current
+      if (
+        menu?.open &&
+        event.target instanceof Node &&
+        !menu.contains(event.target)
+      )
+        menu.open = false
+    }
+
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [])
+
+  const closeSections = () => {
+    if (sections.current) sections.current.open = false
+  }
 
   return (
     <header className="header" ref={headerRef}>
@@ -58,47 +102,77 @@ export default function SiteHeader() {
             height={32}
             alt=""
           />
-          {settings.title?.value ?? t('portal.title')}
+          <span>{settings.title?.value ?? t('portal.title')}</span>
         </Link>
-        <nav className="header__nav" aria-label={t('nav.primary')}>
+        <div className="header__tools">
           <NavigationGlassBoundary>
             <Suspense fallback={null}>
-              <NavigationGlass />
+              <NavigationGlass dark={theme === 'dark'} />
             </Suspense>
           </NavigationGlassBoundary>
-          <NavLink to="/screening" caseSensitive>
-            {t('nav.screening')}
-          </NavLink>
-          <NavLink to="/library" caseSensitive>
-            {t('nav.library')}
-          </NavLink>
-          <NavLink to="/community" caseSensitive>
-            {t('nav.community')}
-          </NavLink>
-          <NavLink to="/doctor" end caseSensitive>
-            {t('nav.doctor')}
-          </NavLink>
+          <details
+            ref={sections}
+            className="header__sections"
+            onBlur={(event) => {
+              if (
+                event.relatedTarget &&
+                !event.currentTarget.contains(event.relatedTarget)
+              )
+                closeSections()
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || !sections.current?.open) return
+              event.preventDefault()
+              event.stopPropagation()
+              event.currentTarget.querySelector('summary')?.focus()
+              closeSections()
+            }}
+          >
+            <summary aria-label={t('nav.sections')}>
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+              <span>{t('nav.sections')}</span>
+            </summary>
+            <nav className="header__nav" aria-label={t('nav.primary')}>
+              <NavLink to="/screening" caseSensitive onClick={closeSections}>
+                {t('nav.screening')}
+              </NavLink>
+              <NavLink to="/library" caseSensitive onClick={closeSections}>
+                {t('nav.library')}
+              </NavLink>
+              <NavLink to="/community" caseSensitive onClick={closeSections}>
+                {t('nav.community')}
+              </NavLink>
+              <NavLink to="/doctor" end caseSensitive onClick={closeSections}>
+                {t('nav.doctor')}
+              </NavLink>
+            </nav>
+          </details>
+          <ThemeSwitch
+            theme={theme}
+            canChange={canChangeTheme}
+            onChange={onChangeTheme}
+          />
           <NavLink
-            className="header__nav-info"
-            to="/documents"
+            className="header__account"
+            to="/cabinet"
             end
             caseSensitive
+            aria-label={t('nav.cabinet')}
           >
-            {t('nav.documents')}
+            {t('nav.account')}
           </NavLink>
-          <NavLink className="header__nav-info" to="/about" end caseSensitive>
-            {t('nav.about')}
-          </NavLink>
-        </nav>
-        <NavLink
-          className="header__account"
-          to="/cabinet"
-          end
-          caseSensitive
-          aria-label={t('nav.cabinet')}
-        >
-          {t('nav.account')}
-        </NavLink>
+        </div>
       </div>
     </header>
   )

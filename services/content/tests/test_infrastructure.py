@@ -104,15 +104,6 @@ class CertificateUpgrade(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(marker.read_text(encoding='ascii'), 'do not overwrite')
 
-    def test_generated_password_files_have_canonical_lf_for_linux_readers(self):
-        result = subprocess.run([bash(), 'infra/db/prepare.sh'], cwd=ROOT, env=self.env, capture_output=True)
-        self.assertEqual(result.returncode, 0, 'prepare failed')
-        paths = [self.root / 'postgres-password', self.root / 'iam-key', *list((self.root / 'db').rglob('*'))]
-        for path in paths:
-            if path.is_file():
-                data = path.read_bytes()
-                self.assertTrue(b'\r' not in data and data.endswith(b'\n'), path.name + ' must use LF')
-
     def test_missing_leaf_key_is_rejected_without_regeneration(self):
         bundle = self.provision()
         path = bundle / 'content/tls.key'

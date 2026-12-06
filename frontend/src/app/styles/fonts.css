@@ -1,0 +1,20 @@
+/* Onest, self-hosted. Only the subsets a page uses are downloaded. */
+@import '@fontsource-variable/onest';
+
+/* A local fallback scaled to Onest's width and vertical metrics (measured
+   against Segoe UI), so the swap to the web font barely moves text. */
+@font-face {
+  font-family: 'Onest Fallback';
+  src: local('Segoe UI'), local('Arial');
+  size-adjust: 105.5%;
+  ascent-override: 91.9%;
+  descent-override: 29.4%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --font-sans: 'Onest Variable', 'Onest Fallback', system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --display-tracking: -0.03em;
+  --display-weight: 600;
+}

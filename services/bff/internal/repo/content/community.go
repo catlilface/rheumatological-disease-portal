@@ -38,8 +38,14 @@ func (c *Client) CommunitySend(ctx context.Context, l *service.Login, key, actio
 	if action == "flagContent" {
 		id = x.Target.ID
 	}
-	m := &commands.CommunityMutation{Action: action, TargetId: id, TargetKind: x.Target.Kind, Title: x.Title, Body: x.Body, Reason: x.Reason, Decision: x.Action, ExpectedVersion: uint64(x.Version)}
-	receipt, err := c.Commands.Submit(ctx, Actor{l.Actor.ID, l.SessionID}, key, "community", &commands.ContentCommand{Payload: &commands.ContentCommand_Community{Community: m}})
+	m := &commands.CommunityMutation{Action: action, TargetId: id, TargetKind: x.Target.Kind, Title: x.Title, Body: x.Body, Reason: x.Reason, Decision: x.Action, ExpectedVersion: uint64(x.Version), ParentTopicId: x.ParentTopicID}
+	check := func() error {
+		if l.PublicationRestriction.Active && (action == "submitTopic" || action == "submitPost") {
+			return models.Fail(models.Forbidden, "PUBLICATION_BANNED")
+		}
+		return nil
+	}
+	receipt, err := c.Commands.SubmitChecked(ctx, Actor{l.Actor.ID, l.SessionID}, key, "community", &commands.ContentCommand{Payload: &commands.ContentCommand_Community{Community: m}}, check)
 	if errors.Is(err, ErrUnavailable) {
 		err = unavailable()
 	}

@@ -5,6 +5,9 @@ import { validateAdminPath } from './src/shared/adminPath.ts'
 import { defineConfig } from 'vitest/config'
 import { t } from './src/shared/i18n/index.ts'
 
+/** Onest Latin and Cyrillic subsets, preloaded with the page. */
+const preloadFonts = /onest-(latin|cyrillic)-wght-normal-[\w-]+\.woff2$/
+
 const bff = new URL(process.env.BFF_PROXY_TARGET ?? 'https://mis.clfs.wtf')
 
 export default defineConfig(({ mode }) => ({
@@ -12,7 +15,7 @@ export default defineConfig(({ mode }) => ({
     react(),
     {
       name: 'portal-metadata',
-      transformIndexHtml() {
+      transformIndexHtml(_html, ctx) {
         return [
           {
             tag: 'meta',
@@ -29,6 +32,21 @@ export default defineConfig(({ mode }) => ({
             injectTo: 'head',
           },
           { tag: 'title', children: t('portal.title'), injectTo: 'head' },
+          // Start loading the text face with the page, so it is usually
+          // ready before the first render and the swap does not reflow text.
+          ...Object.keys(ctx.bundle ?? {})
+            .filter((file) => preloadFonts.test(file))
+            .map((file) => ({
+              tag: 'link',
+              attrs: {
+                rel: 'preload',
+                as: 'font',
+                type: 'font/woff2',
+                href: '/' + file,
+                crossorigin: '',
+              },
+              injectTo: 'head' as const,
+            })),
           {
             tag: 'meta',
             attrs: { name: 'description', content: t('portal.description') },

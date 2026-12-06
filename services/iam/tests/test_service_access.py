@@ -109,7 +109,7 @@ class ServiceAccess(unittest.TestCase):
         page = call(req, timeout=5)
         self.assertEqual(page.total, 1)
         self.assertEqual([(i.id, i.role) for i in page.items], [(admin.principal.actor.subject_id, 'admin')])
-        self.assertEqual({f.name for f in page.items[0].DESCRIPTOR.fields}, {'id','role'})
+        self.assertEqual({f.name for f in page.items[0].DESCRIPTOR.fields}, {'id','role','publication_restriction'})
         self.denied(self.client('content').ListAccounts, req)
         req.access_token = self.login.access_token
         self.denied(call, req)
@@ -130,6 +130,25 @@ class ServiceAccess(unittest.TestCase):
         req.resource.resource_id = req.command_id
         self.iam.end(admin.access_token)
         self.assertFalse(check(req, timeout=5).allowed)
+
+    def test_publication_restriction_requires_bff_certificate_and_live_admin(self):
+        admin_email, editor_email = f'{uuid4()}@example.test', f'{uuid4()}@example.test'
+        for email, role in ((admin_email, 'admin'), (editor_email, 'editor')):
+            staff_fixture(self.iam, email, 'restriction-test-password', role)
+        admin = self.iam.sign_in(admin_email, 'restriction-test-password')
+        editor = self.iam.sign_in(editor_email, 'restriction-test-password')
+        req = api.SetPublicationRestrictionRequest(access_token=admin.access_token, request_id=str(uuid7()),
+            subject_id=editor.principal.actor.subject_id, active=True, reason='Spam')
+        for caller in ('content', 'screening', 'cabinet', 'documents', 'reporting', 'ai', 'untrusted'):
+            self.denied(self.client(caller).SetPublicationRestriction, req)
+        req.access_token = editor.access_token
+        self.denied(self.client('bff').SetPublicationRestriction, req)
+        req.access_token = admin.access_token
+        self.assertTrue(self.client('bff').SetPublicationRestriction(req, timeout=5).active)
+        self.assertTrue(self.iam.authenticate(editor.access_token).publication_restriction.active)
+        self.iam.end(admin.access_token)
+        req.request_id, req.active = str(uuid7()), False
+        self.denied(self.client('bff').SetPublicationRestriction, req, grpc.StatusCode.UNAUTHENTICATED)
 
     def test_only_live_admin_can_publish_a_questionnaire(self):
         email = f'{uuid4()}@example.test'

@@ -31,6 +31,7 @@ try {
   const suffix = randomUUID().slice(0, 8),
     slug = 'test-' + suffix,
     title = 'Тест редакции ' + suffix
+  await editor.getByRole('link', { name: 'Новая статья' }).click()
   const form = editor.getByRole('form', { name: 'Текст материала' })
   for (const [label, value] of [
     ['Slug', slug],

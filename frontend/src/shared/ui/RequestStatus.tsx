@@ -1,5 +1,20 @@
 import { BffError } from '@shared/api/client'
 import { t } from '@shared/i18n'
+import { LoadingState } from './Workspace'
+
+const messages = new Map([
+  ['PUBLICATION_BANNED', t('api.publicationBanned')],
+  ['PROTECTED_ACCOUNT', t('api.protectedAccount')],
+  ['EMAIL_ALREADY_EXISTS', t('cabinet.emailTaken')],
+  ['SNILS_ALREADY_EXISTS', t('cabinet.snilsTaken')],
+  ['INVALID_SNILS', t('cabinet.snilsFormat')],
+  ['SESSION_REQUIRED', t('api.sessionRequired')],
+  ['CONSENT_REQUIRED', t('api.consentRequired')],
+  ['NOT_FOUND', t('api.notFound')],
+  ['SCREENING_STAFF_SESSION', t('screening.staffSession')],
+  ['SESSION_VERSION_CONFLICT', t('api.versionConflict')],
+  ['DISCLAIMER_VERSION_MISMATCH', t('api.disclaimerChanged')],
+])
 
 export function RequestStatus({
   status,
@@ -12,31 +27,16 @@ export function RequestStatus({
   errorMessage?: string
   onRetry?: () => void
 }) {
-  if (status === 'loading') return <p role="status">{t('api.loading')}</p>
-  if (status === 'pending') return <p role="status">{t('api.pending')}</p>
+  if (status === 'loading') return <LoadingState compact />
+  if (status === 'pending')
+    return <LoadingState compact>{t('api.pending')}</LoadingState>
   if (status !== 'error') return null
-  const code = error instanceof BffError ? error.code : undefined
-  // TODO: Замените вложенные тернарные операторы на «код ошибки — сообщение».
   const message =
-    code === 'EMAIL_ALREADY_EXISTS'
-      ? t('cabinet.emailTaken')
-      : code === 'SNILS_ALREADY_EXISTS'
-        ? t('cabinet.snilsTaken')
-        : code === 'INVALID_SNILS'
-          ? t('cabinet.snilsFormat')
-          : code === 'SESSION_REQUIRED'
-            ? t('api.sessionRequired')
-            : code === 'CONSENT_REQUIRED'
-              ? t('api.consentRequired')
-              : code === 'NOT_FOUND'
-                ? t('api.notFound')
-                : code === 'SESSION_VERSION_CONFLICT'
-                  ? t('api.versionConflict')
-                  : code === 'DISCLAIMER_VERSION_MISMATCH'
-                    ? t('api.disclaimerChanged')
-                    : (errorMessage ?? t('api.error'))
+    (error instanceof BffError ? messages.get(error.code) : undefined) ??
+    errorMessage ??
+    t('api.error')
   return (
-    <div>
+    <div className="request-status">
       <p role="alert">{message}</p>
       {onRetry && (
         <button type="button" onClick={onRetry}>

@@ -1,6 +1,6 @@
 """Exercise the real BFF/IAM/Kafka/Documents against an isolated stack on loopback.
 
-Usage: uv run --with pypdf python services/documents/tests/report_flow.py <ephemeral-port>
+Usage: uv run --project packages/service-runtime --locked --group test python services/documents/tests/report_flow.py <ephemeral-port>
 Creates only fresh synthetic subjects; never accepts credentials or a remote host.
 """
 from http.client import HTTPConnection

@@ -254,7 +254,7 @@ it('allows an administrator to assign a role through IAM using the current sessi
   })
   renderCabinet()
   fireEvent.click(
-    await screen.findByRole('link', { name: 'Администрирование' }),
+    await screen.findByRole('link', { name: 'Пользователи и роли' }),
   )
   const form = within(
     await screen.findByRole('form', { name: 'Управление ролями' }),
@@ -327,6 +327,7 @@ it('shows invalid credentials and permits a corrected sign-in', async () => {
   ).toBeInTheDocument()
   fireEvent.input(field, { target: { value: password } })
   fireEvent.click(submit)
+  fireEvent.click(await screen.findByRole('button', { name: 'Меню аккаунта' }))
   expect(
     await screen.findByRole('button', { name: t('cabinet.logout') }),
   ).toBeInTheDocument()

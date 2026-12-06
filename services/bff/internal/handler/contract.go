@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	js "github.com/santhosh-tekuri/jsonschema/v6"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 
 	"portal/bff/cmd/config"
 )

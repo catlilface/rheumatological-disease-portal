@@ -17,6 +17,7 @@ from confluent_kafka.admin import AdminClient, NewTopic
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
+from packages.migrations import up_migrations
 from services.content.tests.run_postgres import prepare as prepare_content, docker
 from services.iam.tests.run_local import prepare as prepare_iam
 
@@ -41,8 +42,8 @@ def prepare_bff(port, password, app_password):
                     'GRANT USAGE ON SEQUENCES TO mis_bff_app')
         db.commit()
     with closing(connection('mis_bff_migrator', migrator_password, 'mis_bff')) as db:
-        for path in [ROOT / 'infra/db/common/001_messaging.sql', *sorted((ROOT / 'services/bff/migrations').glob('*.sql'))]:
-            db.cursor().execute(path.read_text(encoding='utf-8').split('-- migrate:down', 1)[0])
+        for _, sql in up_migrations(ROOT, 'bff'):
+            db.cursor().execute(sql)
             db.commit()
 
 
@@ -54,7 +55,9 @@ def main():
                                                 password=os.environ['CONTENT_TEST_PASSWORD'], timeout=5)
         if '--community' in sys.argv:
             suite = unittest.TestSuite(test_read_transport.ReadTransport(name) for name in (
-                'test_community_revoked_session_at_consumption', 'test_http_bff_commands_and_published_reads'))
+                'test_community_revoked_session_at_consumption',
+                'test_publication_ban_at_consumption_preserves_session_and_original_outcome',
+                'test_http_bff_commands_and_published_reads'))
             return not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
         suite = unittest.defaultTestLoader.loadTestsFromModule(test_go_container_permissions)
         suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(test_kafka))
@@ -82,7 +85,7 @@ def main():
         try:
             pg = docker('run', '--detach', '--rm', '--network', network, '--network-alias', 'database',
                         '--tmpfs', '/var/lib/postgresql', '--env', 'POSTGRES_PASSWORD',
-                        '--publish', '127.0.0.1::5432', 'postgres:18.7-alpine3.23',
+                        '--publish', '127.0.0.1::5432', 'postgres:19.0-alpine3.24',
                         env={**os.environ, 'POSTGRES_PASSWORD': password})
             port = int(docker('port', pg, '5432/tcp').rsplit(':', 1)[1])
             legacy = [str(uuid7()) for _ in range(3)]
@@ -126,7 +129,7 @@ def main():
             prefix = 'mis34.' + suffix
             for future in admin.create_topics([NewTopic(prefix + '.' + tail, 2, 1) for tail in ('commands', 'events', 'dead')]).values():
                 future.result(timeout=20)
-            env = {**os.environ, 'PYTHONPATH': os.pathsep.join([generated, str(ROOT)]), 'PYTHONUTF8': '1',
+            env = {**os.environ, 'PYTHONPATH': os.pathsep.join([generated, str(ROOT), str(ROOT / 'packages/service-runtime')]), 'PYTHONUTF8': '1',
                    'CONTENT_TEST_PORT': str(port), 'CONTENT_TEST_PASSWORD': app_password,
                    'BFF_TEST_DSN': f'postgres://mis_bff_app:{bff_password}@127.0.0.1:{port}/mis_bff?sslmode=disable',
                    'CONTENT_TEST_LEGACY_MATERIAL': legacy[0],

@@ -24,6 +24,22 @@ func readIntent(tx *sql.Tx, actor, key string, fingerprint [32]byte) (models.Con
 	return i, nil
 }
 
+// Lookup resolves only this actor's saved command route before a remote material read.
+// PrepareContentIntent still validates the payload fingerprint under its lock.
+func (s *Store) FindContentIntent(actor, key string) (models.ContentIntent, bool, error) {
+	var i models.ContentIntent
+	var raw []byte
+	err := s.QueryRow("SELECT intent FROM content_command_intents WHERE actor_id=$1 AND request_key=$2", actor, key).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return i, false, nil
+	}
+	if err != nil {
+		return i, false, err
+	}
+	err = json.Unmarshal(raw, &i)
+	return i, err == nil, err
+}
+
 // Reserve stable message IDs and bytes before publishing, including across replicas.
 func (s *Store) PrepareContentIntent(actor, key string, fingerprint [32]byte, create func() (models.ContentIntent, error)) (models.ContentIntent, error) {
 	var i models.ContentIntent

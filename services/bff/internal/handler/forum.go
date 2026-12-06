@@ -18,9 +18,10 @@ func (a *API) RemoteCommunity(port CommunityPort) {
 		level    access
 		write    bool
 	}{
-		{opListTopics, "", public, false}, {opGetTopic, "topic_id", public, false}, {opListPosts, "topic_id", public, false},
+		{opListTopics, "", optionalSession, false}, {opGetTopic, "topic_id", optionalSession, false}, {opListPosts, "topic_id", optionalSession, false},
 		{opListModerationCases, "", moderator, false}, {"submitTopic", "", registered, true}, {"submitPost", "topic_id", registered, true},
 		{opFlagContent, "", registered, true}, {opModerateContent, "case_id", moderator, true},
+		{"deleteTopic", "topic_id", moderator, true}, {"deletePost", "post_id", moderator, true},
 	} {
 		a.on(route.id, route.level, bind(func(c *call, x models.CommunityInput) (any, error) {
 			c.header.Set("Cache-Control", "no-store")
@@ -31,6 +32,9 @@ func (a *API) RemoteCommunity(port CommunityPort) {
 				return nil, contentUnavailable()
 			}
 			if route.write {
+				if route.id == "deletePost" {
+					x.ParentTopicID = c.id("topic_id")
+				}
 				return c.receipt(port.CommunitySend(c.ctx, c.login, c.id(idempotencyHeader), route.id, c.id(route.path), x))
 			}
 			return port.CommunityRead(c.ctx, c.login, route.id, c.id(route.path), c.window)
@@ -39,6 +43,11 @@ func (a *API) RemoteCommunity(port CommunityPort) {
 }
 
 func (a *API) Community(f *service.Community) {
+	for _, id := range []string{"deleteTopic", "deletePost"} {
+		command(a, id, moderator, service.OwnerCommunity, func(c *call, x struct{ Reason string }) ([]models.Resource, error) {
+			return f.Delete(c.actor, c.id("topic_id"), c.id("post_id"))
+		})
+	}
 	a.on(opListTopics, public, func(c *call) (any, error) { return f.Topics(c.window), nil })
 	a.on(opGetTopic, public, func(c *call) (any, error) { return f.Topic(c.id("topic_id")) })
 	a.on(opListPosts, public, func(c *call) (any, error) { return f.Posts(c.id("topic_id"), c.window) })

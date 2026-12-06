@@ -13,12 +13,13 @@ const (
 )
 
 type Message struct {
-	TopicID string    `json:"topic_id"`
-	PostID  string    `json:"post_id,omitempty"`
-	Title   string    `json:"title,omitempty"`
-	Body    string    `json:"body"`
-	Alias   string    `json:"author_alias"`
-	Created time.Time `json:"created_at"`
+	TopicID  string    `json:"topic_id"`
+	PostID   string    `json:"post_id,omitempty"`
+	Title    string    `json:"title,omitempty"`
+	Body     string    `json:"body"`
+	Alias    string    `json:"author_alias"`
+	Created  time.Time `json:"created_at"`
+	authorID string
 }
 
 type Target struct {
@@ -34,14 +35,15 @@ func (m Message) Target() Target {
 }
 
 type Case struct {
-	ID      string `json:"case_id"`
-	Target  Target `json:"target"`
-	Kind    string `json:"kind"`
-	Body    string `json:"body"`
-	Title   string `json:"title,omitempty"`
-	Reason  string `json:"reason,omitempty"`
-	Version int    `json:"version"`
-	item    Message
+	ID       string `json:"case_id"`
+	Target   Target `json:"target"`
+	Kind     string `json:"kind"`
+	Body     string `json:"body"`
+	Title    string `json:"title,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	Version  int    `json:"version"`
+	AuthorID string `json:"author_id"`
+	item     Message
 }
 
 type Decision struct {
@@ -54,23 +56,31 @@ type Decision struct {
 type Forum struct {
 	topics, posts []Message
 	cases         []Case
+	messages      map[string]Message
+	hidden        map[string]bool
 }
 
 type CommunityInput struct {
-	Title, Body string
-	Target      Target
+	Title, Body   string
+	ParentTopicID string
+	Target        Target
 	Decision
 }
 
 func (f Forum) Topics(w Window) Page[Message] {
-	rows := slices.Clone(f.topics)
+	rows := make([]Message, 0, len(f.topics))
+	for _, m := range f.topics {
+		if !f.hidden[m.TopicID] {
+			rows = append(rows, m)
+		}
+	}
 	slices.Reverse(rows)
 	return Paginate(rows, w)
 }
 
 func (f Forum) Topic(id string) (Message, error) {
 	for _, m := range f.topics {
-		if m.TopicID == id {
+		if m.TopicID == id && !f.hidden[id] {
 			return m, nil
 		}
 	}
@@ -83,7 +93,7 @@ func (f Forum) Posts(id string, w Window) (Page[Message], error) {
 	}
 	var rows []Message
 	for _, m := range f.posts {
-		if m.TopicID == id {
+		if m.TopicID == id && !f.hidden[m.PostID] {
 			rows = append(rows, m)
 		}
 	}
@@ -97,29 +107,38 @@ func (f *Forum) open(m Message, id, reason string) []Resource {
 		kind = caseComplaint
 	}
 	c := Case{
-		ID:      id,
-		Target:  m.Target(),
-		Kind:    kind,
-		Body:    m.Body,
-		Title:   m.Title,
-		Reason:  reason,
-		Version: initialVersion,
-		item:    m,
+		ID:       id,
+		Target:   m.Target(),
+		Kind:     kind,
+		Body:     m.Body,
+		Title:    m.Title,
+		Reason:   reason,
+		Version:  initialVersion,
+		AuthorID: m.authorID,
+		item:     m,
 	}
 	f.cases = append(f.cases, c)
 	return []Resource{Ref(c.Target.Kind, c.Target.ID), Ref("case", id, c.Version)}
 }
 
-func (f *Forum) Submit(topic, title, body string, now time.Time, id func() string) ([]Resource, error) {
-	m := Message{Title: title, Body: body, Alias: "Участник", Created: now}
+func (f *Forum) Submit(author, topic, title, body string, now time.Time, id func() string) ([]Resource, error) {
+	if f.messages == nil {
+		f.messages = make(map[string]Message)
+		f.hidden = make(map[string]bool)
+	}
+	m := Message{Title: title, Body: body, Alias: "Участник", Created: now, authorID: author}
 	if topic != "" {
 		if _, err := f.Topic(topic); err != nil {
 			return nil, err
 		}
 		m.PostID = id()
 		m.TopicID = topic
+		f.messages[m.PostID] = m
+		f.posts = append(f.posts, m)
+		return []Resource{Ref(targetPost, m.PostID)}, nil
 	} else {
 		m.TopicID = id()
+		f.messages[m.TopicID] = m
 	}
 	return f.open(m, id(), ""), nil
 }
@@ -133,7 +152,7 @@ func (f *Forum) Flag(target Target, reason, id string) ([]Resource, error) {
 		return f.open(m, id, reason), nil
 	}
 	for _, m := range f.posts {
-		if m.PostID == target.ID {
+		if m.PostID == target.ID && !f.hidden[m.PostID] {
 			if _, err := f.Topic(m.TopicID); err != nil {
 				return nil, err
 			}
@@ -158,6 +177,9 @@ func (f *Forum) Decide(id string, x Decision) ([]Resource, error) {
 	}
 	switch {
 	case c.Kind == caseSubmission && x.Action == "approve":
+		if f.hidden[c.Target.ID] {
+			return nil, NotFound()
+		}
 		if c.Target.Kind == targetPost {
 			if _, err := f.Topic(c.item.TopicID); err != nil {
 				return nil, err
@@ -165,11 +187,24 @@ func (f *Forum) Decide(id string, x Decision) ([]Resource, error) {
 		}
 		*table = append(*table, c.item)
 	case c.Kind == caseComplaint && x.Action == "hide":
-		*table = slices.DeleteFunc(*table, func(m Message) bool { return m.Target() == c.Target })
+		f.hidden[c.Target.ID] = true
 	case c.Kind == caseSubmission && x.Action == "reject", c.Kind == caseComplaint && x.Action == "dismiss":
 	default:
 		return nil, Fail(Conflict, "INVALID_MODERATION_ACTION")
 	}
 	f.cases = slices.Delete(f.cases, i, i+1)
 	return []Resource{Ref(c.Target.Kind, c.Target.ID)}, nil
+}
+
+func (f *Forum) Delete(topic, post string) ([]Resource, error) {
+	id := topic
+	if post != "" {
+		id = post
+	}
+	m, ok := f.messages[id]
+	if !ok || (post != "" && (m.PostID == "" || m.TopicID != topic)) || (post == "" && m.PostID != "") {
+		return nil, NotFound()
+	}
+	f.hidden[id] = true
+	return []Resource{Ref(m.Target().Kind, id)}, nil
 }

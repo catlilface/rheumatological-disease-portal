@@ -29,7 +29,7 @@ class ContentPolicy(unittest.TestCase):
             p = self.principal(role)
             for action in ('submitTopic', 'submitPost', 'flagContent'):
                 self.assertEqual(can_access(p, action, 'community', 'id', ''), role is not None)
-            for action in ('listModerationCases', 'moderateContent'):
+            for action in ('listModerationCases', 'moderateContent', 'deleteTopic', 'deletePost'):
                 self.assertEqual(can_access(p, action, 'community', 'id', ''), role == api.USER_ROLE_ADMIN)
             self.assertEqual(can_access(p, 'getOperation', 'community_operation', 'id', 'actor'), role is not None)
             self.assertFalse(can_access(p, 'getOperation', 'community_operation', 'id', 'other'))

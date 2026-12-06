@@ -21,4 +21,4 @@ make migrate
 docker compose build bff documents reporting iam screening
 docker compose up -d --wait postgres kafka seaweedfs iam documents reporting bff cabinet screening
 docker compose exec -T screening python - --disposable-test-db <infra/tests/seed-screening.py
-uv run --with pypdf python services/documents/tests/artifact_recovery.py
+uv run --project packages/service-runtime --locked --group test python services/documents/tests/artifact_recovery.py

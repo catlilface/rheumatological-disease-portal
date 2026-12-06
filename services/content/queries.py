@@ -82,13 +82,14 @@ class ContentQueries:
         if not 1 <= limit <= 100 or not 0 <= offset <= MAX_VERSION:
             invalid()
         # Only editorial revisions and community text; no patient or session projections.
-        rows = '''SELECT m.id,m.kind,v.title,v.summary AS body,v.status FROM materials m
+        rows = '''SELECT m.id,m.kind,v.title,v.summary AS body,v.status,NULL::uuid AS topic_id FROM materials m
           JOIN material_versions v ON v.material_id=m.id AND v.version=m.current_version
           JOIN material_versions first ON first.material_id=m.id AND first.version=1
           WHERE first.author_id=%s AND m.deleted_at IS NULL
           UNION ALL SELECT msg.id,CASE WHEN msg.parent IS NULL THEN 'topic' ELSE 'comment' END,
           coalesce(msg.title,parent.title),msg.body,CASE WHEN msg.hidden OR parent.hidden THEN 'hidden'
-          WHEN msg.published_at IS NOT NULL THEN 'published' WHEN c.decision='reject' THEN 'rejected' ELSE 'pending' END
+          WHEN msg.published_at IS NOT NULL THEN 'published' WHEN c.decision='reject' THEN 'rejected' ELSE 'pending' END,
+          coalesce(msg.parent,msg.id)
           FROM community_messages msg LEFT JOIN community_messages parent ON parent.id=msg.parent
           LEFT JOIN community_cases c ON c.message_id=msg.id AND c.reason IS NULL WHERE msg.author=%s'''
         with self.store.transaction() as tx:
@@ -96,7 +97,9 @@ class ContentQueries:
             tx.cursor.execute('SELECT count(*) FROM (' + rows + ') entries', (author,author))
             total = tx.cursor.fetchone()[0]
             tx.cursor.execute(rows + ' ORDER BY id DESC LIMIT %s OFFSET %s', (author,author,limit,offset))
-            items = [dict(id=str(mid),kind=kind,title=title,body=body,status=status) for mid,kind,title,body,status in tx.cursor.fetchall()]
+            items = [dict(id=str(mid),kind=kind,title=title,body=body,status=status,
+                          **({'topic_id': str(topic)} if topic else {}))
+                     for mid,kind,title,body,status,topic in tx.cursor.fetchall()]
         result = Struct()
         result.update(dict(items=items,total=total,limit=limit,offset=offset))
         return result

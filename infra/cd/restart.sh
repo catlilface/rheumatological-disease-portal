@@ -43,6 +43,24 @@ echo 'Downloading service and migration images'
 run "${compose[@]}" --profile tools pull
 run sh infra/db/migrate.sh --pull
 
+# A new Postgres major rejects an old data directory. Detect this while the
+# previous release can still serve traffic; leave the offline migration to the operator.
+check_pg_major() {
+    local pg current image target
+    pg=$(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
+        --filter label=com.docker.compose.service=postgres --filter label=com.docker.compose.oneoff=False) || return 1
+    [[ -n $pg ]] || return 0
+    current=$(docker exec "$pg" sh -ec 'cat "$PGDATA/PG_VERSION"') || return 1
+    image=$("${compose[@]}" config --images postgres) || return 1
+    target=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$image" | awk -F= '$1=="PG_MAJOR" {print $2}') || return 1
+    printf 'PostgreSQL major: running data %s, target image %s\n' "$current" "$target"
+    [[ $current =~ ^[0-9]+$ && $current == "$target" ]]
+}
+if ! check_pg_major >> "$log" 2>&1; then
+    echo 'PostgreSQL data/target major mismatch or unreadable version. Old services were not stopped. See infra/README.md (PostgreSQL 18 → 19) before retrying.' >&2
+    exit 1
+fi
+
 # down completes for every old service, including orphans, before make deploy-with-armor
 # starts PostgreSQL, runs migrations and starts the application. No -v here.
 echo 'Stopping the previous version'

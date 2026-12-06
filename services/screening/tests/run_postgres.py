@@ -88,7 +88,7 @@ def main():
         )
         container = docker(
             "run", "--detach", "--rm", "--tmpfs", "/var/lib/postgresql",
-            "--env", "POSTGRES_PASSWORD", "--publish", "127.0.0.1::5432", "postgres:18.7-alpine3.23",
+            "--env", "POSTGRES_PASSWORD", "--publish", "127.0.0.1::5432", "postgres:19.0-alpine3.24",
             env={**os.environ, "POSTGRES_PASSWORD": admin_password},
         )
         try:

@@ -4,6 +4,8 @@ coverage
 .husky
 .git
 *.local
+.env*
+**/.DS_Store
 npm-debug.log*
 Dockerfile
 .dockerignore

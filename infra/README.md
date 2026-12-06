@@ -4,10 +4,10 @@
 
 | Компонент | Внутренний адрес | Что сохраняется |
 |---|---|---|
-| PostgreSQL 18.7 | `postgres:5432` | В Compose и Kubernetes один сервер и восемь отдельных баз: `mis_iam`, `mis_content`, `mis_screening`, `mis_cabinet`, `mis_reporting`, `mis_files`, `mis_ai`, `mis_bff` |
+| PostgreSQL 19.0 | `postgres:5432` | В Compose и Kubernetes один сервер и восемь отдельных баз: `mis_iam`, `mis_content`, `mis_screening`, `mis_cabinet`, `mis_reporting`, `mis_files`, `mis_ai`, `mis_bff` |
 | Apache Kafka 4.4.0 (KRaft) | `kafka:19092` | Журналы, метаданные и смещения |
-| SeaweedFS 4.54 | `seaweedfs:8888` | Содержимое и индекс filer на одном томе `/data`; клиент — Files |
-| Qdrant 1.20.2 | `qdrant:6333` | Коллекции и векторы; будущий клиент — AI |
+| SeaweedFS 4.56 | `seaweedfs:8888` | Содержимое и индекс filer на одном томе `/data`; клиент — Files |
+| Qdrant 1.20.3 | `qdrant:6333` | Коллекции и векторы; будущий клиент — AI |
 | IAM | `iam:50051` (mTLS) | Субъекты, сессии, дайджесты токенов и аудит доступа в `mis_iam` |
 | Content (Python 3.15) | `content:50051` | Версии, источники, рецензирование и публикации в `mis_content`; Kafka consumer/outbox, gRPC по mTLS |
 | [Reporting](../services/reporting/README.md) / Documents | `reporting:50051` (health), `documents:50051` (mTLS) | Kafka → `mis_reporting` → private SeaweedFS → signed metadata → `mis_files` |
@@ -32,6 +32,17 @@ docker compose exec -T bff wget -qO- http://127.0.0.1:8000/health
 `make prepare` не заменяет действующие TLS-ключи. `portal-tls-v4` исторически использовался двумя ветками для разных сервисов: AI либо Cabinet/Reporting. Подготовка проверяет старый комплект и сохраняет его неизменным. Content использует `portal-tls-v3`, Cabinet/Reporting — `portal-tls-cabinet-v4`, Screening/Documents — `portal-tls-v5`, IAM/BFF/AI — `portal-tls-v6` с доверием ко всем нужным клиентам. Существующие сертификаты переиспользуются; если в старом v2 не было Documents или на стенде ещё не было AI, выпускается только недостающая идентичность соответствующего этапа. Частичный или противоречивый комплект — ошибка, а не повод для ротации. На macOS при необходимости используется Homebrew `openssl@3`. Закрытый ключ Ed25519 для подписи метаданных получает только Reporting; Documents проверяет подпись открытым ключом.
 
 Команды Content подписываются отдельным HMAC-ключом `${MIS_SECRET_DIR:-.secrets}/content-command-key`, который создаёт `make prepare`. Только BFF и Content получают read-only файл `/run/command-auth/key`; в Kubernetes его хранит Secret `content-command-auth`. Ключ не передаётся screening/reporting и не заменяет ключ IAM. Существующий ключ сохраняется при повторной подготовке; повреждённый или удалённый после инициализации ключ не генерируется заново. При обновлении сначала остановите редакционные записи и дождитесь обработки старой очереди: новый Content отклоняет неподписанные сообщения. [Подробности проверки и обновления](../services/content/README.md#kafka-и-восстановление-шаг-3).
+
+### PostgreSQL 18 → 19
+
+**На существующем стенде не запускайте обновление до переноса БД.** Пустой том не требует миграции. Для непустого сохраняется тот же mount `/var/lib/postgresql` (`postgres-data` в Compose, PVC `data-postgres-0` в Kubernetes). Если на нём только `18/docker/PG_VERSION`, [официальный образ](https://hub.docker.com/_/postgres) 19 завершится с ошибкой, укажет старый каталог в логе и не создаст новый кластер. Ни `make migrate`, ни dbmate не обновляют формат PostgreSQL.
+
+1. Отключите CD и остановите все записи, в том числе потребителей Kafka. Пока **старый** PostgreSQL 18 работает, сохраните дамп всех баз и ролей в закрытом каталоге вне репозитория. Например, в Compose старого проекта: `(umask 077; docker compose exec -T postgres pg_dumpall -U postgres --clean --if-exists > /backup/portal-18.sql)`; в Kubernetes замените `docker compose exec -T postgres` на `kubectl -n rdp-mvp exec postgres-0 --`. Проверьте код возврата. Дамп содержит в том числе хеши паролей; сохраните исходный `MIS_SECRET_DIR` отдельно. Перед изменением томов остановите БД и сделайте согласованный снимок исходного тома/PVC.
+2. Восстановите дамп **только в отдельный пустой кластер** 19.0 из `postgres:19.0-alpine3.24` на новом томе/PVC, без приложений. Команды `--clean` внутри дампа удаляют объекты назначения. При инициализации временного сервера задайте уникального администратора (`POSTGRES_USER=restore_operator`, пароль из отдельного файла), чтобы он не совпал с ролями дампа. После готовности: `docker exec -i <контейнер-19> psql -X -v ON_ERROR_STOP=1 -U restore_operator -d postgres < /backup/portal-18.sql`. Затем под восстановленной ролью `postgres` выполните `ALTER ROLE restore_operator NOLOGIN;`. Вместо дампа допустим [pg_upgrade](https://www.postgresql.org/docs/19/pgupgrade.html) с обеими версиями бинарников: сначала `--check`, затем перенос на копии, не `--link` на единственном оригинале. При физическом переносе учтите смену версии Alpine: если изменилась версия collation, перестройте зависимые индексы до `REFRESH COLLATION VERSION`. См. [изменения совместимости в PostgreSQL 19](https://www.postgresql.org/docs/19/release-19.html).
+3. До открытия записи сравните список БД, владельцев, права, контрольные строки и `migration.schema_migrations` каждой `mis_*` с оригиналом. Проверьте вход app/migrator исходными секретами. Чисто остановите проверенный PostgreSQL 19. Подключите восстановленный том к `postgres` на **том же** `/var/lib/postgresql`; либо, пока обе БД остановлены, перенесите готовый каталог `19/docker` с сохранением владельца и прав на рабочий том/PVC. Не переименовывайте `18/docker` в `19/docker`, не задавайте `PGDATA` в обход проверки, не удаляйте исходный том (`down -v`) или PVC. Для Kubernetes на время смены диска остановите приложения и уменьшите StatefulSet `postgres` до нуля.
+4. Запустите штатное развёртывание с прежними секретами, проверьте `SHOW server_version`, контрольные данные и доступ приложений. Только после этого разрешите запись и включите CD. Для отката **до новых записей** остановите 19 и верните прежний релиз, исходный том 18 и секреты. После возобновления записи простой откат на старый том потеряет новые транзакции — нужен отдельный план их переноса.
+
+Для SeaweedFS 4.54 → 4.56 и Qdrant 1.20.2 → 1.20.3 точки монтирования не меняются. Сохраните остановленный том SeaweedFS `/data` целиком (включая метаданные filer) и снимок Qdrant `/qdrant/storage`. На копии проверьте чтение прежнего файла и точки коллекции до обновления рабочего стенда. При откате используйте снимок под прежним образом, а не запускайте старую версию на уже изменённых файлах.
 
 ### Подключение и миграции
 
@@ -130,7 +141,7 @@ kubectl -n rdp-mvp port-forward --address=127.0.0.1 svc/bff 8001:8000
 
 ## Ответы сервисов и логи
 
-IAM, Screening, Content и AI используют `services/<имя>/main.py`. Cabinet — отдельный Go-процесс из образа BFF; Documents и Reporting собираются из разных `cmd` одного Go-модуля. В `packages/service-runtime` общие сборка, транспорт и техническая проверка подключения к БД. Для изменения ответа правьте файл владельца. Обращения к бизнес-RPC, HTTP и Kafka логируются через Loguru: `*.received` и `*.response` (у Kafka — `kafka.result`) связаны полем `call`. В логах видны тип запроса, тип ответа или код отказа; содержимое анкет, тела сообщений, токены и байты файлов не записываются. Смотреть: `docker compose logs -f screening` или `kubectl -n rdp-mvp logs -f deploy/screening`.
+IAM, Screening, Content и AI используют `services/<имя>/main.py`. Cabinet — отдельный Go-процесс из образа BFF; Documents и Reporting собираются из разных `cmd` одного Go-модуля. В `packages/service-runtime` общие сборка, транспорт и техническая проверка подключения к БД. Для изменения ответа правьте файл владельца. Kafka-команды читают сами Screening и Content через `confluent-kafka`, а не общий runtime. Содержимое анкет, тела сообщений, токены и байты файлов не должны попадать в логи. Смотреть: `docker compose logs -f screening` или `kubectl -n rdp-mvp logs -f deploy/screening`.
 
 ## Приёмочные проверки
 

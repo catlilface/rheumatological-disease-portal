@@ -38,35 +38,14 @@
   border-radius: 50%;
 }
 
-.screening-skeleton,
 .screening-question__progress {
   visibility: hidden;
   animation: screening-feedback-reveal 0s 160ms forwards;
 }
 
-.screening-skeleton,
 .screening-question {
   display: grid;
   gap: 0.65rem;
-}
-
-.screening-skeleton__line {
-  inline-size: min(100%, 30rem);
-}
-
-.screening-skeleton__line--short {
-  inline-size: min(70%, 18rem);
-}
-
-.screening-skeleton__card {
-  min-block-size: 5.5rem;
-  border-radius: 1rem;
-}
-
-.screening-skeleton__button {
-  inline-size: 10rem;
-  min-block-size: 2.75rem;
-  border-radius: 999px;
 }
 
 .screening-question {
@@ -75,6 +54,18 @@
 
 .portal-flow .screening-question__field {
   padding-inline-end: 2.25rem;
+}
+
+.portal-flow .screening-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.screening-choice input {
+  flex: none;
+  margin: 0.35em 0 0;
+  accent-color: var(--color-accent);
 }
 
 .screening-question__progress {

@@ -49,6 +49,7 @@ const survey: Survey = {
   },
 }
 const principal: Principal = {
+  publication_restriction: { active: false, reason: null, since: null },
   kind: 'guest',
   has_medical_consent: false,
   roles: [],
@@ -99,11 +100,13 @@ function CurrentRoute() {
 }
 
 function renderIntro({
+  existingSession,
   guest = guestCreated,
   operation = screeningCreated,
   answerOperation = answerAccepted,
   loadSurvey = () => Response.json(survey),
 }: {
+  existingSession?: Principal
   guest?: () => Response | Promise<Response>
   operation?: () => Response | Promise<Response>
   answerOperation?: () => Response | Promise<Response>
@@ -116,6 +119,7 @@ function renderIntro({
       case `GET ${surveyPath}`:
         return loadSurvey()
       case 'GET /api/v1/auth/session':
+        if (existingSession) return Response.json(existingSession)
         if (guestActive) return Response.json(principal)
         return sessionRequired()
       case 'POST /api/v1/auth/session/refresh':
@@ -202,6 +206,18 @@ function holdResponse() {
   })
   return { response, release }
 }
+
+it('explains how staff can test a survey without starting a medical session', async () => {
+  const calls = renderIntro({
+    existingSession: { ...principal, kind: 'staff', roles: ['admin'] },
+  })
+  const { confirmation, start } = await introControls()
+  fireEvent.click(confirmation)
+  fireEvent.click(start)
+  expect(await screen.findByRole('alert')).toHaveTextContent('приватном окне')
+  expect(calls(screeningsPath)).toHaveLength(0)
+  expect(calls(guestPath)).toHaveLength(0)
+})
 
 it('shows the disclaimer and blocks start until the visitor confirms it', async () => {
   const requests = renderIntro()

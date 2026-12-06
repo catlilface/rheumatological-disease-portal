@@ -1,16 +1,16 @@
 """PostgreSQL implementation of Screening's transactional storage."""
 
 import json
-import os
 from collections.abc import Callable
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
 from contracts.events.v1.screening_pb2 import ScreeningEvent
-from pg8000.dbapi import Connection, connect
+from database import connect_service, transaction_cursor
+from pg8000.dbapi import Connection
 
 from .domain.calculation import Recommendation, RedFlagMatch, ScoredAnswer, ScreeningCalculation
 from .domain.session import QuestionnaireVersion, SavedAnswer, StoredResult, StoredSession
@@ -21,11 +21,7 @@ from .storage import (
 
 
 def connect_screening() -> Connection:
-    return connect(
-        host=os.environ["PGHOST"], port=5432, database="mis_screening",
-        user="mis_screening_app", timeout=4,
-        password=Path("/run/secrets/db-password").read_text(encoding="utf-8").strip(),
-    )
+    return connect_service('screening')
 
 
 def _uuid7(value: str) -> UUID | None:
@@ -70,13 +66,8 @@ class PostgresScreeningStore(ScreeningStore):
 
     @contextmanager
     def transaction(self):
-        with closing(self._connect()) as connection, closing(connection.cursor()) as cursor:
-            try:
-                yield _PostgresTransaction(cursor)
-                connection.commit()
-            except BaseException:
-                connection.rollback()
-                raise
+        with transaction_cursor(self._connect) as cursor:
+            yield _PostgresTransaction(cursor)
 
     @contextmanager
     def read_transaction(self):

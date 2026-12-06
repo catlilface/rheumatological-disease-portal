@@ -120,6 +120,7 @@ try {
       (c) => c.name === 'portal_session' && c.httpOnly && c.secure,
     ),
   )
+  await page.getByRole('button', { name: 'Меню аккаунта' }).click()
   await page.getByRole('button', { name: 'Выйти', exact: true }).click()
   await page.getByRole('button', { name: 'Войти в кабинет' }).waitFor()
   await page.getByLabel('Электронная почта').fill(email)
@@ -193,6 +194,7 @@ try {
 
   // A normal sign-out/in must also invalidate the other tab without submitting or refocusing it.
   await other.reload()
+  await other.getByRole('button', { name: 'Меню аккаунта' }).click()
   await other.getByRole('button', { name: 'Выйти', exact: true }).click()
   await page.getByRole('button', { name: 'Войти в кабинет' }).waitFor()
   await other.getByRole('button', { name: 'Войти в кабинет' }).waitFor()

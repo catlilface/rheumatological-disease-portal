@@ -58,8 +58,29 @@ $defs:
     properties: {email: *email, password: {type: string, format: password, writeOnly: true, minLength: 12, maxLength: 256}, medical_data_consent: {$ref: '#/$defs/Consent'}}
   Principal:
     type: object
-    required: [kind, roles, session_id, session_expires_at, has_medical_consent]
-    properties: {session_id: *id, kind: {enum: [guest, member, staff]}, roles: {type: array, maxItems: 1, items: {enum: [patient, editor, admin]}}, session_expires_at: *instant, has_medical_consent: {type: boolean}}
+    required: [kind, roles, session_id, session_expires_at, has_medical_consent, publication_restriction]
+    properties: {session_id: *id, kind: {enum: [guest, member, staff]}, roles: {type: array, maxItems: 1, items: {enum: [patient, editor, admin]}}, session_expires_at: *instant, has_medical_consent: {type: boolean}, publication_restriction: {$ref: '#/$defs/PublicationRestriction'}}
+  PublicationRestriction:
+    type: object
+    additionalProperties: false
+    required: [active, reason, since]
+    properties:
+      active: {type: boolean}
+      reason: {type: [string, 'null'], minLength: 1, maxLength: 500}
+      since: {type: [string, 'null'], format: date-time}
+    if: {properties: {active: {const: false}}}
+    then: {properties: {reason: {type: 'null'}, since: {type: 'null'}}}
+    else: {properties: {reason: {type: string}, since: {type: string}}}
+  PublicationRestrictionInput:
+    type: object
+    additionalProperties: false
+    required: [active, reason]
+    properties: {active: {type: boolean}, reason: {type: string, minLength: 1, pattern: '^\s*\S(?:[\s\S]{0,498}\S)?\s*$'}}
+  ModerationReason:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: {reason: {type: string, minLength: 1, pattern: '^\s*\S(?:[\s\S]{0,498}\S)?\s*$'}}
   # Скрининг: порядок блоков/вопросов принадлежит данной редакции анкеты.
   DisclaimerFields:
     type: object
@@ -178,8 +199,8 @@ $defs:
     if: {properties: {field: {enum: [logo, personal-info, user-agreement, medical-advices, ai, account-deletion, cookies]}}}
     then: {required: [file], not: {required: [value]}}
     else: {required: [value], not: {required: [file]}}
-  AccountsPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, role], properties: {id: *id, role: {type: string}}}}}}]}
-  AuthorContentPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, kind, title, body, status], properties: {id: *id, kind: {enum: [article, doctor_route, topic, comment]}, title: {type: string}, body: {type: string}, status: {type: string}}}}}}]}
+  AccountsPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, role, publication_restriction], properties: {id: *id, role: {type: string}, publication_restriction: {$ref: '#/$defs/PublicationRestriction'}}}}}}]}
+  AuthorContentPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, kind, title, body, status], properties: {id: *id, kind: {enum: [article, doctor_route, topic, comment]}, title: {type: string}, body: {type: string}, status: {type: string}, topic_id: *id}}}}}]}
   ReviewQueueEntry:
     type: object
     required: [material_id, title, status]
@@ -380,12 +401,12 @@ $defs:
   Topic:
     type: object
     required: [topic_id, title, body, author_alias, created_at]
-    properties: {topic_id: *id, title: *title, body: *post, author_alias: *text, created_at: *instant}
+    properties: {topic_id: *id, title: *title, body: *post, author_alias: *text, created_at: *instant, is_own: {type: boolean}}
   TopicPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/Topic'}}}}]}
   Post:
     type: object
     required: [post_id, topic_id, body, author_alias, created_at]
-    properties: {post_id: *id, topic_id: *id, body: *post, author_alias: *text, created_at: *instant}
+    properties: {post_id: *id, topic_id: *id, body: *post, author_alias: *text, created_at: *instant, is_own: {type: boolean}}
   PostPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/Post'}}}}]}
   Target:
     type: object
@@ -399,11 +420,11 @@ $defs:
     properties: {target: {$ref: '#/$defs/Target'}, reason: &reason {type: string, minLength: 1, maxLength: 500}}
   ModerationItem:
     type: object
-    required: [case_id, target, kind, body, version]
-    properties: {case_id: *id, target: {$ref: '#/$defs/Target'}, kind: {enum: [submission, complaint]}, body: *post, title: *title, reason: *reason, version: *version}
+    required: [case_id, target, kind, body, version, author_id]
+    properties: {case_id: *id, target: {$ref: '#/$defs/Target'}, kind: {enum: [submission, complaint]}, body: *post, title: *title, reason: *reason, version: *version, author_id: *id}
   ModerationPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {$ref: '#/$defs/ModerationItem'}}}}]}
   Decision:
     type: object
     additionalProperties: false
-    required: [action, reason, expected_version]
-    properties: {action: {enum: [approve, reject, hide, dismiss]}, reason: *reason, expected_version: *version}
+    required: [action, expected_version]
+    properties: {action: {enum: [approve, reject, hide, dismiss]}, reason: {type: string, maxLength: 500}, expected_version: *version}

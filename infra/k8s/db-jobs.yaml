@@ -14,7 +14,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: bootstrap
-        image: postgres:18.7-alpine3.23
+        image: postgres:19.0-alpine3.24
         # Pod networking/policy convergence can lag PostgreSQL readiness.
         command: [sh, -ec, 'until pg_isready -h postgres -U postgres; do sleep 2; done; exec sh /db/bootstrap.sh']
         volumeMounts:
@@ -65,7 +65,7 @@ spec:
       automountServiceAccountToken: false
       initContainers:
       - name: wait-postgres
-        image: postgres:18.7-alpine3.23
+        image: postgres:19.0-alpine3.24
         command: [sh, -ec, 'until pg_isready -h postgres -U postgres; do sleep 2; done']
       containers:
       - name: migrate

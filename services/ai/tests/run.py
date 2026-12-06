@@ -14,6 +14,8 @@ from uuid import uuid7
 from pg8000.dbapi import connect, DatabaseError, InterfaceError
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+from packages.migrations import up_migrations
 
 
 def docker(*args, env=None):
@@ -48,9 +50,8 @@ def prepare(port, password, app_password):
         c.execute('ALTER DEFAULT PRIVILEGES FOR ROLE mis_ai_migrator IN SCHEMA public '
                   'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO mis_ai_app')
         c.execute('SET ROLE mis_ai_migrator')
-        for p in [ROOT/'infra/db/common/001_messaging.sql',
-                  *sorted((ROOT/'services/ai/migrations').glob('*.sql'))]:
-            c.execute(p.read_text().split('-- migrate:down', 1)[0])
+        for _, sql in up_migrations(ROOT, 'ai'):
+            c.execute(sql)
         db.commit()
     with closing(conn('mis_ai_app', app_password, 'mis_ai')) as db:
         c = db.cursor()
@@ -96,7 +97,7 @@ def main():
         password, app_password = secrets.token_hex(24), secrets.token_hex(24)
         container = docker('run', '-d', '--rm', '--name', 'rdp-ai-test-'+uuid7().hex,
                            '--tmpfs', '/var/lib/postgresql', '-e', 'POSTGRES_PASSWORD',
-                           '-p', '127.0.0.1::5432', 'postgres:18.7-alpine3.23',
+                           '-p', '127.0.0.1::5432', 'postgres:19.0-alpine3.24',
                            env={**os.environ, 'POSTGRES_PASSWORD': password})
         try:
             port = int(docker('port', container, '5432/tcp').rsplit(':', 1)[1])

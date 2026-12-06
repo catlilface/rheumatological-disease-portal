@@ -1,4 +1,4 @@
-"""Generate contracts and run Content against an isolated PostgreSQL 18."""
+"""Generate contracts and run Content against an isolated PostgreSQL 19."""
 import argparse
 from contextlib import closing
 import importlib
@@ -15,6 +15,8 @@ from uuid import uuid7
 from pg8000.dbapi import connect, DatabaseError, InterfaceError
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+from packages.migrations import up_migrations
 
 
 def docker(*args, env=None):
@@ -49,12 +51,10 @@ def prepare(port, password, app_password, legacy):
         cur.execute('ALTER DEFAULT PRIVILEGES FOR ROLE mis_content_migrator IN SCHEMA public '
                     'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO mis_content_app')
         db.commit()
-    migrations = [ROOT / 'infra/db/common/001_messaging.sql',
-                  *sorted((ROOT / 'services/content/migrations').glob('*.sql'))]
     with closing(connection('mis_content_migrator', migrator_password, 'mis_content')) as db:
         cur = db.cursor()
-        for path in migrations:
-            cur.execute(path.read_text(encoding='utf-8').split('-- migrate:down', 1)[0])
+        for path, sql in up_migrations(ROOT, 'content'):
+            cur.execute(sql)
             if path.name == '002_materials.sql':
                 cur.execute("INSERT INTO materials(id,kind,slug) VALUES (%s,'article','legacy-mis34')", (legacy[0],))
                 cur.execute("INSERT INTO material_versions(material_id,version,title,summary,body_markdown,author_id,status) "
@@ -80,7 +80,8 @@ def worker(unit):
                                         database='mis_content', user='mis_content_app',
                                         password=os.environ['CONTENT_TEST_PASSWORD'], timeout=5)
         modules.append(module.__name__)
-        modules.extend(['services.content.tests.test_queries', 'services.content.tests.test_site_settings'])
+        modules.extend(['services.content.tests.test_queries', 'services.content.tests.test_site_settings',
+                        'services.content.tests.test_community'])
     suite = unittest.TestSuite()
     for name in modules:
         suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(importlib.import_module(name)))
@@ -107,7 +108,7 @@ def main():
         legacy = [str(uuid7()) for _ in range(3)]
         container = docker('run', '--detach', '--rm', '--name', 'mis34-content-test-' + uuid7().hex,
                            '--tmpfs', '/var/lib/postgresql', '--env', 'POSTGRES_PASSWORD',
-                           '--publish', '127.0.0.1::5432', 'postgres:18.7-alpine3.23',
+                           '--publish', '127.0.0.1::5432', 'postgres:19.0-alpine3.24',
                            env={**os.environ, 'POSTGRES_PASSWORD': password})
         try:
             port = int(docker('port', container, '5432/tcp').rsplit(':', 1)[1])

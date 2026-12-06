@@ -197,6 +197,7 @@ describe('BFF client', () => {
     ])
   })
 
+  // POTENTIAL CRITICAL TEST MISSING: Poll the correct status URL but return success for a different operation_id; the client must reject it rather than report this command as complete.
   it('surfaces the error from a rejected operation', async () => {
     const fetcher = vi
       .fn<typeof fetch>()

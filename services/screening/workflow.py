@@ -153,8 +153,9 @@ def _reject(operation, code: str, message: str):
 
 
 class ScreeningWorkflow:
-    def __init__(self, storage: ScreeningStore):
+    def __init__(self, storage: ScreeningStore, *, clock=lambda: datetime.now(UTC)):
         self.storage = storage
+        self.clock = clock
 
     def execute(self, command: ScreeningCommand, *, authorize=None) -> metadata.Operation:
         action = command.WhichOneof("payload")
@@ -172,7 +173,7 @@ class ScreeningWorkflow:
             raise InvalidCommand("Invalid persisted command identifiers")
 
         fingerprint = _fingerprint(command)
-        now = datetime.now(UTC)
+        now = self.clock()
         operation = metadata.Operation(operation_id=info.operation_id)
         operation.created_at.FromDatetime(now)
         operation.updated_at.CopyFrom(operation.created_at)
@@ -197,17 +198,18 @@ class ScreeningWorkflow:
                     raise _Rejected("COMMAND_ID_CONFLICT", "Command ID is already in use.")
                 if action == 'publish_survey' and authorize is None:
                     raise _Rejected('ACCESS_DENIED', 'Administrator authorization required.')
-                if authorize is not None:
-                    owner = subject
-                    if action not in ('start', 'publish_survey'):
-                        target = transaction.get_session(getattr(command, action).session_id, for_update=True)
-                        owner = target.subject_id if target else ''
-                    if not authorize(command, owner):
-                        raise _Rejected('ACCESS_DENIED', 'Screening access denied.')
+                owner, target = subject, None
+                if action not in ('start', 'publish_survey'):
+                    target = transaction.get_session(getattr(command, action).session_id, for_update=True)
+                    owner = target.subject_id if target else ''
+                if authorize is not None and not authorize(command, owner):
+                    raise _Rejected('ACCESS_DENIED', 'Screening access denied.')
                 if action == 'publish_survey':
                     self._publish(transaction, command, now, operation)
+                elif action == 'start':
+                    session = self._start(transaction, command.start, subject, now)
                 else:
-                    session, result = self._apply(transaction, action, command, now)
+                    session, result = self._update_session(transaction, target, action, command, now)
             except _Rejected as exc:
                 _reject(operation, exc.code, str(exc))
             except ResultSnapshotUnavailable as exc:
@@ -246,13 +248,9 @@ class ScreeningWorkflow:
             tx.append_event(event.SerializeToString(deterministic=True))
         op.resources.add(resource_type='questionnaire_version', resource_id=identifier, version=1)
 
-    def _apply(self, transaction: ScreeningTransaction, action, command, now):
+    def _update_session(self, transaction: ScreeningTransaction, session: StoredSession | None, action, command, now):
         info = command.metadata
-        if action == "start":
-            return self._start(transaction, command.start, info.actor.subject_id, now), None
-
         request = getattr(command, action)
-        session = transaction.get_session(request.session_id, for_update=True)
         if session is None:
             raise _Rejected("SESSION_NOT_FOUND", "Screening session was not found.")
         if session.subject_id != info.actor.subject_id:

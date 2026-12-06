@@ -42,6 +42,7 @@ message CommunityMutation {
   string reason = 6;
   string decision = 7;
   uint64 expected_version = 8;
+  string parent_topic_id = 9; // For deletePost: must match the stored parent.
 }
 
 message CreateArticle {

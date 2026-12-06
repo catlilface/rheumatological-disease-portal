@@ -44,15 +44,17 @@ function JournalList<T>({
       ) : (
         <p>Записей нет.</p>
       )}
-      {offset > 0 && (
-        <button onClick={() => setOffset(Math.max(0, offset - limit))}>
-          Назад
-        </button>
-      )}
-      {offset + limit < total && (
-        <button onClick={() => setOffset(offset + limit)}>Далее</button>
-      )}
-      <button onClick={reload}>Обновить список</button>
+      <div className="cabinet-pagination">
+        {offset > 0 && (
+          <button onClick={() => setOffset(Math.max(0, offset - limit))}>
+            Назад
+          </button>
+        )}
+        {offset + limit < total && (
+          <button onClick={() => setOffset(offset + limit)}>Далее</button>
+        )}
+        <button onClick={reload}>Обновить список</button>
+      </div>
     </>
   )
 }
@@ -120,7 +122,7 @@ function DiaryForm({
         />
         Обострение
       </label>
-      <label>
+      <label className="cabinet-field--wide">
         Заметки
         <textarea
           name="notes"
@@ -150,7 +152,7 @@ export function PatientJournal({
     <>
       <section className="cabinet-section">
         <h2>Журнал приёмов</h2>
-        <label>
+        <label className="cabinet-field">
           День журнала (по умолчанию сегодня)
           <input
             type="date"

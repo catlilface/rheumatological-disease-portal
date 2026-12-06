@@ -1,10 +1,68 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { t } from '@shared/i18n'
 import App from './App'
 
 afterEach(() => vi.unstubAllGlobals())
+
+it.each(['admin', 'editor', 'patient', 'guest'])(
+  'only requests the article material ID for an admin (role %s)',
+  async (role) => {
+    const materialId = '01980000-0000-7000-8000-000000000001'
+    const idPath = '/api/v1/admin/articles/test-article/material-id'
+    const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/v1/knowledge-base/articles/test-article') {
+        return Response.json({
+          title: 'Тестовая статья',
+          body_markdown: 'Текст тестовой статьи',
+          reviewer: { display_name: 'Редакция' },
+          sources: [],
+        })
+      }
+      if (path === '/api/v1/auth/session') {
+        return Response.json({
+          kind: role === 'guest' ? 'guest' : 'staff',
+          roles: role === 'guest' ? [] : [role],
+          session_id: 'article-session',
+        })
+      }
+      if (path === idPath) {
+        expect(new Headers(init?.headers).get('X-Portal-Session')).toBe(
+          'article-session',
+        )
+        return Response.json({ material_id: materialId })
+      }
+      return new Response(null, { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetcher)
+    await act(async () => {
+      render(
+        <MemoryRouter initialEntries={['/library/test-article']}>
+          <App />
+        </MemoryRouter>,
+      )
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'Тестовая статья' }),
+    ).toBeVisible()
+    expect(fetcher.mock.calls.map(([path]) => path)).toContain(
+      '/api/v1/auth/session',
+    )
+    if (role === 'admin') {
+      expect(await screen.findByText(materialId)).toBeVisible()
+      expect(
+        screen.getByRole('link', { name: 'Открыть в редакции' }),
+      ).toHaveAttribute('href', '/admin?material=' + materialId)
+    } else {
+      expect(screen.queryByText(materialId)).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'Открыть в редакции' }),
+      ).not.toBeInTheDocument()
+      expect(fetcher.mock.calls.map(([path]) => path)).not.toContain(idPath)
+    }
+  },
+)
 
 it('abandons an interrupted screening only after confirmation, keeping the urgent result accessible', async () => {
   const id = '01980000-0000-7000-8000-000000000001'

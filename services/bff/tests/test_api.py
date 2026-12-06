@@ -98,9 +98,12 @@ async def test_contract_inventory(api, contract):
     # response hook rejects a mux-level plain-text 404/405 or an invalid envelope.
     spec, _ = contract
     for path, methods in spec['paths'].items():
-        path = re.sub(r'\{[^}]+\}', str(uuid4()), path)
         for method in methods.keys() - {'parameters'}:
-            await api.request(method, BASE + path)
+            params = [*methods.get('parameters', []), *methods[method].get('parameters', [])]
+            values = {p['name']: p['schema']['enum'][0] for p in params
+                      if p.get('in') == 'path' and 'enum' in p['schema']}
+            url = re.sub(r'\{([^}]+)\}', lambda m: values.get(m[1], str(uuid4())), path)
+            await api.request(method, BASE + url)
 
 
 async def test_screening_result_and_explanation_are_linked(api):
@@ -247,12 +250,12 @@ async def test_moderation_visibility(api):
     assert (await api.get(BASE + '/moderation/cases')).json()['total'] == 0
     assert ids['topic'] in {t['topic_id'] for t in (await api.get(BASE + '/community/topics')).json()['items']}
     post = await success(api, 'POST', path + '/posts', json={'body': 'Тестовый ответ'})
-    assert (await api.get(BASE + path + '/posts')).json()['total'] == 0
+    assert (await api.get(BASE + path + '/posts')).json()['total'] == 1
+    assert 'case' not in post
 
     async def decide(case_id, action):
         await success(api, 'PUT', '/moderation/cases/' + case_id + '/decision',
                       json={'action': action, 'reason': 'Мок', 'expected_version': 1})
-    await decide(post['case'], 'approve')
     assert (await api.get(BASE + path + '/posts')).json()['items'][0]['post_id'] == post['post']
     flag = await success(api, 'POST', '/community/flags', json={'target': {'kind': 'topic', 'id': ids['topic']}, 'reason': 'Тест'})
     await decide(flag['case'], 'hide')

@@ -132,7 +132,42 @@ func login(p *pb.Principal) (*service.Login, error) {
 	} else if len(p.Roles) != 0 {
 		return nil, unavailable()
 	}
-	return &service.Login{Actor: &models.Actor{ID: p.Actor.SubjectId, Kind: kind, Consent: kind == "member" && p.HasMedicalConsent}, SessionID: p.Actor.SessionId, Roles: roles, Expires: p.SessionExpiresAt.AsTime()}, nil
+	r, err := restriction(p.GetPublicationRestriction())
+	if err != nil {
+		return nil, err
+	}
+	return &service.Login{Actor: &models.Actor{ID: p.Actor.SubjectId, Kind: kind, Consent: kind == "member" && p.HasMedicalConsent}, SessionID: p.Actor.SessionId, Roles: roles, Expires: p.SessionExpiresAt.AsTime(), PublicationRestriction: r}, nil
+}
+
+func restriction(p *pb.PublicationRestriction) (models.PublicationRestriction, error) {
+	if !p.GetActive() {
+		return models.PublicationRestriction{}, nil
+	}
+	if p.GetReason() == "" || p.GetSince() == nil || p.GetSince().CheckValid() != nil {
+		return models.PublicationRestriction{}, unavailable()
+	}
+	since, reason := p.Since.AsTime(), p.Reason
+	return models.PublicationRestriction{Active: true, Reason: &reason, Since: &since}, nil
+}
+
+func (c *Client) SetPublicationRestriction(ctx context.Context, token, key, subject string, active bool, reason string) (models.PublicationRestriction, error) {
+	p, err := c.rpc.SetPublicationRestriction(ctx, &pb.SetPublicationRestrictionRequest{AccessToken: token, RequestId: key, SubjectId: subject, Active: active, Reason: reason})
+	if err != nil {
+		switch status.Code(err) {
+		case codes.PermissionDenied:
+			return models.PublicationRestriction{}, models.Fail(models.Forbidden, "ADMIN_REQUIRED")
+		case codes.InvalidArgument:
+			return models.PublicationRestriction{}, models.Fail(models.Invalid, "VALIDATION_ERROR")
+		case codes.NotFound:
+			return models.PublicationRestriction{}, models.NotFound()
+		case codes.Aborted:
+			return models.PublicationRestriction{}, models.Fail(models.Conflict, "IDEMPOTENCY_KEY_REUSED")
+		case codes.FailedPrecondition:
+			return models.PublicationRestriction{}, models.Fail(models.Conflict, "PROTECTED_ACCOUNT")
+		}
+		return models.PublicationRestriction{}, failure(err, "SESSION_REQUIRED")
+	}
+	return restriction(p)
 }
 func pair(t *pb.TokenPair, err error, code string) (*service.Login, error) {
 	if err != nil {
@@ -176,9 +211,13 @@ func (c *Client) Accounts(ctx context.Context, token, email, role string, w mode
 	if e != nil {
 		return nil, failure(e, "SESSION_REQUIRED")
 	}
-	items := make([]map[string]string, 0, len(p.Items))
+	items := make([]map[string]any, 0, len(p.Items))
 	for _, row := range p.Items {
-		items = append(items, map[string]string{"id": row.Id, "role": row.Role})
+		r, err := restriction(row.GetPublicationRestriction())
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, map[string]any{"id": row.Id, "role": row.Role, "publication_restriction": r})
 	}
 	return map[string]any{"items": items, "total": p.Total, "limit": w.Limit, "offset": w.Offset}, nil
 }
@@ -195,6 +234,8 @@ func (c *Client) SetRole(ctx context.Context, token, email, role string) error {
 		return models.Fail(models.Invalid, "VALIDATION_ERROR")
 	case codes.NotFound:
 		return models.NotFound()
+	case codes.FailedPrecondition:
+		return models.Fail(models.Conflict, "PROTECTED_ACCOUNT")
 	}
 	return failure(e, "SESSION_REQUIRED")
 }
@@ -268,6 +309,9 @@ func (c *Client) Check(ctx context.Context, l *service.Login, action string, r m
 		return time.Time{}, failure(e, "SESSION_REQUIRED")
 	}
 	if !d.GetAllowed() {
+		if d.GetReasonCode() == "PUBLICATION_BANNED" {
+			return time.Time{}, models.Fail(models.Forbidden, "PUBLICATION_BANNED")
+		}
 		if d.GetReasonCode() == "ACCESS_REVOKED" {
 			return time.Time{}, models.Fail(models.Unauthenticated, "SESSION_REQUIRED")
 		}

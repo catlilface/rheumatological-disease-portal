@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import App from './App'
 import { validateAdminPath } from '@shared/adminPath'
@@ -43,6 +43,11 @@ it.each([
   expect(
     await screen.findByRole('heading', { name: 'Администрирование' }),
   ).toBeInTheDocument()
+  fireEvent.click(
+    within(
+      screen.getByRole('navigation', { name: 'Разделы администрирования' }),
+    ).getByRole('link', { name: 'Анкета' }),
+  )
   expect(
     await screen.findByRole('heading', { name: 'Публикация анкеты' }),
   ).toBeInTheDocument()
@@ -53,6 +58,33 @@ it('does not leave an alias at /admin when the route changes', async () => {
     screen.queryByRole('heading', { name: 'Администрирование' }),
   ).toBeNull()
   expect(calls).not.toContain('/api/v1/auth/session')
+})
+
+it('keeps the administrator workspace mounted when moving from the cabinet to a section', async () => {
+  open('/cabinet', 'admin')
+  const heading = await screen.findByRole('heading', {
+    name: 'Администрирование',
+  })
+  const sections = screen.getByRole('navigation', {
+    name: 'Разделы администрирования',
+  })
+  const users = within(sections).getByRole('link', {
+    name: 'Пользователи и роли',
+  })
+  fireEvent.click(users)
+  expect(screen.getByRole('heading', { name: 'Администрирование' })).toBe(
+    heading,
+  )
+  expect(users).toHaveAttribute('aria-current', 'page')
+  expect(
+    await screen.findByRole('heading', { name: 'Пользователи' }),
+  ).toBeVisible()
+  fireEvent.click(
+    within(sections).getByRole('link', { name: 'Модерация сообщества' }),
+  )
+  expect(
+    screen.getByRole('navigation', { name: 'Разделы администрирования' }),
+  ).toBe(sections)
 })
 it.each([
   '/',
@@ -76,3 +108,174 @@ it.each(['patient', 'editor'])(
     expect(calls.filter((p) => p !== '/api/v1/auth/session')).toEqual([])
   },
 )
+
+it('updates publication access from the account card and retries with the same key', async () => {
+  const updates: { active: boolean; reason: string; key: string | null }[] = []
+  let restriction: {
+    active: boolean
+    reason: string | null
+    since: string | null
+  } = {
+    active: false,
+    reason: null,
+    since: null,
+  }
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/auth/session'))
+      return Response.json({ kind: 'staff', roles: ['admin'], session_id: 's' })
+    if (url.startsWith('/api/v1/admin/accounts?'))
+      return Response.json({
+        items: [
+          {
+            id: 'editor-id',
+            role: 'editor',
+            publication_restriction: restriction,
+          },
+          { id: 'admin-id', role: 'admin' },
+        ],
+        total: 2,
+      })
+    if (url === '/api/v1/admin/accounts/editor-id/publication-restriction') {
+      expect(init.method).toBe('PUT')
+      const headers = new Headers(init.headers)
+      expect(headers.get('X-Portal-Session')).toBe('s')
+      expect(headers.get('X-Portal-Request')).toBe('1')
+      const body = JSON.parse(String(init.body))
+      updates.push({ ...body, key: headers.get('Idempotency-Key') })
+      if (updates.length === 1) return new Response(null, { status: 503 })
+      restriction = {
+        active: body.active,
+        reason: body.active ? body.reason : null,
+        since: body.active ? '2026-01-01T00:00:00Z' : null,
+      }
+      return Response.json(restriction)
+    }
+    return Response.json({ items: [], total: 0 })
+  })
+  render(
+    <MemoryRouter initialEntries={['/admin?section=users']}>
+      <App />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'editor-id' }))
+  const card = () =>
+    within(screen.getByRole('dialog', { name: 'Карточка пользователя' }))
+  const closeCard = () =>
+    fireEvent.click(card().getByRole('button', { name: 'Закрыть' }))
+  fireEvent.click(card().getByRole('button', { name: 'Запретить публикации' }))
+  function submit(label: string, reason: string) {
+    const dialog = within(screen.getByRole('dialog', { name: label }))
+    const form = within(dialog.getByRole('group', { name: label }))
+    fireEvent.change(form.getByLabelText('Причина'), {
+      target: { value: reason },
+    })
+    fireEvent.click(form.getByRole('button', { name: 'Подтвердить' }))
+  }
+  submit('Запретить публикации', ' Спам ')
+  fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }))
+  expect(
+    await screen.findByText('Публикации запрещены. Причина: Спам'),
+  ).toBeVisible()
+  closeCard()
+  fireEvent.click(screen.getByRole('button', { name: 'admin-id' }))
+  expect(
+    card().queryByRole('button', { name: 'Снять запрет публикаций' }),
+  ).not.toBeInTheDocument()
+  closeCard()
+  fireEvent.click(screen.getByRole('button', { name: 'editor-id' }))
+  const lift = await card().findByRole('button', {
+    name: 'Снять запрет публикаций',
+  })
+  expect(screen.getByText('Публикации запрещены. Причина: Спам')).toBeVisible()
+  fireEvent.click(lift)
+  submit('Снять запрет публикаций', 'Жалоба рассмотрена')
+  expect(await screen.findByText('Запрет снят.')).toBeVisible()
+  expect(updates[0]).toMatchObject({ active: true, reason: 'Спам' })
+  expect(updates[0].key).toBeTruthy()
+  expect(updates[1]).toEqual(updates[0])
+  expect(updates[2]).toMatchObject({
+    active: false,
+    reason: 'Жалоба рассмотрена',
+  })
+  expect(updates[2].key).not.toBe(updates[0].key)
+})
+
+it('pages through a user’s materials and opens the parent discussion of a hidden reply', async () => {
+  const topic = {
+    id: 'topic-id',
+    kind: 'topic',
+    title: 'Открытая тема',
+    body: 'Текст темы',
+    status: 'published',
+  }
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/auth/session'))
+      return Response.json({ kind: 'staff', roles: ['admin'], session_id: 's' })
+    if (url.startsWith('/api/v1/admin/accounts?'))
+      return Response.json({
+        items: [{ id: 'reader-id', role: 'patient' }],
+        total: 1,
+      })
+    if (url.startsWith('/api/v1/admin/accounts/reader-id/content?'))
+      return Response.json({
+        items: url.endsWith('offset=20')
+          ? [
+              {
+                ...topic,
+                id: 'reply-id',
+                kind: 'comment',
+                title: 'Скрытый ответ',
+                status: 'hidden',
+                topic_id: topic.id,
+              },
+            ]
+          : [
+              topic,
+              {
+                ...topic,
+                id: 'pending-id',
+                title: 'Тема на модерации',
+                status: 'pending',
+              },
+            ],
+        total: 21,
+      })
+    if (url === '/api/v1/community/topics/topic-id')
+      return Response.json({
+        topic_id: topic.id,
+        title: topic.title,
+        body: topic.body,
+        author_alias: 'Участник',
+        created_at: '2026-01-01T00:00:00Z',
+      })
+    return Response.json({ items: [], total: 0, limit: 20 })
+  })
+  render(
+    <MemoryRouter initialEntries={['/admin?section=users']}>
+      <App />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByText('reader-id', { selector: 'button' }))
+  const dialog = screen.getByRole('dialog', { name: 'Карточка пользователя' })
+  const card = within(dialog)
+  expect(
+    await card.findByRole('link', { name: 'Открытая тема' }),
+  ).toHaveAttribute('href', '/community/topic-id')
+  expect(card.queryByRole('link', { name: 'Тема на модерации' })).toBeNull()
+  const pages = within(
+    card.getByRole('navigation', { name: 'Страницы материалов' }),
+  )
+  const previous = pages.getByRole('button', { name: 'Назад' })
+  const next = pages.getByRole('button', { name: 'Далее' })
+  expect(previous).toBeDisabled()
+  fireEvent.click(next)
+  const reply = await card.findByRole('link', { name: 'Скрытый ответ' })
+  expect(reply).toHaveAttribute('href', '/community/topic-id')
+  expect(previous).toBeEnabled()
+  expect(next).toBeDisabled()
+  fireEvent.click(reply)
+  expect(
+    await screen.findByRole('heading', { name: 'Открытая тема' }),
+  ).toBeVisible()
+  expect(dialog).not.toBeInTheDocument()
+})

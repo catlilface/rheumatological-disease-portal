@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { t } from '@shared/i18n'
@@ -13,6 +13,7 @@ function renderApp(path = '/') {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   localStorage.clear()
 })
@@ -51,7 +52,8 @@ describe('App', () => {
 
   it('updates the page title and marks the current navigation link', () => {
     renderApp()
-    const link = screen.getByRole('link', { name: t('nav.documents') })
+    const footer = within(screen.getByRole('contentinfo'))
+    const link = footer.getByRole('link', { name: t('documents.title') })
     fireEvent.click(link)
 
     expect(link).toHaveAttribute('aria-current', 'page')
@@ -61,6 +63,42 @@ describe('App', () => {
         portal: t('portal.title'),
       }),
     )
+  })
+
+  it('rotates the home carousel until the user pauses or chooses a slide', () => {
+    vi.useFakeTimers()
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    renderApp()
+
+    const carousel = within(
+      screen.getByRole('group', { name: t('home.illustrations') }),
+    )
+    const slide = (number: string) =>
+      carousel.getByRole('button', { name: t('home.slide.choose', { number }) })
+    const tick = () =>
+      act(() => {
+        vi.advanceTimersByTime(6500)
+      })
+
+    expect(slide('1')).toHaveAttribute('aria-current', 'true')
+    tick()
+    expect(slide('2')).toHaveAttribute('aria-current', 'true')
+
+    fireEvent.click(
+      carousel.getByRole('button', { name: t('home.slide.pause') }),
+    )
+    tick()
+    expect(slide('2')).toHaveAttribute('aria-current', 'true')
+
+    fireEvent.click(
+      carousel.getByRole('button', { name: t('home.slide.play') }),
+    )
+    tick()
+    expect(slide('3')).toHaveAttribute('aria-current', 'true')
+
+    fireEvent.click(slide('1'))
+    tick()
+    expect(slide('1')).toHaveAttribute('aria-current', 'true')
   })
 })
 

@@ -1,18 +1,19 @@
 .theme-switch {
-  inline-size: 13rem;
+  inline-size: 5.3rem;
   min-inline-size: 0;
   max-inline-size: 100%;
-  margin: 0.4rem 0;
+  margin: 0;
   padding: 0;
   border: 0;
 }
 
-.theme-switch legend {
-  margin-bottom: 0.35rem;
-  padding: 0;
-  color: var(--color-muted);
-  font-size: 0.875rem;
-  font-weight: 650;
+.theme-switch :is(legend, .theme-switch__label, .theme-switch__notice) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .theme-switch__options {
@@ -23,7 +24,7 @@
   gap: 0.2rem;
   padding: 0.25rem;
   border: 1px solid var(--glass-outline);
-  border-radius: 1.15rem;
+  border-radius: var(--header-control-corner, 0.65rem);
   background: var(--glass-panel);
   box-shadow: var(--glass-inset);
 }
@@ -34,7 +35,7 @@
   inset: 0.25rem auto 0.25rem 0.25rem;
   width: calc((100% - 0.7rem) / 2);
   border: 1px solid var(--glass-outline);
-  border-radius: 0.85rem;
+  border-radius: calc(var(--header-control-corner, 0.65rem) - 0.25rem);
   background:
     linear-gradient(155deg, var(--glass-glint), transparent),
     var(--color-accent-soft);
@@ -64,16 +65,16 @@
   clip-path: inset(50%);
 }
 
-.theme-switch__option span {
+.theme-switch__symbol {
   display: grid;
-  min-height: 2.75rem;
+  min-height: 2.1rem;
   place-items: center;
   padding: 0.35rem clamp(0.25rem, 2vw, 0.625rem);
   border: 1px solid transparent;
-  border-radius: 0.75rem;
+  border-radius: calc(var(--header-control-corner, 0.65rem) - 0.25rem);
   color: var(--color-muted);
   font-size: 0.875rem;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.25;
   text-align: center;
   cursor: pointer;
@@ -98,10 +99,6 @@
 .theme-switch__input:disabled + span {
   opacity: 0.7;
   cursor: default;
-}
-
-.theme-switch__notice {
-  font-size: 0.875rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {

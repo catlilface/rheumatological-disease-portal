@@ -1,4 +1,6 @@
 """Community read model. Private reads require a BFF certificate and live IAM check."""
+from functools import partial
+
 import grpc
 from google.protobuf.struct_pb2 import Struct
 from .community import visible
@@ -6,9 +8,10 @@ from .queries import QueryError, invalid, missing
 from .workflow import uuid7_string
 
 
-def message(row):
-    mid, parent, title, body, alias, created = row
+def message(row, *, viewer):
+    mid, parent, title, body, alias, created, author = row
     result = dict(topic_id=str(parent or mid), body=body, author_alias='Участник ' + str(alias), created_at=created.isoformat())
+    result['is_own'] = viewer == str(author)
     if parent:
         result['post_id'] = str(mid)
     else:
@@ -17,9 +20,9 @@ def message(row):
 
 
 def moderation(row):
-    cid, mid, parent, title, body, reason = row
+    cid, mid, parent, title, body, reason, author = row
     return dict(case_id=str(cid), target=dict(id=str(mid), kind='post' if parent else 'topic'),
-                version=1, body=body, kind='complaint' if reason else 'submission',
+                version=1, body=body, author_id=str(author), kind='complaint' if reason else 'submission',
                 **({'title': title} if title else {}), **({'reason': reason} if reason else {}))
 
 
@@ -33,7 +36,8 @@ def read(service, request, context):
         missing()
     if action.startswith('list') and (not 1 <= request.limit <= 100 or request.offset < 0):
         invalid()
-    if action in ('getOperation', 'listModerationCases'):
+    actor = None
+    if request.HasField('context') or action in ('getOperation', 'listModerationCases'):
         token = service.authenticate(request, context)
         actor = request.context.actor.subject_id
         if action == 'listModerationCases':
@@ -50,12 +54,12 @@ def read(service, request, context):
             result = row[0]
         else:
             params = ()
-            columns = 'm.id,m.parent,m.title,m.body,a.alias,m.created_at'
+            columns = 'm.id,m.parent,m.title,m.body,a.alias,m.created_at,m.author'
             source = ''' FROM community_messages m JOIN community_authors a ON a.subject_id=m.author
                 WHERE m.published_at IS NOT NULL AND NOT m.hidden'''
-            convert = message
+            convert = partial(message, viewer=actor)
             if action == 'listModerationCases':
-                columns = 'c.id,m.id,m.parent,m.title,m.body,c.reason'
+                columns = 'c.id,m.id,m.parent,m.title,m.body,c.reason,m.author'
                 source = ' FROM community_cases c JOIN community_messages m ON m.id=c.message_id WHERE c.decision IS NULL'
                 order, convert = 'c.id', moderation
             elif action == 'listPosts':
@@ -71,7 +75,7 @@ def read(service, request, context):
                 row = cur.fetchone()
                 if not row:
                     missing()
-                result = message(row)
+                result = convert(row)
             else:
                 cur.execute('SELECT count(*)' + source, params)
                 total = cur.fetchone()[0]

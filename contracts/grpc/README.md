@@ -15,7 +15,7 @@
 
 Это требования к подключению реальных сервисов. BFF вызывает `IamService` по mTLS; IAM хранит сессии и решения аудита в `mis_iam`. Предметные ресурсы демонстрационного BFF по-прежнему в памяти. [Контракт и проверка сессий](../../services/iam/README.md).
 
-Python-stubs генерируются при сборке образов. Для обновления Go-stubs IAM из корня checkout (в `PATH` нужны `protoc-gen-go` v1.36.11 и `protoc-gen-go-grpc` v1.6.1):
+Python-stubs генерируются при сборке образов. Для обновления Go-stubs IAM из корня checkout (в `PATH` нужны `protoc-gen-go` v1.36.12 и `protoc-gen-go-grpc` v1.6.2):
 
 ```sh
 uv run --project packages/service-runtime --locked python -m grpc_tools.protoc -I. \

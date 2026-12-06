@@ -37,7 +37,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: qdrant
-        image: qdrant/qdrant:v1.20.2
+        image: qdrant/qdrant:v1.20.3
         ports:
         - containerPort: 6333
         volumeMounts:
