@@ -3,9 +3,11 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
 import grpc
+from google.protobuf.json_format import MessageToDict
 from contracts.grpc.v1 import ai_pb2 as api
 from .domain import Snapshot, Turn, identifier
 from .errors import ServiceError
+from .relevance import OFF_TOPIC_REPLY, is_relevant
 
 
 def validate_context(request):
@@ -35,7 +37,12 @@ class ChatWorkflow:
         supplied = Snapshot.from_proto(request.snapshot) if request.HasField('snapshot') else None
         if supplied and supplied.owner_subject_id!=request.context.actor.subject_id:
             raise ServiceError(grpc.StatusCode.PERMISSION_DENIED,'ACCESS_DENIED')
-        fingerprint = sha256(request.SerializeToString(deterministic=True)).digest()
+        # On reconnect BFF reloads the cabinet. Only the user's original intent
+        # and immutable snapshot identify a retry, not the newly fetched facts.
+        intent = api.ChatRequest()
+        intent.CopyFrom(request)
+        intent.ClearField('patient_facts')
+        fingerprint = sha256(intent.SerializeToString(deterministic=True)).digest()
         check()
         with self.store.transaction(request.conversation_id,check) as tx:
             saved = tx.read()
@@ -61,25 +68,36 @@ class ChatWorkflow:
                         or (snapshot.version==saved.snapshot.version and snapshot.canonical()!=saved.snapshot.canonical())):
                     raise ServiceError(grpc.StatusCode.ABORTED,'CONTEXT_VERSION_CONFLICT')
                 authorize(snapshot,'requestExplanation')
-                candidate = None
-                for event in self.graph.stream(snapshot,saved.turns if saved else (),request.message,check):
-                    check()
-                    if 'state' in event:
-                        yield event
-                    else:
-                        candidate = event
-                if candidate is None:
-                    raise ServiceError(grpc.StatusCode.UNAVAILABLE,'GENERATION_INCOMPLETE')
+                facts = MessageToDict(request.patient_facts)
+                relevant = is_relevant(self.graph.provider,snapshot,tx.history(snapshot.version),request.message,check,facts)
+                if relevant:
+                    candidate = yield from self.generate(snapshot,saved.turns if saved else (),request.message,check,facts)
                 check()
                 authorize(snapshot,'getExplanation')
                 check()
-                turn = Turn(request.context.request_id,revision+1,snapshot.version,request.message,
-                            candidate['answer'],candidate['safety_refusal'],fingerprint)
-                tx.save(snapshot,turn)
-                check()
-                result = response(request.conversation_id,turn)
-        # Never announce success or yield text before the transaction commits.
+                if relevant:
+                    turn = Turn(request.context.request_id,revision+1,snapshot.version,request.message,
+                                candidate['answer'],candidate['safety_refusal'],fingerprint)
+                    tx.save(snapshot,turn)
+                    check()
+                    result = response(request.conversation_id,turn)
+                else:
+                    result = api.ChatResponse(conversation_id=request.conversation_id,revision=revision,
+                                              answer=OFF_TOPIC_REPLY,off_topic=True)
+        # Previews are provisional. Only announce completion after commit.
         yield {'completed':result,'snapshot':snapshot}
+
+    def generate(self,snapshot,turns,message,check,facts):
+        candidate = None
+        for event in self.graph.stream(snapshot,turns,message,check,facts):
+            check()
+            if 'answer' in event:
+                candidate = event
+            else:
+                yield {**event,'snapshot':snapshot}
+        if candidate is None:
+            raise ServiceError(grpc.StatusCode.UNAVAILABLE,'GENERATION_INCOMPLETE')
+        return candidate
 
     def get(self, request, authorize, check):
         validate_context(request)

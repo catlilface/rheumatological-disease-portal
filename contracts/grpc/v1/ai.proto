@@ -10,6 +10,26 @@ service AiService {
   rpc Chat(ChatRequest) returns (ChatResponse);
   rpc StreamChat(ChatRequest) returns (stream ChatEvent);
   rpc GetConversation(GetConversationRequest) returns (Conversation);
+  rpc GetAISettings(GetAISettingsRequest) returns (AISettings);
+  rpc UpdateAISettings(UpdateAISettingsRequest) returns (AISettings);
+}
+message GetAISettingsRequest {
+  rheuma.common.v1.RequestContext context = 1;
+}
+message UpdateAISettingsRequest {
+  rheuma.common.v1.RequestContext context = 1;
+  AISettings settings = 2;
+  optional string api_key = 3; // Omitted preserves the stored key. Never log.
+}
+message AISettings {
+  bool enabled = 1;
+  string hostname = 2;
+  string model = 3;
+  double timeout_seconds = 4;
+  uint32 max_output_tokens = 5;
+  uint32 max_history_pairs = 6;
+  uint32 max_context_chars = 7;
+  bool has_api_key = 8; // Output only.
 }
 message Snapshot {
   string result_id = 1; // UUIDv7, immutable for this conversation.
@@ -24,19 +44,23 @@ message ChatRequest {
   uint64 expected_revision = 3; // 0 creates; conflicts return ABORTED.
   string message = 4;
   Snapshot snapshot = 5; // Required for creation; full replacement on version change.
+  // Owner-authorized, allowlisted clinical facts for this turn, outside the immutable snapshot.
+  google.protobuf.Struct patient_facts = 6;
 }
 message ChatResponse {
   string conversation_id = 1;
   uint64 revision = 2;
   string answer = 3;
   bool safety_refusal = 4;
+  bool off_topic = 5; // Transient reply; neither side of the turn is saved, revision is unchanged.
 }
 message ChatEvent {
   uint32 sequence = 1; // Starts at 1 for each call.
   oneof payload {
     string state = 2; // preparing, generating, validating.
     string delta = 3; // ONLY validated output, never raw provider tokens.
-    ChatResponse completed = 4; // Sent only after successful commit.
+    ChatResponse completed = 4; // Canonical answer; replaces any preview. Accepted turns have committed.
+    string thinking = 5; // Optional validated provider reasoning, not part of the answer or history.
   }
 }
 message GetConversationRequest {

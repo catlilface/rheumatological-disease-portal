@@ -36,6 +36,7 @@ secret() {
 config() { "${k[@]}" create configmap "$@" --dry-run=client -o yaml | "${k[@]}" apply -f -; }
 secret postgres-password --from-file="password=$MIS_SECRET_DIR/postgres-password"
 secret iam-key --from-file="iam-key=$MIS_SECRET_DIR/iam-key"
+secret ai-settings-key --from-file="ai-settings-key=$MIS_SECRET_DIR/ai-settings-key"
 secret screening-command-auth --from-file="key=$MIS_SECRET_DIR/screening-command-key"
 for name in screening documents; do
   secret "portal-tls-v5-$name" --from-file="$MIS_SECRET_DIR/portal-tls-v5/$name"

@@ -189,6 +189,20 @@ function renderIntro({
     fetcher.mock.calls.filter(([url]) => path === undefined || path === url)
 }
 
+function expectOnlyPublicIntro(paths: string[]) {
+  // History may check/refresh an existing cookie, but viewing the introduction
+  // must not create a guest, start a screening or request patient records.
+  expect(paths).toContain('/api/v1/auth/session')
+  expect(
+    paths.filter(
+      (path) =>
+        !['/api/v1/auth/session', '/api/v1/auth/session/refresh'].includes(
+          path,
+        ),
+    ),
+  ).toEqual([surveyPath])
+}
+
 async function introControls() {
   const confirmation = await screen.findByRole('checkbox', {
     name: 'Я понимаю, что это не медицинская услуга и не диагноз',
@@ -231,7 +245,7 @@ it('shows the disclaimer and blocks start until the visitor confirms it', async 
   fireEvent.click(confirmation)
   expect(start).toBeDisabled()
   fireEvent.click(start)
-  expect(requests().map(([path]) => path)).toEqual([surveyPath])
+  expectOnlyPublicIntro(requests().map(([path]) => path))
 })
 
 it.each([
@@ -251,7 +265,7 @@ it.each([
     expect(
       screen.queryByRole('button', { name: t('screening.start') }),
     ).not.toBeInTheDocument()
-    expect(requests().map(([path]) => path)).toEqual([surveyPath])
+    expectOnlyPublicIntro(requests().map(([path]) => path))
   },
 )
 

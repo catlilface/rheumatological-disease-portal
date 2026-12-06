@@ -16,7 +16,7 @@
 - [Запуск стенда и проверки](infra/README.md) — Docker Compose, тестовый Kubernetes, логи и проверка сохранности данных. Полная проверка backend в отдельном `kind`: `make test-kind` (по умолчанию удаляет только созданный им кластер).
 - [Архитектура](ARCHITECTURE.md) — границы MVP, ответственность сервисов и движение данных.
 - [IAM: гостевые сессии, вход editor/admin, ротация и отзыв](services/iam/README.md).
-- [AI: LangGraph, память диалога, закрытый gRPC streaming и настройка провайдера](services/ai/README.md).
+- [ИИ-чат о результате анкеты: доступ, потоковые ответы и настройка провайдера](services/ai/README.md).
 - [Content: сохраняемая библиотека, публикация и первоначальный импорт](services/content/README.md). После `make up`: `python3 infra/content_setup.py --create-accounts --base-url http://localhost:8080`; если администратор IAM уже создан, добавьте `--admin-email <его email>` и введите действующий пароль. Четыре статьи и маршрут проходят полный редакционный цикл через Kafka; пароли локальных операторов сохраняются только в `.secrets/content-operators.json`.
 - [BFF на Go: слои, запуск и тесты](services/bff/README.md#5-структура-backend).
 - [REST API BFF: OpenAPI v1](contracts/http/bff-v1.openapi.yaml) — эндпоинты для фронтенда; [схемы](contracts/http/schemas.yaml) описывают форматы запросов и ответов. [Запуск и ограничения моков BFF](services/bff/README.md#7-mock-api-v1-для-фронтенда).

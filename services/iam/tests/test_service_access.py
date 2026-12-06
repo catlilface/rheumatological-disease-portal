@@ -292,10 +292,16 @@ class ServiceAccess(unittest.TestCase):
         for action in ('getExplanation', 'requestExplanation'):
             req.action = action
             decision = client.CheckAccess(req, timeout=5)
-            self.assertTrue(decision.allowed)
+            self.assertFalse(decision.allowed)
             with self.iam.transaction() as cur:
                 cur.execute('SELECT audience FROM access_audit WHERE id=%s', (decision.decision_id,))
                 self.assertEqual(cur.fetchone(), ['ai'])
+        patient = self.iam.register(api.RegisterPatientRequest(request_id=str(uuid4()),
+            email=f'{uuid7()}@example.test', password='ai-service-test-password', consent_version='demo-medical-v1'))
+        req.access_token = patient.access_token
+        req.context.actor.CopyFrom(patient.principal.actor)
+        req.resource_owner_subject_id = patient.principal.actor.subject_id
+        self.assertTrue(client.CheckAccess(req, timeout=5).allowed)
         req.action = 'requestPdf'
         self.denied(client.CheckAccess, req)
         req.action = 'getExplanation'

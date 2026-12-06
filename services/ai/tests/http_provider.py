@@ -34,10 +34,13 @@ def provider_server(address=('127.0.0.1', 0)):
                         self.wfile.flush()
                         sleep(.02)
                     for token in reply.get('tokens', ['Нейтральное ', 'пояснение.']):
+                        delta = token if isinstance(token,dict) else {'content':token}
                         item = {'id':'test', 'object':'chat.completion.chunk', 'created':0,
-                                'model':body['model'], 'choices':[{'index':0,'delta':{'content':token},'finish_reason':None}]}
+                                'model':body['model'], 'choices':[{'index':0,'delta':delta,'finish_reason':None}]}
                         self.wfile.write(('data: '+json.dumps(item)+'\n\n').encode())
                         self.wfile.flush()
+                    if 'before_finish' in reply and not reply['before_finish'].wait(4):
+                        return  # Test client never received the expected preview.
                     if 'raw' in reply:
                         self.wfile.write(reply['raw'])
                     if reply.get('finish', True):
@@ -46,9 +49,11 @@ def provider_server(address=('127.0.0.1', 0)):
                                 'finish_reason':reply.get('reason','stop')}]}
                         self.wfile.write(('data: '+json.dumps(item)+'\n\ndata: [DONE]\n\n').encode())
                 else:
+                    schema = body.get('response_format', {}).get('json_schema', {})
+                    default = '{"relevant":true}' if schema.get('name') == 'relevance' else 'ALLOW'
                     payload = json.dumps({'id':'test', 'object':'chat.completion', 'created':0,
                         'model':body['model'], 'choices':[{'index':0,'finish_reason':reply.get('reason','stop'),
-                        'message':{'role':'assistant','content':reply.get('verdict','ALLOW')}}]}).encode()
+                        'message':{'role':'assistant','content':reply.get('verdict',default)}}]}).encode()
                     if reply.get('slow_json'):
                         for byte in payload:
                             self.wfile.write(bytes([byte]))

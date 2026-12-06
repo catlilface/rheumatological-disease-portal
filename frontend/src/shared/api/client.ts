@@ -1,4 +1,6 @@
 import type {
+  AiSettings,
+  AiSettingsUpdate,
   Answer,
   CabinetPage,
   Dose,
@@ -8,7 +10,6 @@ import type {
   Regimen,
   Article,
   ArticlePage,
-  Explanation,
   EditorialBody,
   EditorialTransition,
   CommunityMessage,
@@ -36,6 +37,7 @@ import type {
 import { notifySessionChange } from './sessionChange'
 
 const prefix = '/api/v1'
+const aiSettingsPath = '/admin/ai-settings'
 const sessionHeaders = (session?: string): Record<string, string> =>
   session ? { 'X-Portal-Session': session } : {}
 const segment = encodeURIComponent
@@ -238,7 +240,6 @@ export function createBffClient(
         screenings: 'screening',
         surveys: 'screening',
         me: 'cabinet',
-        results: 'ai',
         reports: path === '/reports' ? 'reporting' : 'files',
       }
       const owner = owners[path.split('/')[1]]
@@ -260,7 +261,6 @@ export function createBffClient(
         } catch (error) {
           // Broker acknowledgement can precede the owner's operation commit.
           if (
-            owner === 'ai' ||
             !(error instanceof BffError) ||
             error.status !== 404 ||
             error.code !== 'NOT_FOUND'
@@ -643,10 +643,6 @@ export function createBffClient(
       command(screeningPath(id) + '/completions', body),
     result: (ref: ResultRef, signal: AbortSignal) =>
       get<Result>(resultPath(ref), signal),
-    explanation: (ref: ResultRef, signal: AbortSignal) =>
-      get<Explanation>(resultPath(ref) + '/explanation', signal),
-    requestExplanation: (ref: ResultRef) =>
-      command(resultPath(ref) + '/explanation'),
     site: async (signal: AbortSignal) =>
       (
         await json<{ settings: SiteCatalog }>(
@@ -655,6 +651,16 @@ export function createBffClient(
           }),
         )
       ).settings,
+    aiSettings: (session: string, signal: AbortSignal) =>
+      get<AiSettings>(aiSettingsPath, signal, session),
+    updateAiSettings: async (
+      session: string,
+      body: AiSettingsUpdate,
+      signal: AbortSignal,
+    ) => {
+      const { path, init } = post(aiSettingsPath, body, undefined, session)
+      await request(path, signal, { ...init, method: 'PUT' })
+    },
     publishSetting: (session: string, setting: SiteChange) =>
       command('/content/site-settings', setting, 'POST', session),
     accounts: (

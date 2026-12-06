@@ -1,9 +1,8 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { ScreeningHistory } from '../../features/screening-history/ScreeningHistory'
 import { bff, type Command } from '@shared/api/client'
 import { useBffCommand, useBffQuery } from '@shared/api/useBff'
 import { t } from '@shared/i18n'
-import { resultRoute } from '@shared/routes'
 import { RequestStatus } from '@shared/ui/RequestStatus'
 
 import { PatientJournal } from './PatientJournal'
@@ -187,71 +186,6 @@ function Medications({
   )
 }
 
-function PatientHistory({ session }: { session: string }) {
-  const [offset, setOffset] = useState(0)
-  const { state, reload } = useBffQuery(
-    useCallback(
-      (signal: AbortSignal) => bff.history(session, offset, signal),
-      [session, offset],
-    ),
-  )
-
-  return (
-    <section className="cabinet-section" aria-labelledby="cabinet-history">
-      <h2 id="cabinet-history">{t('cabinet.history')}</h2>
-      {state.status === 'success' ? (
-        <HistoryList page={state.data} offset={offset} setOffset={setOffset} />
-      ) : (
-        <RequestStatus {...state} onRetry={reload} />
-      )}
-    </section>
-  )
-}
-
-function HistoryList({
-  page,
-  offset,
-  setOffset,
-}: {
-  page: Awaited<ReturnType<typeof bff.history>>
-  offset: number
-  setOffset: (offset: number) => void
-}) {
-  if (page.total === 0)
-    return <p className="cabinet-empty">{t('cabinet.noResults')}</p>
-  return (
-    <>
-      <ol className="cabinet-history-list" start={offset + 1}>
-        {page.items.map((result, index) => (
-          <li key={resultRoute(result)}>
-            <Link to={resultRoute(result)}>
-              {t('cabinet.result', {
-                number: String(offset + index + 1),
-                version: String(result.version),
-              })}
-            </Link>
-          </li>
-        ))}
-      </ol>
-      <div className="cabinet-pagination">
-        {offset > 0 && (
-          <button
-            type="button"
-            onClick={() => setOffset(Math.max(0, offset - page.limit))}
-          >
-            {t('library.previous')}
-          </button>
-        )}
-        {offset + page.limit < page.total && (
-          <button type="button" onClick={() => setOffset(offset + page.limit)}>
-            {t('library.next')}
-          </button>
-        )}
-      </div>
-    </>
-  )
-}
-
 export function PatientData({ session }: { session: string }) {
   return <PatientDataForSession key={session} session={session} />
 }
@@ -358,7 +292,10 @@ function PatientDataForSession({ session }: { session: string }) {
         {...change.state}
         onRetry={change.retryable ? change.retry : undefined}
       />
-      <PatientHistory session={session} />
+      <section className="cabinet-section" aria-labelledby="cabinet-history">
+        <h2 id="cabinet-history">{t('cabinet.history')}</h2>
+        <ScreeningHistory session={session} />
+      </section>
     </>
   )
 }

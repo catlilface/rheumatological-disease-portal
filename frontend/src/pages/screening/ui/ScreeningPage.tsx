@@ -9,6 +9,8 @@ import type {
   Survey,
 } from '@shared/api/contracts'
 import { useBffCommand, useBffQuery } from '@shared/api/useBff'
+import { usePortalPrincipal } from '@shared/api/usePortalPrincipal'
+import { ScreeningHistory } from '../../../features/screening-history/ScreeningHistory'
 import { t, type MessageKey } from '@shared/i18n'
 import { RequestStatus } from '@shared/ui/RequestStatus'
 import { resultRoute } from '@shared/routes'
@@ -71,8 +73,42 @@ export function ScreeningPage() {
       ) : (
         <LoadingState>{t('screening.loading')}</LoadingState>
       )}
+      <section className="work-panel" aria-labelledby="screening-history">
+        <h2 id="screening-history">Прошлые результаты</h2>
+        <PastResults />
+      </section>
     </section>
   )
+}
+
+function PastResults() {
+  const { state, reload } = usePortalPrincipal()
+  if (
+    (state.status === 'success' && state.data.kind === 'guest') ||
+    (state.status === 'error' &&
+      state.error instanceof BffError &&
+      state.error.code === 'SESSION_REQUIRED')
+  ) {
+    return (
+      <p>
+        <Link to="/cabinet">Войдите в личный кабинет</Link>, чтобы увидеть свои
+        результаты.
+      </p>
+    )
+  }
+  if (state.status !== 'success')
+    return <RequestStatus {...state} onRetry={reload} />
+  const user = state.data
+  if (user.kind !== 'member' || !user.roles.includes('patient'))
+    return <p>История доступна только пациентам.</p>
+  if (!user.has_medical_consent)
+    return (
+      <p>
+        Чтобы открыть историю, подтвердите согласие на обработку медицинских
+        данных в <Link to="/cabinet">личном кабинете</Link>.
+      </p>
+    )
+  return <ScreeningHistory key={user.session_id} session={user.session_id} />
 }
 
 function StartScreening({

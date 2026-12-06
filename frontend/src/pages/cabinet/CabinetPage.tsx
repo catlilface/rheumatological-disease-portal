@@ -2,6 +2,7 @@ import './cabinet.css'
 import { useSearchParams } from 'react-router'
 import { adminPath } from '@shared/adminRoute'
 import { AccountDirectory } from './AccountDirectory'
+import { AiSettingsPanel } from './AiSettingsPanel'
 import { SiteSettings } from './SiteSettings'
 import { SurveyPublication } from './SurveyPublication'
 import { useState, type ReactNode } from 'react'
@@ -255,6 +256,7 @@ const adminSections = [
   { section: 'users', label: 'Пользователи и роли' },
   { section: 'survey', label: 'Анкета' },
   { section: 'site', label: 'Оформление сайта' },
+  { section: 'ai', label: 'Настройки ИИ' },
   { section: 'moderation', label: 'Модерация сообщества' },
 ] as const
 
@@ -294,6 +296,7 @@ function AdminWorkspace({ session }: { session: string }) {
           </div>
         )}
         {section === 'site' && <SiteSettings session={session} />}
+        {section === 'ai' && <AiSettingsPanel session={session} />}
         {section === 'survey' && <SurveyPublication session={session} />}
         {section === 'moderation' && (
           <section className="work-panel">

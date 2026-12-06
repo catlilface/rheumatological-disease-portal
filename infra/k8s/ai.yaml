@@ -24,22 +24,6 @@ spec:
         ports: [{name: grpc, containerPort: 50051}]
         env:
         - {name: PGHOST, value: postgres}
-        - name: AI_ENABLED
-          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_ENABLED, optional: true}}
-        - name: AI_API_HOSTNAME
-          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_API_HOSTNAME, optional: true}}
-        - name: AI_MODEL
-          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_MODEL, optional: true}}
-        - name: AI_API_KEY
-          valueFrom: {secretKeyRef: {name: ai-provider, key: api-key, optional: true}}
-        - name: AI_REQUEST_TIMEOUT_SECONDS
-          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_REQUEST_TIMEOUT_SECONDS, optional: true}}
-        - name: AI_MAX_OUTPUT_TOKENS
-          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_MAX_OUTPUT_TOKENS, optional: true}}
-        - name: AI_MAX_HISTORY_PAIRS
-          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_MAX_HISTORY_PAIRS, optional: true}}
-        - name: AI_MAX_CONTEXT_CHARS
-          valueFrom: {configMapKeyRef: {name: ai-settings, key: AI_MAX_CONTEXT_CHARS, optional: true}}
         volumeMounts:
         - {name: database, mountPath: /run/secrets, readOnly: true}
         - {name: tls, mountPath: /run/iam-tls, readOnly: true}
@@ -50,9 +34,10 @@ spec:
           timeoutSeconds: 8
       volumes:
       - name: database
-        secret:
-          secretName: db-app-ai
-          items: [{key: password, path: db-password}]
+        projected:
+          sources:
+          - secret: {name: db-app-ai, items: [{key: password, path: db-password}]}
+          - secret: {name: ai-settings-key}
       - name: tls
         secret: {secretName: portal-tls-v6-ai}
 ---

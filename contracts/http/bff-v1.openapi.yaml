@@ -485,6 +485,32 @@ paths:
         '404': {description: 'Результат или версия не найдены у владельца (`NOT_FOUND`) либо версия существует, но пояснение для неё ещё не готово (`EXPLANATION_NOT_READY`).', content: *errorBody}
         '422': *result422
         '500': *internal500
+  /results/{result_id}/versions/{version}/explanation/chat:
+    parameters: *resultPath
+    get:
+      tags: [Результаты и пояснения]
+      operationId: streamResultChat
+      summary: Обсудить свой результат с ИИ по WebSocket
+      description: |
+        Один WebSocket — один вопрос. Требуются cookie зарегистрированного пользователя и доверенный Origin.
+        Клиент отправляет JSON {conversation_id, request_id, expected_revision, message}. Идентификаторы — UUIDv7;
+        для нового диалога revision равна 0. При повторе после обрыва кадр не меняется.
+        BFF получает снимок точной версии из Screening, а не от клиента. Сервер отправляет кадры {type, text}:
+        state (этап), thinking (свёрнут по умолчанию), delta (проверенный фрагмент), error (ошибка).
+        Завершающий completed или rejected содержит text и revision. Канонический text заменяет предварительный текст.
+        При safety_refusal: true в completed уберите thinking и покажите только полученный text:
+        это независимо проверенная законченная часть пояснения или, если её нет, безопасная отбивка.
+        При rejected вопрос и ответ не сохранены и revision не изменяется. Для следующего вопроса откройте новый WS
+        с тем же conversation_id, последней revision и новым request_id.
+      responses:
+        '101': {description: Переход на протокол WebSocket}
+        '400': *host400
+        '401': *session401
+        '403': *browser403
+        '404': *notOwned404
+        '422': *result422
+        '426': {description: Требуется WebSocket Upgrade}
+        '503': *iam503
   /site/legal/{slug}:
     get:
       tags: [Редакция Content]
@@ -530,6 +556,34 @@ paths:
         '404': *notOwned404
         '422': {description: 'Некорректный UUID файла (`VALIDATION_ERROR`).', content: *errorBody}
         '503': *iam503
+  /admin/ai-settings:
+    get:
+      tags: [Результаты и пояснения]
+      operationId: getAISettings
+      summary: Настройки AI (только admin). Сам ключ не возвращается.
+      parameters: [{$ref: '#/components/parameters/SessionHint'}]
+      responses:
+        '200': &aiSettingsOK {description: Настройки провайдера, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/AISettings'}}}}
+        '400': *host400
+        '401': *session401
+        '403': {$ref: '#/components/responses/Error'}
+        '409': *changed409
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    put:
+      tags: [Результаты и пояснения]
+      operationId: updateAISettings
+      summary: Обновить настройки AI (только admin).
+      parameters: [{$ref: '#/components/parameters/BrowserRequest'}, {$ref: '#/components/parameters/SessionHint'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/UpdateAISettings'}}}}
+      responses:
+        '200': *aiSettingsOK
+        '400': *write400
+        '401': *session401
+        '403': {$ref: '#/components/responses/Error'}
+        '409': *changed409
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /admin/accounts:
     get:
       tags: [Сессии и согласие]

@@ -17,6 +17,7 @@ try {
     .filter({ has: page.getByText('Тестовый препарат', { exact: true }) })
     .getByText('тест', { exact: true })
   await page.goto(origin + '/cabinet')
+  await page.getByRole('button', { name: 'Отклонить необязательные' }).click()
   await page.getByRole('button', { name: 'Войти в кабинет' }).waitFor()
   const email = `${randomUUID()}@example.test`
   const password = randomUUID()
@@ -114,7 +115,19 @@ try {
     .check()
   await page.getByRole('button', { name: 'Подтвердить согласие' }).click()
   await patientName.waitFor()
-  await page.getByRole('link', { name: 'Результат 1, версия 1' }).waitFor()
+  const cabinetResult = page.getByRole('link', {
+    name: 'Результат 1, версия 1',
+  })
+  await cabinetResult.waitFor()
+  const resultHref = await cabinetResult.getAttribute('href')
+  const intro = await context.newPage()
+  await intro.goto(origin + '/screening')
+  const history = intro.getByRole('region', { name: 'Прошлые результаты' })
+  const introResult = history.getByRole('link', {
+    name: 'Результат 1, версия 1',
+  })
+  await introResult.waitFor()
+  assert.equal(await introResult.getAttribute('href'), resultHref)
   assert(
     (await context.cookies()).some(
       (c) => c.name === 'portal_session' && c.httpOnly && c.secure,
@@ -129,8 +142,35 @@ try {
   await page.getByRole('link', { name: 'Результат 1, версия 1' }).click()
   await page.getByRole('heading', { name: 'Результат анкеты' }).waitFor()
   assert.match(page.url(), /\/results\/[^/]+\/versions\/1$/)
+  // Generation is disabled on the disposable stack; exercise the browser turn instead.
+  const chatPath =
+    '/api/v1' + new URL(page.url()).pathname + '/explanation/chat'
+  await page.routeWebSocket(
+    (url) => url.pathname === chatPath,
+    (socket) => {
+      socket.onMessage((data) => {
+        const request = JSON.parse(data.toString())
+        assert.deepEqual(Object.keys(request).sort(), [
+          'conversation_id',
+          'expected_revision',
+          'message',
+          'request_id',
+        ])
+        assert.equal(request.expected_revision, 0)
+        socket.send(
+          JSON.stringify({
+            type: 'completed',
+            text: 'Тестовое пояснение результата.',
+            revision: 1,
+          }),
+        )
+        socket.close()
+      })
+    },
+  )
   await page.getByRole('button', { name: 'Получить пояснение' }).click()
-  await page.getByText(/Демонстрационный уровень:/).waitFor()
+  await page.getByText('Тестовое пояснение результата.').waitFor()
+  await page.getByRole('button', { name: 'Свернуть чат' }).click()
   await page.getByRole('button', { name: 'Подготовить PDF' }).click()
   const downloadButton = page.getByRole('button', { name: 'Скачать PDF' })
   await downloadButton.waitFor()
@@ -192,6 +232,13 @@ try {
     0,
   )
 
+  // The second account has no saved screenings, on either surface.
+  await intro.reload()
+  await history.getByText('Сохранённых результатов пока нет.').waitFor()
+  await page.getByText('Сохранённых результатов пока нет.').waitFor()
+  assert.equal(await introResult.count(), 0)
+  assert.equal(await cabinetResult.count(), 0)
+
   // A normal sign-out/in must also invalidate the other tab without submitting or refocusing it.
   await other.reload()
   await other.getByRole('button', { name: 'Меню аккаунта' }).click()
@@ -203,6 +250,9 @@ try {
   await other.getByRole('button', { name: 'Войти в кабинет' }).click()
   await patientName.waitFor()
   await medicationDose.waitFor()
+  await introResult.waitFor()
+  assert.equal(await introResult.getAttribute('href'), resultHref)
+  assert.equal(await cabinetResult.getAttribute('href'), resultHref)
   console.log(
     'PASS: patient journey, result explanation and cross-tab cabinet isolation',
   )

@@ -419,7 +419,7 @@ class Authority:
                     elif audience == 'ai':
                         allowed = (request.resource.resource_type == 'result' and request.resource.version > 0
                                    and request.action in ('getExplanation', 'requestExplanation')
-                                   and (p.is_guest or p.has_medical_consent)
+                                   and not p.is_guest and p.has_medical_consent
                                    and can_access(p, request.action, resource.resource_type, str(target),
                                                   request.resource_owner_subject_id))
                     else:

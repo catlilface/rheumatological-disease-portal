@@ -5,7 +5,7 @@ import grpc
 from contracts.common.v1 import metadata_pb2 as meta
 from contracts.grpc.v1 import iam_pb2 as api, iam_pb2_grpc as rpc
 from .errors import ServiceError
-from .workflow import validate_context
+from .domain import identifier
 
 
 class IAMAuthorizer:
@@ -31,10 +31,12 @@ class IAMAuthorizer:
                 raise ServiceError(grpc.StatusCode.UNAUTHENTICATED,'SESSION_REQUIRED') from None
             raise ServiceError(grpc.StatusCode.UNAVAILABLE,'AUTHORIZATION_UNAVAILABLE') from None
 
-    def authenticate(self,request,context):
+    def authenticate(self,request,context,*,admin=False):
         if context.auth_context().get('x509_common_name')!=[b'bff']:
             raise ServiceError(grpc.StatusCode.PERMISSION_DENIED,'SERVICE_NOT_AUTHORIZED')
-        validate_context(request)
+        identifier(request.context.request_id)
+        identifier(request.context.actor.subject_id)
+        identifier(request.context.actor.session_id)
         values = [value for key,value in context.invocation_metadata() if key=='authorization']
         if len(values)!=1 or not values[0].startswith('Bearer '):
             raise ServiceError(grpc.StatusCode.UNAUTHENTICATED,'SESSION_REQUIRED')
@@ -45,6 +47,8 @@ class IAMAuthorizer:
             request_id=request.context.request_id,access_token=token),context)
         if principal.actor!=request.context.actor:
             raise ServiceError(grpc.StatusCode.UNAUTHENTICATED,'SESSION_REQUIRED')
+        if admin and api.USER_ROLE_ADMIN not in principal.roles:
+            raise ServiceError(grpc.StatusCode.PERMISSION_DENIED,'ADMIN_REQUIRED')
         return token
 
     def authorize(self,request,context,token,snapshot,action):
