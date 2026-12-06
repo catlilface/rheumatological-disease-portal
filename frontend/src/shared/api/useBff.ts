@@ -6,15 +6,21 @@ type RequestState<T> =
   | { status: 'success'; data: T }
   | { status: 'error'; error: unknown }
 
-export function useBffQuery<T>(load: (signal: AbortSignal) => Promise<T>) {
+export function useBffQuery<T>(
+  load: (signal: AbortSignal) => Promise<T>,
+  revision = 0,
+) {
   const [attempt, setAttempt] = useState(0)
   const [settled, setSettled] = useState<{
     load: typeof load
     attempt: number
+    revision: number
     state: RequestState<T>
   }>()
   const state: RequestState<T> =
-    settled?.load === load && settled.attempt === attempt
+    settled?.load === load &&
+    settled.attempt === attempt &&
+    settled.revision === revision
       ? settled.state
       : { status: 'loading' }
   useEffect(() => {
@@ -25,6 +31,7 @@ export function useBffQuery<T>(load: (signal: AbortSignal) => Promise<T>) {
           setSettled({
             load,
             attempt,
+            revision,
             state: { status: 'success', data },
           })
       },
@@ -33,12 +40,13 @@ export function useBffQuery<T>(load: (signal: AbortSignal) => Promise<T>) {
           setSettled({
             load,
             attempt,
+            revision,
             state: { status: 'error', error },
           })
       },
     )
     return () => controller.abort()
-  }, [load, attempt])
+  }, [load, attempt, revision])
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
   const previousData =
     settled?.load === load && settled.state.status === 'success'

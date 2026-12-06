@@ -22,7 +22,8 @@ from services.content.postgres_store import PostgresContentStore
 from services.content.transport import CommandAuthorizer, ContentTransport, DeliverySettings
 from services.content.workflow import ContentWorkflow
 from services.iam.main import IAM
-from services.iam.sessions import Authority
+from services.iam.sessions import Authority, POLICY
+from contracts.grpc.v1 import iam_pb2
 from services.iam.tests.fixtures import staff_fixture
 from services.iam.tests.test_service_access import certificates
 from . import test_postgres
@@ -51,8 +52,12 @@ class TransportFixture:
         for role in ('editor', 'admin', 'patient'):
             email = f'{uuid7()}@example.test'
             self.emails[role] = email
-            staff_fixture(self.authority, email, 'test-read-password', role)
-            self.logins[role] = self.authority.sign_in(email, 'test-read-password')
+            if role == 'patient':
+                self.logins[role] = self.authority.register(iam_pb2.RegisterPatientRequest(
+                    request_id=str(uuid7()), email=email, password='test-read-password', consent_version=POLICY))
+            else:
+                staff_fixture(self.authority, email, 'test-read-password', role)
+                self.logins[role] = self.authority.sign_in(email, 'test-read-password')
         self.iam = grpc.server(ThreadPoolExecutor(max_workers=4))
         iam_rpc.add_IamServiceServicer_to_server(IAM(self.authority), self.iam)
         def credentials(name):
@@ -163,6 +168,60 @@ class ReadTransport(TransportFixture, unittest.TestCase):
         with self.authority.transaction() as cur:
             cur.execute('SELECT allowed FROM access_audit WHERE command_id=%s', (cmd.metadata.command_id,))
             self.assertEqual(cur.fetchall(), ([False],))
+
+    def test_publication_ban_at_consumption_preserves_session_and_original_outcome(self):
+        import json
+        from services.content.messaging import ContentConsumer, Record, HEADER, envelope_for, consume_one
+        from services.content.command_auth import sign_record, load_command_key
+        from confluent_kafka import Producer, Consumer, TopicPartition
+        key = load_command_key(self.command_key_file)
+        topic = os.environ['CONTENT_TEST_TOPIC_PREFIX'] + '.commands'
+        handler = ContentConsumer(self.store, self.workflow, command_key=key, topic=topic)
+        for role, entity in (('patient', 'community'), ('editor', 'knowledge_article')):
+            login = self.logins[role]
+            cmd = command()
+            if entity == 'community':
+                cmd.community.action, cmd.community.title, cmd.community.body = 'submitTopic', 'Queued', 'Spam'
+            cmd.metadata.actor.CopyFrom(login.principal.actor)
+            envelope = envelope_for(cmd, entity)
+            record = sign_record(Record(topic, entity + ':' + cmd.metadata.command_id, cmd.SerializeToString(),
+                                        [(HEADER, json.dumps(envelope).encode())], 0, 0), key)
+            producer = Producer({'bootstrap.servers': os.environ['CONTENT_TEST_KAFKA_BROKERS']})
+            delivered = []
+            producer.produce(topic, key=record.key, value=record.value, headers=record.headers,
+                             partition=0, on_delivery=lambda err, msg: delivered.append((err, msg)))
+            self.assertEqual(producer.flush(10), 0)
+            self.assertEqual(len(delivered), 1)
+            self.assertIsNone(delivered[0][0])
+            queued = delivered[0][1]  # Broker acknowledged; the consumer has not started yet.
+            req = iam_pb2.SetPublicationRestrictionRequest(access_token=self.logins['admin'].access_token,
+                request_id=str(uuid7()), subject_id=login.principal.actor.subject_id, active=True, reason='Spam')
+            self.authority.set_publication_restriction(req)
+            consumer = Consumer({'bootstrap.servers': os.environ['CONTENT_TEST_KAFKA_BROKERS'],
+                'group.id': 'ban-test-' + str(uuid7()), 'enable.auto.commit': False})
+            try:
+                consumer.assign([TopicPartition(topic, queued.partition(), queued.offset())])
+                self.assertTrue(consume_one(consumer, handler, timeout=10))
+            finally:
+                consumer.close()
+            handler.handle(record)
+            self.assertTrue(self.authority.authenticate(login.access_token).publication_restriction.active)
+            with self.store.transaction() as tx:
+                if entity == 'community':
+                    tx.cursor.execute('SELECT outcome FROM community_operations WHERE id=%s', (cmd.metadata.operation_id,))
+                    self.assertEqual(tx.cursor.fetchone()[0]['error']['code'], 'PUBLICATION_BANNED')
+                    tx.cursor.execute('SELECT count(*) FROM community_messages WHERE id=%s', (cmd.metadata.command_id,))
+                    self.assertEqual(tx.cursor.fetchone()[0], 0)
+                else:
+                    operation = meta.Operation.FromString(tx.get_operation(cmd.metadata.operation_id).response)
+                    self.assertEqual(operation.error.code, 'PUBLICATION_BANNED')
+                    self.assertIsNone(tx.get_current(cmd.metadata.command_id))
+            req.request_id, req.active = str(uuid7()), False
+            self.authority.set_publication_restriction(req)
+            handler.handle(record)  # No resurrection after unban.
+            with self.authority.transaction() as cur:
+                cur.execute('SELECT reason_code FROM access_audit WHERE command_id=%s', (cmd.metadata.command_id,))
+                self.assertEqual(cur.fetchall(), (['PUBLICATION_BANNED'],))
 
     def test_http_bff_commands_and_published_reads(self):
         root = Path(__file__).resolve().parents[3]

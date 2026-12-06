@@ -9,6 +9,8 @@ import type {
 } from '@shared/api/contracts'
 import { useBffCommand, useBffQuery } from '@shared/api/useBff'
 import { RequestStatus } from '@shared/ui/RequestStatus'
+import { LoadingState } from '@shared/ui/Workspace'
+import './reports.css'
 
 function resource(op: Operation, type: string) {
   const id = op.resources.find((x) => x.resource_type === type)?.resource_id
@@ -34,6 +36,7 @@ export function CreateReport({
   }
   return (
     <form
+      className="portal-flow"
       onSubmit={(e) => {
         e.preventDefault()
         const spec: ReportSpec = result
@@ -49,7 +52,7 @@ export function CreateReport({
         })
       }}
     >
-      <fieldset disabled={task.busy}>
+      <fieldset className="report-fields" disabled={task.busy}>
         <legend>{result ? 'Результат в PDF' : 'Отчёт для врача'}</legend>
         {!result && (
           <>
@@ -113,10 +116,10 @@ function ReportView({ id, share }: { id: string; share: string }) {
   const action = useBffCommand<void>()
   const path = '/reports/' + encodeURIComponent(id)
   return (
-    <section className="article portal-flow">
+    <section className="article portal-flow work-read-region">
       <h1>Готовый отчёт</h1>
       {report.state.status === 'success' ? (
-        <>
+        <div className="portal-flow report-share" data-reveal>
           <a href={'/api/v1' + path + '/pdf'} download>
             Скачать PDF
           </a>
@@ -138,7 +141,9 @@ function ReportView({ id, share }: { id: string; share: string }) {
                 Создать временную ссылку для врача
               </button>
             ))}
-        </>
+        </div>
+      ) : report.state.status === 'loading' ? (
+        <LoadingState />
       ) : (
         <RequestStatus {...report.state} onRetry={report.reload} />
       )}
@@ -157,7 +162,7 @@ function SharePanel({ id, share }: { id: string; share: string }) {
   if (revoke.state.status === 'success')
     return <p role="status">Ссылка отозвана.</p>
   return (
-    <div>
+    <div className="portal-flow report-share">
       {query.state.status === 'success' ? (
         <>
           <label>

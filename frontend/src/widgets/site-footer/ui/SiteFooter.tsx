@@ -1,15 +1,8 @@
 import './footer.css'
 import { useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { NavLink } from 'react-router'
 import { policyHref } from '@entities'
-import {
-  CookieNotice,
-  readCookieConsent,
-  saveCookieConsent,
-  ThemeSwitch,
-  useTheme,
-  type CookieConsent,
-} from '@features'
+import { CookieNotice, type CookieConsent } from '@features'
 import { t } from '@shared/i18n'
 
 function MedicalDisclaimer() {
@@ -22,18 +15,19 @@ function MedicalDisclaimer() {
   )
 }
 
-export default function SiteFooter() {
-  const [consent, setConsent] = useState(readCookieConsent)
-  const rememberTheme = consent?.functional === true
-  const { theme, canChange, changeTheme, syncConsent } = useTheme(rememberTheme)
+export default function SiteFooter({
+  consent,
+  onSaveConsent,
+}: {
+  consent: CookieConsent | null
+  onSaveConsent: (choice: CookieConsent) => void
+}) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const cookieSettingsButton = useRef<HTMLButtonElement>(null)
 
   const openSettings = () => setSettingsOpen(true)
   const saveConsent = (choice: CookieConsent) => {
-    saveCookieConsent(choice)
-    if (choice.functional !== rememberTheme) syncConsent(choice.functional)
-    setConsent(choice)
+    onSaveConsent(choice)
     setSettingsOpen(false)
     cookieSettingsButton.current?.focus()
   }
@@ -44,13 +38,12 @@ export default function SiteFooter() {
         <div className="container footer__inner">
           <MedicalDisclaimer />
           <nav className="footer__nav" aria-label={t('nav.footer')}>
-            <Link to="/documents">{t('documents.title')}</Link>
-            <Link to="/about">{t('about.operatorLink')}</Link>
-            <ThemeSwitch
-              theme={theme}
-              canChange={canChange}
-              onChange={changeTheme}
-            />
+            <NavLink to="/documents" end>
+              {t('documents.title')}
+            </NavLink>
+            <NavLink to="/about" end>
+              {t('nav.about')}
+            </NavLink>
             <button
               type="button"
               className="text-button"

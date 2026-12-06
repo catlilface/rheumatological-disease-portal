@@ -8,13 +8,21 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: 0.5rem 1rem;
   padding-block: 1rem;
   border-top: 1px solid var(--color-border);
 }
 
 .document-list a {
-  font-weight: 650;
+  font-weight: 600;
+}
+
+.document-list li > :first-child {
+  display: grid;
+  gap: var(--space-1);
+  flex: 1 1 11rem;
+  min-width: 0;
 }
 
 .document-list li > span {
@@ -23,5 +31,5 @@
   color: var(--color-accent);
   background: var(--color-accent-soft);
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
 }

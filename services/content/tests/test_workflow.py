@@ -2,7 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import json
 import unittest
 from uuid import uuid7
@@ -25,7 +25,11 @@ def authorize(request):
                 and request.action in {'createArticle', 'updateArticle', 'submitArticleForReview'})
                or (request.context.actor.subject_id == ADMIN and request.context.actor.session_id == ADMIN_SESSION
                    and request.action in {'approveArticle', 'publishArticle', 'unpublishArticle', 'deleteArticle'}))
-    return iam.AccessDecision(allowed=allowed)
+    now = datetime.now(UTC)
+    decision = iam.AccessDecision(allowed=allowed)
+    decision.evaluated_at.FromDatetime(now)
+    decision.expires_at.FromDatetime(now + timedelta(seconds=5))
+    return decision
 
 
 def command(action='create', material_id='', version=0, *, actor=EDITOR):
@@ -65,6 +69,23 @@ class WorkflowRules:
     def current(self, material_id):
         with self.store.transaction() as tx:
             return tx.get_current(material_id)
+
+    def test_expired_editorial_allow_rolls_back_and_rechecks_after_ban(self):
+        cmd = command()
+        expired = iam.AccessDecision(allowed=True)
+        now = datetime.now(UTC)
+        expired.evaluated_at.FromDatetime(now - timedelta(seconds=6))
+        expired.expires_at.FromDatetime(now - timedelta(seconds=1))
+        workflow = ContentWorkflow(self.store, lambda req: expired)
+        with self.assertRaises(TimeoutError):
+            workflow.execute(cmd)
+        self.assertIsNone(self.current(cmd.metadata.command_id))
+        with self.store.transaction() as tx:
+            self.assertIsNone(tx.get_operation(cmd.metadata.operation_id))
+        workflow.authorize = lambda req: iam.AccessDecision(allowed=False, reason_code='PUBLICATION_BANNED')
+        result = workflow.execute(cmd)
+        self.assertEqual(result.error.code, 'PUBLICATION_BANNED')
+        self.assertIsNone(self.current(cmd.metadata.command_id))
 
     def revision(self, material_id, version):
         with self.store.transaction() as tx:

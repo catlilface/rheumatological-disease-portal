@@ -22,3 +22,17 @@ DO $$ DECLARE material uuid; BEGIN
           ON v.material_id=m.id AND v.version=m.current_version WHERE m.id=material AND v.status='published') <> 1
     THEN RAISE EXCEPTION 'incorrect public pointer'; END IF;
 END $$;
+DO $$ DECLARE subject uuid := uuidv7(); message uuid := uuidv7(); operation uuid := uuidv7(); BEGIN
+    INSERT INTO community_authors(subject_id) VALUES (subject);
+    INSERT INTO community_messages(id,author,title,body) VALUES (message,subject,'Fixture','Fixture');
+    INSERT INTO community_moderation_actions(operation_id,command_id,message_id,actor_id,action,reason)
+        VALUES (operation,uuidv7(),message,uuidv7(),'deleteTopic','fixture');
+    BEGIN
+        UPDATE community_moderation_actions SET reason='rewritten' WHERE operation_id=operation;
+        RAISE EXCEPTION 'mutable moderation audit'; EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+        DELETE FROM community_moderation_actions WHERE operation_id=operation;
+        RAISE EXCEPTION 'deletable moderation audit'; EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+END $$;

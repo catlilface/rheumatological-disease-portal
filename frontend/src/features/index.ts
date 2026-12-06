@@ -5,4 +5,4 @@ export {
   saveCookieConsent,
   type CookieConsent,
 } from './cookie-consent'
-export { ThemeSwitch, useTheme } from './theme-switch'
+export { ThemeSwitch, useTheme, type Theme } from './theme-switch'

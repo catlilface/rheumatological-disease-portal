@@ -1,8 +1,16 @@
 .cookie-notice {
   position: sticky;
-  bottom: calc(0.65rem + var(--mobile-nav-clearance, 0px));
+  bottom: max(0.65rem, env(safe-area-inset-bottom));
   z-index: 5;
-  width: min(100% - clamp(1.25rem, 5vw, 4rem), 76rem);
+  width: min(
+    var(--shell-max),
+    100% - 2 *
+      max(
+        var(--shell-gutter),
+        env(safe-area-inset-left),
+        env(safe-area-inset-right)
+      )
+  );
   margin: 0.65rem auto;
   max-height: 60dvh;
   overflow-y: auto;
@@ -70,7 +78,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .cookie-notice,
   .cookie-notice__settings {
-    animation: cookie-panel-enter 220ms ease-out both;
+    animation: cookie-panel-enter 220ms ease-out backwards;
   }
 
   @keyframes cookie-panel-enter {

@@ -70,6 +70,10 @@ try {
     }),
     403,
   )
+  await staff
+    .getByRole('navigation', { name: 'Разделы администрирования' })
+    .getByRole('link', { name: 'Анкета', exact: true })
+    .click()
   const form = staff.getByRole('region', { name: 'Публикация анкеты' })
   await form.getByLabel(/Определение анкеты/).setInputFiles({
     name: 'rules.json',

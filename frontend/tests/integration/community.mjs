@@ -46,7 +46,7 @@ try {
   await moderator.getByLabel('Электронная почта').fill(admin.email)
   await moderator.getByLabel('Пароль', { exact: true }).fill(admin.password)
   await moderator.getByRole('button', { name: 'Войти в кабинет' }).click()
-  await moderator.getByRole('button', { name: 'Выйти', exact: true }).waitFor()
+  await moderator.getByRole('button', { name: 'Меню аккаунта' }).waitFor()
 
   const title = `Проверка обсуждения ${randomUUID()}`
   await patient.reload()
@@ -56,7 +56,9 @@ try {
     .filter({ has: patient.locator('input[name=title]') })
   await form.locator('textarea').fill('Сообщение для проверки модерации')
   await form.getByRole('button').click()
-  await form.getByText('Готово. Запрос обработан.', { exact: true }).waitFor()
+  await form
+    .getByText('Тема отправлена на модерацию.', { exact: true })
+    .waitFor()
   const topics = await publicView.evaluate(async () => {
     const r = await fetch('/api/v1/community/topics')
     if (!r.ok) throw Error(`public topics: ${r.status}`)
@@ -69,9 +71,9 @@ try {
 
   await moderator.goto(new URL('/moderation', origin).href)
   const item = moderator.getByRole('listitem').filter({ hasText: title })
-  await item.locator('select').selectOption('approve')
-  await item.locator('textarea').fill('Проверено в изолированном тесте')
-  await item.getByRole('button').click()
+  const decision = item.getByRole('group', { name: 'Решение по обращению' })
+  await decision.locator('select').selectOption('approve')
+  await decision.getByRole('button', { name: 'Отправить' }).click()
   await item.waitFor({ state: 'detached' })
   await publicView.reload()
   await publicView.getByRole('link', { name: title }).click()

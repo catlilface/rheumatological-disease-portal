@@ -24,6 +24,7 @@ import type {
   ShareInfo,
   Operation,
   Principal,
+  PublicationRestriction,
   Receipt,
   Result,
   ResultRef,
@@ -43,6 +44,7 @@ const resultPath = ({ result_id, version }: ResultRef) =>
 const screeningPath = (id: string) => '/screenings/' + segment(id)
 const materialsPath = '/content/materials'
 const materialPath = (id: string) => materialsPath + '/' + segment(id)
+const topicPath = (id: string) => '/community/topics/' + segment(id)
 
 export class BffError extends Error {
   readonly code: string
@@ -307,19 +309,20 @@ export function createBffClient(
   }
 
   return {
-    communityTopic: (id: string, signal: AbortSignal) =>
-      get<CommunityMessage>('/community/topics/' + segment(id), signal),
+    communityTopic: (id: string, signal: AbortSignal, session?: string) =>
+      get<CommunityMessage>(topicPath(id), signal, session),
     messages: (
       topic: string | undefined,
       offset: number,
       signal: AbortSignal,
+      session?: string,
     ) =>
       get<CommunityPage<CommunityMessage>>(
-        '/community/topics' +
-          (topic ? '/' + segment(topic) + '/posts' : '') +
+        (topic ? topicPath(topic) + '/posts' : '/community/topics') +
           '?offset=' +
           offset,
         signal,
+        session,
       ),
     moderationCases: (offset: number, session: string, signal: AbortSignal) =>
       get<CommunityPage<ModerationCase>>(
@@ -334,13 +337,20 @@ export function createBffClient(
       session: string,
     ) =>
       topic
-        ? command(
-            '/community/topics/' + segment(topic) + '/posts',
-            { body },
-            'POST',
-            session,
-          )
+        ? command(topicPath(topic) + '/posts', { body }, 'POST', session)
         : command('/community/topics', { title, body }, 'POST', session),
+    deleteMessage: (
+      topic: string,
+      postId: string | undefined,
+      reason: string,
+      session: string,
+    ) =>
+      command(
+        topicPath(topic) + (postId ? '/posts/' + segment(postId) : ''),
+        { reason },
+        'DELETE',
+        session,
+      ),
     flagMessage: (
       target: { kind: 'topic' | 'post'; id: string },
       reason: string,
@@ -635,11 +645,30 @@ export function createBffClient(
       const q = new URLSearchParams({ limit: '20', offset: String(offset) })
       if (email) q.set('email', email)
       if (role) q.set('role', role)
-      return get<CabinetPage<{ id: string; role: string }>>(
-        '/admin/accounts?' + q,
-        signal,
+      return get<
+        CabinetPage<{
+          id: string
+          role: string
+          publication_restriction: PublicationRestriction
+        }>
+      >('/admin/accounts?' + q, signal, session)
+    },
+    setPublicationRestriction(
+      session: string,
+      id: string,
+      active: boolean,
+      reason: string,
+    ): Command<PublicationRestriction> {
+      const { path, init } = post(
+        '/admin/accounts/' + segment(id) + '/publication-restriction',
+        { active, reason },
+        crypto.randomUUID(),
         session,
       )
+      return async (signal) =>
+        json<PublicationRestriction>(
+          await request(path, signal, { ...init, method: 'PUT' }),
+        )
     },
     authorContent: (
       session: string,
@@ -654,6 +683,7 @@ export function createBffClient(
           title: string
           body: string
           status: string
+          topic_id?: string
         }>
       >(
         '/admin/accounts/' + segment(id) + '/content?limit=20&offset=' + offset,
@@ -710,6 +740,12 @@ export function createBffClient(
       get<ArticlePage>('/knowledge-base/articles?offset=' + offset, signal),
     article: (slug: string, signal: AbortSignal) =>
       get<Article>('/knowledge-base/articles/' + segment(slug), signal),
+    articleMaterialId: (slug: string, session: string, signal: AbortSignal) =>
+      get<{ material_id: string }>(
+        '/admin/articles/' + segment(slug) + '/material-id',
+        signal,
+        session,
+      ),
     doctorRoute: (signal: AbortSignal) =>
       get<Material>('/doctor-route', signal),
   }

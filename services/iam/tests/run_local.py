@@ -86,6 +86,7 @@ def main():
         'services.iam.tests.test_content_policy', 'services.iam.tests.test_content_access',
         'services.iam.tests.test_service_access', 'services.content.tests.test_contracts',
         'services.iam.tests.test_content_setup', 'services.iam.tests.test_cabinet_email',
+        'services.iam.tests.test_publication_restrictions',
     ])
     args = parser.parse_args()
     if args.worker:

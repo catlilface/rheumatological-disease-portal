@@ -1,6 +1,6 @@
 """Apply a Content command and persist its revision, outcome and event together."""
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import re
 from urllib.parse import urlsplit
@@ -183,8 +183,16 @@ class ContentWorkflow:
         check.issued_at.CopyFrom(info.issued_at)
         if action != 'create' and request.expected_article.version:
             check.resource.version = request.expected_article.version
-        if not self.authorize(check).allowed:
-            raise Rejected('ACCESS_DENIED')
+        decision = self.authorize(check)
+        if not decision.allowed:
+            raise Rejected('PUBLICATION_BANNED' if decision.reason_code == 'PUBLICATION_BANNED' else 'ACCESS_DENIED')
+        try:
+            expires = decision.expires_at.ToDatetime(UTC)
+            evaluated = decision.evaluated_at.ToDatetime(UTC)
+        except (ValueError, OverflowError):
+            raise TimeoutError('Invalid authorization timestamp') from None
+        if not datetime.now(UTC) < expires <= evaluated + timedelta(seconds=5):
+            raise TimeoutError('Expired authorization')  # Roll back; retry for a fresh IAM decision.
         if action == 'create':
             if current:
                 raise Rejected('MATERIAL_IDENTITY_CONFLICT')

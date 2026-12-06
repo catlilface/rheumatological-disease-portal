@@ -198,13 +198,18 @@ export type Principal = {
   roles: string[]
   session_id: string
   session_expires_at: string
+  publication_restriction: PublicationRestriction
 }
+export type PublicationRestriction =
+  | { active: false; reason: null; since: null }
+  | { active: true; reason: string; since: string }
 export type CommunityMessage = {
   topic_id: string
   post_id?: string
   title?: string
   body: string
   author_alias: string
+  is_own?: boolean
   created_at: string
 }
 export type ModerationCase = {
@@ -214,6 +219,8 @@ export type ModerationCase = {
   body: string
   title?: string
   reason?: string
+  author_id: string
+  target?: { kind: 'topic' | 'post'; id: string }
 }
 export type CommunityPage<T> = {
   items: T[]

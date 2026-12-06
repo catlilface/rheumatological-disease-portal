@@ -1,0 +1,236 @@
+.community-workspace--thread .thread-message__body {
+  max-inline-size: 74ch;
+}
+
+.community-workspace > .work-heading {
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.community-workspace > .work-heading h1 {
+  font-size: clamp(2rem, 4vw, 2.85rem);
+}
+
+.community-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, min(34%, 25rem));
+  gap: clamp(0.85rem, 3vw, 1.5rem);
+  align-items: start;
+}
+
+.community-columns:not(:has(> :nth-child(2))) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.community-feed {
+  min-block-size: 15rem;
+}
+
+.thread-list:empty {
+  display: none;
+}
+
+.thread-list > li + li {
+  border-top: 1px solid var(--color-border);
+  padding-top: 1rem;
+}
+
+.thread-message {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.3rem 0;
+}
+.thread-message h3 {
+  margin: 0;
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
+}
+
+.thread-message__byline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.thread-message__avatar {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
+.thread-message__byline time {
+  margin-inline-start: auto;
+}
+.thread-message__body {
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.community-columns .thread-message__body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+/* Replies wait, hidden, until the topic above them is in, so they never jump. */
+.community-workspace--thread:has(> .work-loading) .community-feed {
+  visibility: hidden;
+}
+
+.thread-lead h1 {
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  max-width: 32ch;
+}
+.thread-lead .thread-message__body {
+  max-width: 74ch;
+}
+
+.work-page .message-action fieldset {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.work-page .message-action fieldset > button {
+  justify-self: start;
+}
+
+.publication-restriction > button {
+  justify-self: start;
+}
+
+.work-page .thread-composer fieldset {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.thread-composer legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 55rem) {
+  .community-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Moderation queue card */
+.moderation-case {
+  gap: var(--space-3);
+}
+
+.moderation-case__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.moderation-case__head h2 {
+  font-size: inherit;
+}
+
+.moderation-case__id {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+.moderation-case__id code {
+  min-width: 0;
+  overflow: hidden;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moderation-case__quote {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid
+    color-mix(in srgb, var(--color-accent) 45%, transparent);
+  border-radius: 0 0.6rem 0.6rem 0;
+  background: color-mix(in srgb, var(--color-accent-soft) 55%, transparent);
+}
+
+.moderation-case__title {
+  font-weight: 600;
+}
+
+.moderation-case__meta {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+/* The decision form is a divided section of the card, not a nested box. */
+.work-page .moderation-case .message-action {
+  padding-block-start: var(--space-3);
+  border-top: 1px solid var(--glass-outline);
+}
+
+.work-page .moderation-case .message-action fieldset {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+}
+
+.work-page .moderation-case .message-action textarea {
+  min-block-size: var(--field-height);
+  block-size: var(--field-height);
+  resize: vertical;
+}
+
+@container admin-content (min-width: 40rem) {
+  .work-page .moderation-case .message-action fieldset {
+    grid-template-columns: minmax(10rem, 0.8fr) minmax(0, 1.6fr) auto;
+  }
+}
+
+@media (min-width: 52rem) {
+  .work-page:not(.admin-workspace) .moderation-case .message-action fieldset {
+    grid-template-columns: minmax(10rem, 0.8fr) minmax(0, 1.6fr) auto;
+  }
+}
+
+.moderation-case__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding-block-start: var(--space-3);
+  border-top: 1px solid var(--glass-outline);
+}
+
+.moderation-case__footer .publication-restriction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

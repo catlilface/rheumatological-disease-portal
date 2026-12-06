@@ -92,7 +92,14 @@ export function PatientPersonalInformation({
       </h2>
       <form className="cabinet-form" onSubmit={submit}>
         {(['first_name', 'last_name', 'email'] as const).map((field) => (
-          <label className="cabinet-field" key={field}>
+          <label
+            className={
+              field === 'email'
+                ? 'cabinet-field cabinet-field--wide'
+                : 'cabinet-field'
+            }
+            key={field}
+          >
             {t(
               field === 'first_name'
                 ? 'cabinet.name'
@@ -133,7 +140,7 @@ export function PatientPersonalInformation({
         {!profile.email && (
           <p id="patient-email-unknown">{t('cabinet.emailUnknown')}</p>
         )}
-        <label className="cabinet-field">
+        <label className="cabinet-field cabinet-field--wide">
           {t('cabinet.snils')}
           <input
             name="snils"

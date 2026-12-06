@@ -12,7 +12,8 @@ import { useBffCommand, useBffQuery } from '@shared/api/useBff'
 import { t, type MessageKey } from '@shared/i18n'
 import { RequestStatus } from '@shared/ui/RequestStatus'
 import { resultRoute } from '@shared/routes'
-import { ScreeningAction, ScreeningSkeleton } from './ScreeningFeedback'
+import { ScreeningAction } from './ScreeningFeedback'
+import { LoadingState } from '@shared/ui/Workspace'
 
 async function loadIntroSurvey(
   signal: AbortSignal,
@@ -43,18 +44,20 @@ export function ScreeningPage() {
     ),
   )
   return (
-    <section className="article portal-flow">
+    <section className="article portal-flow work-read-region">
       <h1>{t('nav.screening')}</h1>
       {state.status === 'success' ? (
-        <StartScreening
-          key={JSON.stringify([
-            state.data.survey_id,
-            state.data.weights_version,
-            state.data.disclaimer_version,
-          ])}
-          survey={state.data}
-          reload={reload}
-        />
+        <div className="portal-flow" data-reveal>
+          <StartScreening
+            key={JSON.stringify([
+              state.data.survey_id,
+              state.data.weights_version,
+              state.data.disclaimer_version,
+            ])}
+            survey={state.data}
+            reload={reload}
+          />
+        </div>
       ) : state.status === 'error' &&
         state.error instanceof BffError &&
         state.error.status === 404 ? (
@@ -66,7 +69,7 @@ export function ScreeningPage() {
           onRetry={reload}
         />
       ) : (
-        <ScreeningSkeleton />
+        <LoadingState>{t('screening.loading')}</LoadingState>
       )}
     </section>
   )
@@ -115,14 +118,14 @@ function StartScreening({
       <p>{t('screening.intro')}</p>
       <p>{survey.disclaimer}</p>
       {survey.thresholds_status === 'draft' && <p>{t('screening.draft')}</p>}
-      <label>
+      <label className="screening-choice">
         <input
           type="checkbox"
           checked={accepted}
           disabled={command.busy || command.retryable}
           onChange={(event) => setAccepted(event.target.checked)}
-        />{' '}
-        {survey.confirmation_text}
+        />
+        <span>{survey.confirmation_text}</span>
       </label>
       <ScreeningAction
         label="screening.start"
@@ -145,7 +148,7 @@ function StartScreening({
 export function ScreeningSessionPage() {
   const { screeningId = '' } = useParams()
   return (
-    <section className="article portal-flow">
+    <section className="article portal-flow work-read-region">
       <h1>{t('nav.screening')}</h1>
       <ScreeningSession key={screeningId} id={screeningId} />
     </section>
@@ -174,13 +177,16 @@ function ScreeningSession({ id }: { id: string }) {
         onRetry={reload}
       />
     )
-  if (state.status !== 'success') return <ScreeningSkeleton questionnaire />
+  if (state.status !== 'success')
+    return <LoadingState>{t('screening.loading')}</LoadingState>
   return (
-    <Questionnaire
-      initial={state.data.session}
-      survey={state.data.survey}
-      reload={reload}
-    />
+    <div className="portal-flow" data-reveal>
+      <Questionnaire
+        initial={state.data.session}
+        survey={state.data.survey}
+        reload={reload}
+      />
+    </div>
   )
 }
 
@@ -413,14 +419,14 @@ function QuestionField({
         {question.required && ' *'}
       </legend>
       {options.map(({ value, label }) => (
-        <label key={String(value)}>
+        <label className="screening-choice" key={String(value)}>
           <input
             type="radio"
             name={question.code}
             checked={answer === value}
             onChange={() => onAnswer(value)}
-          />{' '}
-          {label}
+          />
+          <span>{label}</span>
         </label>
       ))}
     </fieldset>
