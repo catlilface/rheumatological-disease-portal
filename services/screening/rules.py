@@ -65,7 +65,52 @@ def parse_rules(text: str, source: str = 'definition') -> dict:
         unknown_version,
     ) if isinstance(raw, _ObjectPairs) else unknown_version
     data = _decode(raw, "$", version)
+    if isinstance(data, dict) and isinstance(data.get('scoring'), dict) and 'red_flag_overrides' in data['scoring']:
+        _import_draft(data, _ValueValidator(version))
     return validate_rules(data)
+
+
+def _import_draft(data, values):
+    """Translate the editor's draft format once, before canonical validation/storage."""
+    scoring = data['scoring']
+    values.check_fields(scoring, '$.scoring', {'sum_blocks', 'thresholds', 'red_flag_overrides'})
+    if scoring.pop('red_flag_overrides') is not True or 'recommendations' in data:
+        values.fail('$.scoring', 'expected draft rules with red flag priority')
+    summed = dict(values.codes(scoring.get('sum_blocks'), '$.scoring.sum_blocks'))
+    flags, caps = [], {}
+    for block, path in values.objects(data.get('blocks'), '$.blocks'):
+        code = values.text(block.get('code'), f'{path}.code')
+        if 'max_score' in block:
+            caps[code] = block.pop('max_score')
+        for question, qp in values.objects(block.get('questions'), f'{path}.questions'):
+            flagged = question.get('red_flag', False)
+            if type(flagged) is not bool or (flagged and question.get('type') != 'boolean'):
+                values.fail(f'{qp}.red_flag', 'expected a boolean question for a red flag')
+            if flagged:
+                qcode = values.text(question.get('code'), f'{qp}.code')
+                flags.append({'code': qcode, 'when': {'question_code': qcode, 'option_code': 'yes'},
+                              'recommendation_codes': ['red_flag']})
+            if question.get('type') != 'boolean':
+                continue
+            if 'weights' in question:
+                values.fail(f'{qp}.weights', 'draft booleans use options')
+            weights = {}
+            for option, op in values.objects(question.pop('options', None), f'{qp}.options'):
+                key = values.text(option.get('value'), f'{op}.value')
+                if key not in ('yes', 'no') or key in weights:
+                    values.fail(f'{op}.value', 'expected unique yes/no options')
+                values.text(option.get('label'), f'{op}.label')
+                if flagged and key == 'yes' and code not in summed and 'weight' in option and option['weight'] is None:
+                    weights[key] = 0  # An unscored urgent answer, not a missing numeric weight.
+                else:
+                    weights[key] = values.points(option.get('weight'), f'{op}.weight')
+            question['weights'] = weights
+    levels = values.object(scoring.get('thresholds'), '$.scoring.thresholds')
+    texts = values.object(data.pop('result_texts', None), '$.result_texts')
+    if texts.keys() != (set(levels) | ({'red_flag'} if flags else set())):
+        values.fail('$.result_texts', 'expected one text per outcome')
+    data['recommendations'] = [{'code': key, 'text': text} for key, text in texts.items()]
+    scoring.update(red_flags=flags, outcome_recommendations={level: [level] for level in levels}, block_caps=caps)
 
 
 def validate_rules(data: dict) -> dict:
@@ -77,10 +122,15 @@ def validate_rules(data: dict) -> dict:
     values.text(data.get("weights_version"), "$.weights_version")
     scoring = values.object(data.get("scoring"), "$.scoring")
     values.check_fields(scoring, "$.scoring", {
-        "sum_blocks", "thresholds", "outcome_recommendations", "red_flags",
+        "sum_blocks", "thresholds", "outcome_recommendations", "red_flags", "block_caps",
     })
     sum_blocks = dict(values.codes(scoring.get("sum_blocks"), "$.scoring.sum_blocks"))
-    questions, maximum = _BlockValidator(values).validate(data.get("blocks"), sum_blocks)
+    caps = values.object(scoring.get('block_caps', {}), '$.scoring.block_caps')
+    for code, cap in caps.items():
+        if code not in sum_blocks:
+            values.fail('$.scoring.block_caps', 'only summed blocks can be capped')
+        values.points(cap, f'$.scoring.block_caps.{code}')
+    questions, maximum = _BlockValidator(values).validate(data.get("blocks"), sum_blocks, caps)
     levels = _ThresholdValidator(values).validate(scoring.get("thresholds"), maximum)
     recommendation_validator = _RecommendationValidator(values)
     recommendations = recommendation_validator.validate(data.get("recommendations"))
@@ -188,7 +238,7 @@ class _BlockValidator:
         self.values = values
         self.question_validator = _QuestionValidator(values)
 
-    def validate(self, value, sum_blocks):
+    def validate(self, value, sum_blocks, caps):
         seen_blocks = set()
         questions = {}
         maximum = 0
@@ -196,6 +246,7 @@ class _BlockValidator:
             code = self.values.text(block.get("code"), f"{field}.code")
             self.values.unique(code, seen_blocks, f"{field}.code")
             scored = code in sum_blocks
+            block_max = 0
             for question, question_field in self.values.objects(
                 block.get("questions"), f"{field}.questions", nonempty=True,
             ):
@@ -205,9 +256,10 @@ class _BlockValidator:
                 options, points = self.question_validator.validate(question, question_field, scored)
                 questions[question_code] = options
                 if scored:
-                    maximum += points
-                    if maximum > 2_147_483_647:
+                    block_max += points
+                    if points > 2_147_483_647 or maximum + min(block_max, caps.get(code, block_max)) > 2_147_483_647:
                         self.values.fail(question_field, "maximum total score exceeds the Screening v1 int32 limit")
+            maximum += min(block_max, caps.get(code, block_max))
         for code, field in sum_blocks.items():
             if code not in seen_blocks:
                 self.values.fail(field, f"unknown block {code!r}")

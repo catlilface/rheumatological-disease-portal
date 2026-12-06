@@ -114,6 +114,7 @@ export function SurveyPublication({ session }: { session: string }) {
           >
             Открыть анкету
           </Link>
+          . Для пробного прохождения откройте ссылку в приватном окне как гость.
         </p>
       )}
     </section>

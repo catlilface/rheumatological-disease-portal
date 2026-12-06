@@ -121,6 +121,8 @@ export const ru = {
   'screening.starting': 'Запускаем анкету…',
   'screening.loading': 'Загружаем анкету…',
   'screening.loadError': 'Не удалось загрузить анкету.',
+  'screening.staffSession':
+    'Служебный аккаунт не может проходить анкету. Откройте эту ссылку в приватном окне, чтобы пройти её как гость, или войдите как пациент.',
   'screening.startError': 'Не удалось запустить анкету.',
   'screening.confirmAbandon': 'Подтвердить прекращение',
   'screening.abandoning': 'Прекращаем прохождение…',

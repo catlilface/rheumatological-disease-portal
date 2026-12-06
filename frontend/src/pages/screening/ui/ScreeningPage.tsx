@@ -99,7 +99,9 @@ function StartScreening({
     let sessionReady = false
     void command.run(async (signal, pending) => {
       if (!sessionReady) {
-        await ensureSession(signal, pending)
+        const principal = await ensureSession(signal, pending)
+        if (principal.kind === 'staff')
+          throw new BffError('SCREENING_STAFF_SESSION', 403)
         sessionReady = true
       }
       signal.throwIfAborted()
