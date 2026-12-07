@@ -286,6 +286,8 @@ it('shows invalid credentials and permits a corrected sign-in', async () => {
     rejectSignIn = resolve
   })
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path.startsWith('/api/v1/content/materials?'))
+      return Response.json({ items: [], total: 0, limit: 20, offset: 0 })
     if (path === '/api/v1/auth/session' && init?.method === 'POST') {
       attempts.push(JSON.parse(String(init.body)))
       if (attempts.length === 1) {

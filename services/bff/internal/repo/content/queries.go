@@ -165,19 +165,21 @@ func revision(a *pb.Article) (models.MaterialRevision, error) {
 		return models.MaterialRevision{}, e
 	}
 	states := map[pb.ReviewStatus]string{pb.ReviewStatus_REVIEW_STATUS_DRAFT: "draft", pb.ReviewStatus_REVIEW_STATUS_UNDER_REVIEW: "under_review", pb.ReviewStatus_REVIEW_STATUS_APPROVED: "approved", pb.ReviewStatus_REVIEW_STATUS_PUBLISHED: "published"}
+	states[pb.ReviewStatus_REVIEW_STATUS_REJECTED] = "rejected"
 	state, ok := states[a.GetStatus()]
 	if !ok || v == 0 || a.Content == nil {
 		return models.MaterialRevision{}, unavailable()
 	}
 	r := models.MaterialRevision{MaterialID: a.Reference.ArticleId, Version: v, Status: state, Content: body(a.Content), AuthorID: a.AuthorId, ReviewedAt: instant(a.ReviewedAt), PublishedAt: instant(a.PublishedAt), UpdatedAt: instant(a.UpdatedAt)}
+	r.RejectionReason = a.GetRejectionReason()
 	if a.Reviewer != nil {
 		r.Reviewer = &models.MaterialReviewer{SubjectID: a.Reviewer.SubjectId, DisplayName: a.Reviewer.DisplayName}
 	}
 	return r, nil
 }
-func (c *Client) AuthorContent(ctx context.Context, l *service.Login, author string, w models.Window) (any, error) {
+func (c *Client) AuthorContent(ctx context.Context, l *service.Login, author string, w models.Window, filter models.AuthorContentFilter) (any, error) {
 	ctx, req := private(ctx, l)
-	page, err := c.rpc.ListAuthorContent(ctx, &api.AuthorContentRequest{Context: req, AuthorId: author, Limit: uint32(w.Limit), Offset: uint64(w.Offset)})
+	page, err := c.rpc.ListAuthorContent(ctx, &api.AuthorContentRequest{Context: req, AuthorId: author, Limit: uint32(w.Limit), Offset: uint64(w.Offset), EditorialOnly: filter.EditorialOnly, Status: filter.Status})
 	if err != nil {
 		return nil, readError(err)
 	}
@@ -252,7 +254,7 @@ func protobufBody(b models.ContentBody) *pb.ArticleBody {
 	}
 	return r
 }
-func (c *Client) Send(ctx context.Context, l *service.Login, key, action, id string, v int, b models.ContentBody) (service.OperationKey, error) {
+func (c *Client) Send(ctx context.Context, l *service.Login, key, action, id string, v int, b models.ContentBody, reason string) (service.OperationKey, error) {
 	role := "admin"
 	if action == "create" || action == "update" || action == "submit" {
 		role = "editor"
@@ -301,6 +303,8 @@ func (c *Client) Send(ctx context.Context, l *service.Login, key, action, id str
 		cmd.Payload = &commands.ContentCommand_SubmitForReview{SubmitForReview: &commands.SubmitArticleForReview{ExpectedArticle: ref}}
 	case "approve":
 		cmd.Payload = &commands.ContentCommand_Approve{Approve: &commands.ApproveArticle{ExpectedArticle: ref}}
+	case "reject":
+		cmd.Payload = &commands.ContentCommand_Reject{Reject: &commands.RejectArticle{ExpectedArticle: ref, Reason: reason}}
 	case "publish":
 		cmd.Payload = &commands.ContentCommand_Publish{Publish: &commands.PublishArticle{ExpectedArticle: ref}}
 	case "unpublish":

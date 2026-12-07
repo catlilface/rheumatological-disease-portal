@@ -15,7 +15,8 @@ from .domain import KINDS, REVIEWER_LABEL, OperationReservation, Receipt, Reject
 from .storage import ContentStore
 
 ACTIONS = {'create': 'createArticle', 'update': 'updateArticle', 'submit_for_review': 'submitArticleForReview',
-           'approve': 'approveArticle', 'publish': 'publishArticle', 'unpublish': 'unpublishArticle', 'delete': 'deleteArticle'}
+           'approve': 'approveArticle', 'publish': 'publishArticle', 'unpublish': 'unpublishArticle',
+           'delete': 'deleteArticle', 'reject': 'rejectArticle'}
 TRANSITIONS = {'submit_for_review': ('draft', 'under_review'), 'approve': ('under_review', 'approved'),
                'publish': ('approved', 'published'), 'unpublish': ('published', 'draft')}
 SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*\Z')
@@ -210,9 +211,18 @@ class ContentWorkflow:
         if action == 'update':
             body = normalize_body(request.content, current)
             return replace(revision, body=body.SerializeToString(deterministic=True), status='draft',
-                           reviewer_id=None, reviewed_at=None, published_at=None)
+                           reviewer_id=None, reviewed_at=None, published_at=None, rejection_reason='')
         if action == 'delete':
-            return replace(revision, status='archived', published_at=None)
+            return replace(revision, status='archived', published_at=None, rejection_reason='')
+        if action == 'reject':
+            if current.status != 'under_review':
+                raise Rejected('INVALID_TRANSITION')
+            reason = request.reason.strip()
+            if not reason or len(reason) > 2000 or '\x00' in reason:
+                raise Rejected('INVALID_REJECTION_REASON')
+            return replace(revision, status='rejected', reviewer_id=info.actor.subject_id,
+                           reviewed_at=now, reviewer_name=REVIEWER_LABEL, published_at=None,
+                           rejection_reason=reason)
         before, after = TRANSITIONS[action]
         if current.status != before:
             raise Rejected('INVALID_TRANSITION')

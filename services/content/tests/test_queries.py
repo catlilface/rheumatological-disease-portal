@@ -75,6 +75,28 @@ class PublicQueries(unittest.TestCase):
         self.workflow.execute(command('delete', route, 2, actor=ADMIN))
         self.assertTrue({article, route}.isdisjoint(entries()))
 
+    def test_editorial_author_filter_counts_all_matching_revisions_before_pagination(self):
+        from .test_workflow import EDITOR
+        baseline = self.queries.author_content(EDITOR, 1, 0, editorial_only=True, status='under_review')['total']
+        draft, _ = self.material(published=False)
+        reviewed, _ = self.material(published=False)
+        route, _ = self.material(published=False, kind=content.MATERIAL_KIND_DOCTOR_ROUTE, section='')
+        for mid in (reviewed, route):
+            self.workflow.execute(command('submit_for_review', mid, 1))
+        rejected = command('reject', reviewed, 2, actor=ADMIN)
+        rejected.reject.reason = 'Уточните ссылки.'
+        self.workflow.execute(rejected)
+        page = self.queries.author_content(EDITOR, 1, 0, editorial_only=True, status='under_review')
+        self.assertEqual((page['total'], len(page['items'])), (baseline + 1, 1))
+        self.assertEqual(page['items'][0]['id'], route)
+        beyond = self.queries.author_content(EDITOR, 1, int(page['total']), editorial_only=True, status='under_review')
+        self.assertEqual((beyond['total'], len(beyond['items'])), (baseline + 1, 0))
+        rejection = self.queries.author_content(EDITOR, 100, 0, editorial_only=True, status='rejected')['items'][0]
+        self.assertEqual((rejection['id'], rejection['version'], rejection['rejection_reason']), (reviewed, 3, 'Уточните ссылки.'))
+        self.assertTrue(rejection['updated_at'])
+        self.assertEqual(self.queries.author_content(ADMIN, 100, 0, editorial_only=True)['total'], 0)
+        self.assertNotIn(draft, [row['id'] for row in page['items']])
+
     def test_default_doctor_route_selects_latest_current_publication_without_canonical_slug(self):
         older, older_slug = self.material(kind=content.MATERIAL_KIND_DOCTOR_ROUTE, section='')
         self.addCleanup(self.workflow.execute, command('unpublish', older, 4, actor=ADMIN))

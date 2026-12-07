@@ -275,6 +275,67 @@ func contentHTTPHelpers(t *testing.T, api http.Handler) (httpRequest, func(*http
 	return request, expect, signin, pollState
 }
 
+func TestContentHTTPSelfListRejectionAndResubmission(t *testing.T) {
+	api, _ := liveContentAPI(t)
+	request, expect, signin, pollState := contentHTTPHelpers(t, api)
+	editor, admin := signin("editor"), signin("admin")
+	slug := "rejection-" + uuid.Must(uuid.NewV7()).String()
+	body := models.ContentBody{Kind: "article", Slug: slug, EditorialCode: slug, SourceVersion: "1", Section: "diseases", Title: "Rejection workflow", Summary: "Summary", BodyMarkdown: "Body", TemplateVersion: "1", Sources: []models.Source{{Title: "Source", URL: "https://example.org/source"}}}
+	encoded, _ := json.Marshal(body)
+	w := request("POST", "/content/materials", `{"content":`+string(encoded)+`}`, uuid.NewString(), editor)
+	expect(w, 202)
+	op := pollState(w.Header().Get("Location"), editor, "succeeded")
+	id := op.Resources[0].ID
+	path := "/content/materials/" + id
+	expect(request("GET", "/content/materials", "", "", nil), 401)
+	expect(request("GET", "/content/materials", "", "", admin), 403)
+	expect(request("GET", "/content/materials?status=unknown", "", "", editor), 422)
+	w = request("POST", path+"/submissions", `{"expected_version":1}`, uuid.NewString(), editor)
+	expect(w, 202)
+	pollState(w.Header().Get("Location"), editor, "succeeded")
+	rejection := `{"expected_version":2,"reason":"Уточните источники."}`
+	expect(request("POST", path+"/rejections", rejection, uuid.NewString(), editor), 403)
+	expect(request("POST", path+"/rejections", `{"expected_version":2,"reason":"   "}`, uuid.NewString(), admin), 422)
+	w = request("POST", path+"/rejections", rejection, uuid.NewString(), admin)
+	expect(w, 202)
+	pollState(w.Header().Get("Location"), admin, "succeeded")
+	w = request("GET", "/content/materials?status=rejected&limit=1", "", "", editor)
+	expect(w, 200)
+	var page map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if err := contentHTTPContract(t, "MyMaterialPage").Validate(page); err != nil {
+		t.Fatalf("self list contract: %v", err)
+	}
+	items := page["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["id"] != id || items[0].(map[string]any)["rejection_reason"] != "Уточните источники." {
+		t.Fatalf("lost current rejected material: %s", w.Body)
+	}
+	if w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("private list may be cached")
+	}
+	expect(request("GET", "/knowledge-base/articles/"+slug, "", "", nil), 404)
+	w = request("GET", path+"/versions/2", "", "", editor)
+	expect(w, 200)
+	var old models.MaterialRevision
+	if err := json.Unmarshal(w.Body.Bytes(), &old); err != nil || old.Status != "under_review" || old.RejectionReason != "" {
+		t.Fatal("rejection overwrote history")
+	}
+	w = request("PUT", path, `{"expected_version":3,"content":`+string(encoded)+`}`, uuid.NewString(), editor)
+	expect(w, 202)
+	pollState(w.Header().Get("Location"), editor, "succeeded")
+	w = request("POST", path+"/submissions", `{"expected_version":4}`, uuid.NewString(), editor)
+	expect(w, 202)
+	pollState(w.Header().Get("Location"), editor, "succeeded")
+	w = request("GET", path, "", "", editor)
+	expect(w, 200)
+	var current models.MaterialRevision
+	if err := json.Unmarshal(w.Body.Bytes(), &current); err != nil || current.Status != "under_review" || current.RejectionReason != "" || current.Version != 5 {
+		t.Fatalf("resubmission failed: %s", w.Body)
+	}
+}
+
 func TestContentHTTPFlow(t *testing.T) {
 	api, reads := liveContentAPI(t)
 	revisionContract := contentHTTPContract(t, "MaterialRevision")

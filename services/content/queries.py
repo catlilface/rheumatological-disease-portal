@@ -7,7 +7,7 @@ from hashlib import sha256
 import grpc
 from contracts.common.v1 import content_pb2 as content
 from contracts.grpc.v1 import content_pb2 as api
-from .domain import StoredOperation
+from .domain import STATES, StoredOperation
 from .workflow import MAX_VERSION, uuid7_string
 
 
@@ -77,29 +77,41 @@ class ContentQueries:
             self.cache.put(key, snapshot)
         return article
 
-    def author_content(self, author, limit, offset):
+    def author_content(self, author, limit, offset, *, editorial_only=False, status=None):
         from google.protobuf.struct_pb2 import Struct
         if not 1 <= limit <= 100 or not 0 <= offset <= MAX_VERSION:
             invalid()
+        if status is not None and (not editorial_only or status not in STATES):
+            invalid()
         # Only editorial revisions and community text; no patient or session projections.
-        rows = '''SELECT m.id,m.kind,v.title,v.summary AS body,v.status,NULL::uuid AS topic_id FROM materials m
+        rows = '''SELECT m.id,m.kind,v.title,v.summary AS body,v.status,NULL::uuid AS topic_id,
+          v.version,v.updated_at,v.rejection_reason FROM materials m
           JOIN material_versions v ON v.material_id=m.id AND v.version=m.current_version
           JOIN material_versions first ON first.material_id=m.id AND first.version=1
-          WHERE first.author_id=%s AND m.deleted_at IS NULL
-          UNION ALL SELECT msg.id,CASE WHEN msg.parent IS NULL THEN 'topic' ELSE 'comment' END,
+          WHERE first.author_id=%s AND m.deleted_at IS NULL'''
+        params = [author]
+        if status is not None:
+            rows += ' AND v.status=%s'
+            params.append(status)
+        if not editorial_only:
+            rows += ''' UNION ALL SELECT msg.id,CASE WHEN msg.parent IS NULL THEN 'topic' ELSE 'comment' END,
           coalesce(msg.title,parent.title),msg.body,CASE WHEN msg.hidden OR parent.hidden THEN 'hidden'
           WHEN msg.published_at IS NOT NULL THEN 'published' WHEN c.decision='reject' THEN 'rejected' ELSE 'pending' END,
-          coalesce(msg.parent,msg.id)
+          coalesce(msg.parent,msg.id),NULL::bigint,NULL::timestamptz,NULL::text
           FROM community_messages msg LEFT JOIN community_messages parent ON parent.id=msg.parent
           LEFT JOIN community_cases c ON c.message_id=msg.id AND c.reason IS NULL WHERE msg.author=%s'''
+            params.append(author)
         with self.store.transaction() as tx:
             tx.cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
-            tx.cursor.execute('SELECT count(*) FROM (' + rows + ') entries', (author,author))
+            tx.cursor.execute('SELECT count(*) FROM (' + rows + ') entries', tuple(params))
             total = tx.cursor.fetchone()[0]
-            tx.cursor.execute(rows + ' ORDER BY id DESC LIMIT %s OFFSET %s', (author,author,limit,offset))
+            order = 'updated_at DESC,id DESC' if editorial_only else 'id DESC'
+            tx.cursor.execute(rows + ' ORDER BY ' + order + ' LIMIT %s OFFSET %s', (*params,limit,offset))
             items = [dict(id=str(mid),kind=kind,title=title,body=body,status=status,
-                          **({'topic_id': str(topic)} if topic else {}))
-                     for mid,kind,title,body,status,topic in tx.cursor.fetchall()]
+                          **({'topic_id': str(topic)} if topic else {}),
+                          **(dict(version=version, updated_at=updated.isoformat(), rejection_reason=reason)
+                             if editorial_only else {}))
+                     for mid,kind,title,body,status,topic,version,updated,reason in tx.cursor.fetchall()]
         result = Struct()
         result.update(dict(items=items,total=total,limit=limit,offset=offset))
         return result

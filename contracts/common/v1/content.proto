@@ -12,6 +12,7 @@ enum ReviewStatus {
   REVIEW_STATUS_UNDER_REVIEW = 2;
   REVIEW_STATUS_APPROVED = 3;
   REVIEW_STATUS_PUBLISHED = 4;
+  REVIEW_STATUS_REJECTED = 5;
 }
 
 enum MaterialKind {
@@ -66,6 +67,8 @@ message Article {
   google.protobuf.Timestamp published_at = 6;
   google.protobuf.Timestamp updated_at = 7;
   google.protobuf.Timestamp reviewed_at = 8;
+  // Present only on a rejected revision; the reviewer/time identify the decision.
+  string rejection_reason = 9;
 }
 
 message ArticleSummary {

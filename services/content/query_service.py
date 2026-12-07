@@ -116,8 +116,11 @@ class Content(rpc.ContentQueryServiceServicer):
         from .queries import invalid
         if not uuid7_string(request.author_id):
             invalid()
-        self.authorize(request, context, token, 'listAuthorContent', 'author_content', request.author_id)
-        return self.queries.author_content(request.author_id, request.limit, request.offset)
+        self.authorize(request, context, token, 'listAuthorContent', 'author_content', request.author_id,
+                       owner=request.author_id)
+        return self.queries.author_content(request.author_id, request.limit, request.offset,
+                                          editorial_only=request.editorial_only,
+                                          status=request.status if request.HasField('status') else None)
 
     @endpoint
     def ListReviewQueue(self, request, context):

@@ -14,7 +14,7 @@ class ContentPolicy(unittest.TestCase):
     def test_roles_separate_authoring_from_publication_for_both_material_kinds(self):
         expected = {
             'createArticle': {3}, 'updateArticle': {3}, 'submitArticleForReview': {3},
-            'approveArticle': {2}, 'publishArticle': {2}, 'unpublishArticle': {2}, 'deleteArticle': {2},
+            'approveArticle': {2}, 'publishArticle': {2}, 'unpublishArticle': {2}, 'deleteArticle': {2}, 'rejectArticle': {2},
             'getArticle': {2, 3}, 'getCurrentArticle': {2, 3},
         }
         for kind in ('knowledge_article', 'doctor_route'):
@@ -41,6 +41,15 @@ class ContentPolicy(unittest.TestCase):
             self.assertEqual(can_access(p, 'getOperation', 'content_operation', 'op', 'actor'), role in (2, 3))
             self.assertFalse(can_access(p, 'getOperation', 'content_operation', 'op', 'other'))
             self.assertFalse(can_access(p, 'publishArticle', 'content_operation', 'op', 'actor'))
+
+    def test_editors_can_list_only_their_own_content_and_admins_can_list_any_author(self):
+        for role in (None, 1, 2, 3):
+            p = self.principal(role)
+            self.assertEqual(can_access(p, 'listAuthorContent', 'author_content', 'actor', 'actor'), role in (2, 3))
+            self.assertEqual(can_access(p, 'listAuthorContent', 'author_content', 'other', 'other'), role == 2)
+        editor = self.principal(3)
+        editor.publication_restriction.active = True
+        self.assertTrue(can_access(editor, 'listAuthorContent', 'author_content', 'actor', 'actor'))
 
     def test_unknown_roles_actions_and_malformed_principals_fail_closed(self):
         for roles, guest in (([], False), ([99], False), ([2, 3], False), ([2], True)):

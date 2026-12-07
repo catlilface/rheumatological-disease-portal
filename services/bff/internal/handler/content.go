@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"portal/bff/internal/models"
+	"slices"
 )
 
 func (a *API) Content(content Publications) {
@@ -56,7 +57,17 @@ func (a *API) Editorial(editor ContentEditor) {
 		if editor == nil {
 			return nil, contentUnavailable()
 		}
-		return editor.AuthorContent(c.ctx, c.login, c.id("author_id"), c.window)
+		return editor.AuthorContent(c.ctx, c.login, c.id("author_id"), c.window, models.AuthorContentFilter{})
+	})
+	a.on("listMyMaterials", current, func(c *call) (any, error) {
+		c.header.Set("Cache-Control", "no-store")
+		if !slices.Equal(c.login.Roles, []string{"editor"}) {
+			return nil, models.Fail(models.Forbidden, "EDITORIAL_ROLE_REQUIRED")
+		}
+		if editor == nil {
+			return nil, contentUnavailable()
+		}
+		return editor.AuthorContent(c.ctx, c.login, c.actor.ID, c.window, models.AuthorContentFilter{EditorialOnly: true, Status: c.optional("status")})
 	})
 	a.on("listReviewQueue", current, func(c *call) (any, error) {
 		c.header.Set("Cache-Control", "no-store")
@@ -82,14 +93,15 @@ func (a *API) Editorial(editor ContentEditor) {
 	type input struct {
 		ExpectedVersion int                `json:"expected_version"`
 		Content         models.ContentBody `json:"content"`
+		Reason          string             `json:"reason"`
 	}
-	for id, action := range map[string]string{"createMaterial": "create", "updateMaterial": "update", "submitMaterial": "submit", "approveMaterial": "approve", "publishMaterial": "publish", "unpublishMaterial": "unpublish", "deleteMaterial": "delete"} {
+	for id, action := range map[string]string{"createMaterial": "create", "updateMaterial": "update", "submitMaterial": "submit", "approveMaterial": "approve", "publishMaterial": "publish", "unpublishMaterial": "unpublish", "deleteMaterial": "delete", "rejectMaterial": "reject"} {
 		a.on(id, current, bind(func(c *call, x input) (any, error) {
 			c.header.Set("Cache-Control", "no-store")
 			if editor == nil {
 				return nil, contentUnavailable()
 			}
-			return c.receipt(editor.Send(c.ctx, c.login, c.id(idempotencyHeader), action, c.id("material_id"), x.ExpectedVersion, x.Content))
+			return c.receipt(editor.Send(c.ctx, c.login, c.id(idempotencyHeader), action, c.id("material_id"), x.ExpectedVersion, x.Content, x.Reason))
 		}))
 	}
 }

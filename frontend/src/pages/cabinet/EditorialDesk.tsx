@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { bff, BffError, type Command } from '@shared/api/client'
 import type {
   EditorialTransition,
-  MaterialRevision,
   Operation,
   PublicationRestriction,
 } from '@shared/api/contracts'
@@ -19,19 +18,16 @@ import {
 } from '@shared/ui/Workspace'
 import { newMaterialRoute } from '@shared/routes'
 import { MaterialForm } from './MaterialForm'
+import { MyMaterials } from './MyMaterials'
+import { RejectMaterial } from './RejectMaterial'
+import {
+  materialStates as states,
+  materialStatusTone as statusTone,
+} from './materialStatus'
 
-const states = {
-  draft: 'Черновик',
-  under_review: 'На проверке',
-  approved: 'Одобрен',
-  published: 'Опубликован',
-}
 type Selection = { id: string; version?: number }
 type Role = 'editor' | 'admin'
 type Apply = (task: Command<Operation>, deleted?: boolean) => void
-type RecentMaterial = Pick<MaterialRevision, 'material_id' | 'status'> & {
-  title: string
-}
 
 function materialId(op: Operation) {
   const ref = op.resources.find(
@@ -43,35 +39,18 @@ function materialId(op: Operation) {
   return ref.resource_id
 }
 
-function statusTone(status: MaterialRevision['status']) {
-  if (status === 'published') return 'positive'
-  if (status === 'under_review') return 'attention'
-  return 'neutral'
-}
-
-function readRecent(key: string): RecentMaterial[] {
-  try {
-    const stored = JSON.parse(sessionStorage.getItem(key) ?? '[]')
-    return Array.isArray(stored) ? stored : []
-  } catch {
-    return []
-  }
-}
-
 function ExistingMaterial({
   session,
   role,
   selection,
   apply,
   readOnly,
-  remember,
 }: {
   session: string
   role: Role
   selection: Selection
   apply: Apply
   readOnly: boolean
-  remember?: (material: RecentMaterial) => void
 }) {
   const { state, reload } = useBffQuery(
     useCallback(
@@ -80,17 +59,12 @@ function ExistingMaterial({
       [session, selection],
     ),
   )
-  useEffect(() => {
-    if (state.status !== 'success' || selection.version !== undefined) return
-    const { material_id, status, content } = state.data
-    remember?.({ material_id, status, title: content.title })
-  }, [remember, selection.version, state])
   if (state.status !== 'success')
     return <RequestStatus {...state} onRetry={reload} />
   const r = state.data
   const content = r.content
-  const transition = (name: EditorialTransition) =>
-    apply(bff.transitionMaterial(session, r, name), name === 'delete')
+  const transition = (name: EditorialTransition, reason?: string) =>
+    apply(bff.transitionMaterial(session, r, name, reason), name === 'delete')
   return (
     <section className="work-panel" data-reveal>
       <header className="work-panel__head">
@@ -105,6 +79,11 @@ function ExistingMaterial({
           {states[r.status]}
         </StatusBadge>
       </header>
+      {r.status === 'rejected' && r.rejection_reason && (
+        <p>
+          <strong>Причина отклонения:</strong> {r.rejection_reason}
+        </p>
+      )}
       {selection.version !== undefined || role === 'admin' || readOnly ? (
         <>
           <p>{content.summary}</p>
@@ -134,9 +113,14 @@ function ExistingMaterial({
         role === 'admin' && (
           <>
             {r.status === 'under_review' && (
-              <button type="button" onClick={() => transition('approvals')}>
-                Одобрить
-              </button>
+              <>
+                <button type="button" onClick={() => transition('approvals')}>
+                  Одобрить
+                </button>
+                <RejectMaterial
+                  reject={(reason) => transition('rejections', reason)}
+                />
+              </>
             )}
             {r.status === 'approved' && (
               <button type="button" onClick={() => transition('publications')}>
@@ -281,29 +265,9 @@ export function EditorialDesk({
         }
       : null
   }, [params])
-  const recentKey = 'portal.recent-materials.' + session
-  const [recent, setRecent] = useState(() =>
-    role === 'editor' ? readRecent(recentKey) : [],
-  )
   const [deleted, setDeleted] = useState(false)
   const [queueVersion, refreshQueue] = useState(0)
   const action = useBffCommand<void>()
-  const remember = useCallback((material: RecentMaterial) => {
-    setRecent((items) =>
-      [
-        material,
-        ...items.filter((item) => item.material_id !== material.material_id),
-      ].slice(0, 8),
-    )
-  }, [])
-  useEffect(() => {
-    if (role !== 'editor') return
-    try {
-      sessionStorage.setItem(recentKey, JSON.stringify(recent))
-    } catch {
-      // The list remains usable when session storage is disabled.
-    }
-  }, [recent, recentKey, role])
   function select(next: Selection | null) {
     const query = new URLSearchParams(params)
     if (next) query.set('material', next.id)
@@ -362,37 +326,16 @@ export function EditorialDesk({
           />
         )}
         {role === 'editor' && (
-          <section className="work-panel" aria-label="Недавние материалы">
-            <h3>Недавние материалы</h3>
-            {recent.length ? (
-              <ul className="work-list">
-                {recent.map((item) => (
-                  <li
-                    className="work-list__row work-panel__head"
-                    key={item.material_id}
-                  >
-                    <button
-                      className="work-quiet-button"
-                      type="button"
-                      onClick={() => {
-                        action.reset()
-                        select({ id: item.material_id })
-                      }}
-                    >
-                      {item.title}
-                    </button>
-                    <StatusBadge tone={statusTone(item.status)}>
-                      {states[item.status]}
-                    </StatusBadge>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState>
-                Здесь появятся материалы, открытые в этой сессии.
-              </EmptyState>
-            )}
-          </section>
+          <MyMaterials
+            session={session}
+            revision={queueVersion}
+            open={(id) => {
+              action.reset()
+              setDeleted(false)
+              refreshQueue((value) => value + 1)
+              select({ id })
+            }}
+          />
         )}
         <form
           className="work-panel work-form-grid editorial-lookup"
@@ -434,7 +377,6 @@ export function EditorialDesk({
               selection={selection}
               apply={apply}
               readOnly={restricted}
-              remember={role === 'editor' ? remember : undefined}
             />
           </div>
         )}

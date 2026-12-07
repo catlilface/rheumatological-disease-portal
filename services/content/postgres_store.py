@@ -114,7 +114,7 @@ class _PostgresTransaction:
                             article.reviewer.subject_id if article.HasField('reviewer') else None,
                             article.reviewed_at.ToDatetime(UTC) if article.HasField('reviewed_at') else None,
                             article.published_at.ToDatetime(UTC) if article.HasField('published_at') else None,
-                            article.reviewer.display_name)
+                            article.reviewer.display_name, article.rejection_reason)
         # Preserve pre-003 rows without inventing publication dates or original
         # source/template versions. Complete new snapshots replace no old rows.
         # An absent source_version stays unknown on the wire; the HTTP read
@@ -156,12 +156,13 @@ class _PostgresTransaction:
             snapshot = revision.to_article().SerializeToString(deterministic=True)
             row = self._one('''INSERT INTO material_versions
                 (material_id,version,title,summary,body_markdown,disease_tag,author_id,reviewer_id,
-                 reviewed_at,status,slug,snapshot,updated_at,published_at,section,reviewer_display_name)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
+                 reviewed_at,status,slug,snapshot,updated_at,published_at,section,reviewer_display_name,rejection_reason)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
                             (mid, revision.version, body.title, body.summary, body.body_markdown, body.disease_tag or None,
                              UUID(revision.author_id), UUID(revision.reviewer_id) if revision.reviewer_id else None,
                              revision.reviewed_at, revision.status, body.slug, snapshot, revision.updated_at,
-                             revision.published_at, body.section, revision.reviewer_name if revision.reviewer_id else None))
+                             revision.published_at, body.section, revision.reviewer_name if revision.reviewer_id else None,
+                             revision.rejection_reason))
             for ordinal, source in enumerate(body.sources):
                 self.cursor.execute('INSERT INTO material_sources(version_id,ordinal,title,url) VALUES (%s,%s,%s,%s)',
                                     (row[0], ordinal, source.title, source.url))

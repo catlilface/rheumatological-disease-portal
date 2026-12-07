@@ -26,7 +26,7 @@ const (
 // Owner: Content. Author/reviewer identity comes from metadata.actor and IAM,
 // never from fields claiming approval. Exactly one payload is required.
 // The lifecycle applies to both kinds; IDs/versions refer to materials.
-// editor: create/update/submit; admin: approve/publish/unpublish/delete.
+// editor: create/update/submit; admin: approve/reject/publish/unpublish/delete.
 type ContentCommand struct {
 	state    protoimpl.MessageState    `protogen:"open.v1"`
 	Metadata *commonv1.CommandMetadata `protobuf:"bytes,1,opt,name=metadata,proto3" json:"metadata,omitempty"`
@@ -41,6 +41,7 @@ type ContentCommand struct {
 	//	*ContentCommand_Delete
 	//	*ContentCommand_Community
 	//	*ContentCommand_SiteChange
+	//	*ContentCommand_Reject
 	Payload       isContentCommand_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -171,6 +172,15 @@ func (x *ContentCommand) GetSiteChange() *SiteChange {
 	return nil
 }
 
+func (x *ContentCommand) GetReject() *RejectArticle {
+	if x != nil {
+		if x, ok := x.Payload.(*ContentCommand_Reject); ok {
+			return x.Reject
+		}
+	}
+	return nil
+}
+
 type isContentCommand_Payload interface {
 	isContentCommand_Payload()
 }
@@ -211,6 +221,10 @@ type ContentCommand_SiteChange struct {
 	SiteChange *SiteChange `protobuf:"bytes,10,opt,name=site_change,json=siteChange,proto3,oneof"`
 }
 
+type ContentCommand_Reject struct {
+	Reject *RejectArticle `protobuf:"bytes,11,opt,name=reject,proto3,oneof"`
+}
+
 func (*ContentCommand_Create) isContentCommand_Payload() {}
 
 func (*ContentCommand_Update) isContentCommand_Payload() {}
@@ -228,6 +242,8 @@ func (*ContentCommand_Delete) isContentCommand_Payload() {}
 func (*ContentCommand_Community) isContentCommand_Payload() {}
 
 func (*ContentCommand_SiteChange) isContentCommand_Payload() {}
+
+func (*ContentCommand_Reject) isContentCommand_Payload() {}
 
 // Routes are OpenAPI operation IDs. Target is the path or flag target, never an actor.
 type SiteChange struct {
@@ -732,11 +748,64 @@ func (x *DeleteArticle) GetExpectedArticle() *contentv1.ArticleReference {
 	return nil
 }
 
+// UNDER_REVIEW -> REJECTED. Admin decision; editing creates a new DRAFT.
+type RejectArticle struct {
+	state           protoimpl.MessageState      `protogen:"open.v1"`
+	ExpectedArticle *contentv1.ArticleReference `protobuf:"bytes,1,opt,name=expected_article,json=expectedArticle,proto3" json:"expected_article,omitempty"`
+	Reason          string                      `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RejectArticle) Reset() {
+	*x = RejectArticle{}
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RejectArticle) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RejectArticle) ProtoMessage() {}
+
+func (x *RejectArticle) ProtoReflect() protoreflect.Message {
+	mi := &file_contracts_commands_v1_content_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RejectArticle.ProtoReflect.Descriptor instead.
+func (*RejectArticle) Descriptor() ([]byte, []int) {
+	return file_contracts_commands_v1_content_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *RejectArticle) GetExpectedArticle() *contentv1.ArticleReference {
+	if x != nil {
+		return x.ExpectedArticle
+	}
+	return nil
+}
+
+func (x *RejectArticle) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 var File_contracts_commands_v1_content_proto protoreflect.FileDescriptor
 
 const file_contracts_commands_v1_content_proto_rawDesc = "" +
 	"\n" +
-	"#contracts/commands/v1/content.proto\x12\x1arheuma.content.commands.v1\x1a!contracts/common/v1/content.proto\x1a\"contracts/common/v1/metadata.proto\"\x83\x06\n" +
+	"#contracts/commands/v1/content.proto\x12\x1arheuma.content.commands.v1\x1a!contracts/common/v1/content.proto\x1a\"contracts/common/v1/metadata.proto\"\xc8\x06\n" +
 	"\x0eContentCommand\x12=\n" +
 	"\bmetadata\x18\x01 \x01(\v2!.rheuma.common.v1.CommandMetadataR\bmetadata\x12C\n" +
 	"\x06create\x18\x02 \x01(\v2).rheuma.content.commands.v1.CreateArticleH\x00R\x06create\x12C\n" +
@@ -749,7 +818,8 @@ const file_contracts_commands_v1_content_proto_rawDesc = "" +
 	"\tcommunity\x18\t \x01(\v2-.rheuma.content.commands.v1.CommunityMutationH\x00R\tcommunity\x12I\n" +
 	"\vsite_change\x18\n" +
 	" \x01(\v2&.rheuma.content.commands.v1.SiteChangeH\x00R\n" +
-	"siteChangeB\t\n" +
+	"siteChange\x12C\n" +
+	"\x06reject\x18\v \x01(\v2).rheuma.content.commands.v1.RejectArticleH\x00R\x06rejectB\t\n" +
 	"\apayload\"c\n" +
 	"\n" +
 	"SiteChange\x12\x14\n" +
@@ -784,7 +854,10 @@ const file_contracts_commands_v1_content_proto_rawDesc = "" +
 	"\x10UnpublishArticle\x12N\n" +
 	"\x10expected_article\x18\x01 \x01(\v2#.rheuma.content.v1.ArticleReferenceR\x0fexpectedArticle\"_\n" +
 	"\rDeleteArticle\x12N\n" +
-	"\x10expected_article\x18\x01 \x01(\v2#.rheuma.content.v1.ArticleReferenceR\x0fexpectedArticleB+Z)portal/bff/internal/gen/contentcommandsv1b\x06proto3"
+	"\x10expected_article\x18\x01 \x01(\v2#.rheuma.content.v1.ArticleReferenceR\x0fexpectedArticle\"w\n" +
+	"\rRejectArticle\x12N\n" +
+	"\x10expected_article\x18\x01 \x01(\v2#.rheuma.content.v1.ArticleReferenceR\x0fexpectedArticle\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reasonB+Z)portal/bff/internal/gen/contentcommandsv1b\x06proto3"
 
 var (
 	file_contracts_commands_v1_content_proto_rawDescOnce sync.Once
@@ -798,7 +871,7 @@ func file_contracts_commands_v1_content_proto_rawDescGZIP() []byte {
 	return file_contracts_commands_v1_content_proto_rawDescData
 }
 
-var file_contracts_commands_v1_content_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_contracts_commands_v1_content_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_contracts_commands_v1_content_proto_goTypes = []any{
 	(*ContentCommand)(nil),             // 0: rheuma.content.commands.v1.ContentCommand
 	(*SiteChange)(nil),                 // 1: rheuma.content.commands.v1.SiteChange
@@ -810,12 +883,13 @@ var file_contracts_commands_v1_content_proto_goTypes = []any{
 	(*PublishArticle)(nil),             // 7: rheuma.content.commands.v1.PublishArticle
 	(*UnpublishArticle)(nil),           // 8: rheuma.content.commands.v1.UnpublishArticle
 	(*DeleteArticle)(nil),              // 9: rheuma.content.commands.v1.DeleteArticle
-	(*commonv1.CommandMetadata)(nil),   // 10: rheuma.common.v1.CommandMetadata
-	(*contentv1.ArticleBody)(nil),      // 11: rheuma.content.v1.ArticleBody
-	(*contentv1.ArticleReference)(nil), // 12: rheuma.content.v1.ArticleReference
+	(*RejectArticle)(nil),              // 10: rheuma.content.commands.v1.RejectArticle
+	(*commonv1.CommandMetadata)(nil),   // 11: rheuma.common.v1.CommandMetadata
+	(*contentv1.ArticleBody)(nil),      // 12: rheuma.content.v1.ArticleBody
+	(*contentv1.ArticleReference)(nil), // 13: rheuma.content.v1.ArticleReference
 }
 var file_contracts_commands_v1_content_proto_depIdxs = []int32{
-	10, // 0: rheuma.content.commands.v1.ContentCommand.metadata:type_name -> rheuma.common.v1.CommandMetadata
+	11, // 0: rheuma.content.commands.v1.ContentCommand.metadata:type_name -> rheuma.common.v1.CommandMetadata
 	3,  // 1: rheuma.content.commands.v1.ContentCommand.create:type_name -> rheuma.content.commands.v1.CreateArticle
 	4,  // 2: rheuma.content.commands.v1.ContentCommand.update:type_name -> rheuma.content.commands.v1.UpdateArticle
 	5,  // 3: rheuma.content.commands.v1.ContentCommand.submit_for_review:type_name -> rheuma.content.commands.v1.SubmitArticleForReview
@@ -825,19 +899,21 @@ var file_contracts_commands_v1_content_proto_depIdxs = []int32{
 	9,  // 7: rheuma.content.commands.v1.ContentCommand.delete:type_name -> rheuma.content.commands.v1.DeleteArticle
 	2,  // 8: rheuma.content.commands.v1.ContentCommand.community:type_name -> rheuma.content.commands.v1.CommunityMutation
 	1,  // 9: rheuma.content.commands.v1.ContentCommand.site_change:type_name -> rheuma.content.commands.v1.SiteChange
-	11, // 10: rheuma.content.commands.v1.CreateArticle.content:type_name -> rheuma.content.v1.ArticleBody
-	12, // 11: rheuma.content.commands.v1.UpdateArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
-	11, // 12: rheuma.content.commands.v1.UpdateArticle.content:type_name -> rheuma.content.v1.ArticleBody
-	12, // 13: rheuma.content.commands.v1.SubmitArticleForReview.expected_article:type_name -> rheuma.content.v1.ArticleReference
-	12, // 14: rheuma.content.commands.v1.ApproveArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
-	12, // 15: rheuma.content.commands.v1.PublishArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
-	12, // 16: rheuma.content.commands.v1.UnpublishArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
-	12, // 17: rheuma.content.commands.v1.DeleteArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	10, // 10: rheuma.content.commands.v1.ContentCommand.reject:type_name -> rheuma.content.commands.v1.RejectArticle
+	12, // 11: rheuma.content.commands.v1.CreateArticle.content:type_name -> rheuma.content.v1.ArticleBody
+	13, // 12: rheuma.content.commands.v1.UpdateArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	12, // 13: rheuma.content.commands.v1.UpdateArticle.content:type_name -> rheuma.content.v1.ArticleBody
+	13, // 14: rheuma.content.commands.v1.SubmitArticleForReview.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	13, // 15: rheuma.content.commands.v1.ApproveArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	13, // 16: rheuma.content.commands.v1.PublishArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	13, // 17: rheuma.content.commands.v1.UnpublishArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	13, // 18: rheuma.content.commands.v1.DeleteArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	13, // 19: rheuma.content.commands.v1.RejectArticle.expected_article:type_name -> rheuma.content.v1.ArticleReference
+	20, // [20:20] is the sub-list for method output_type
+	20, // [20:20] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_contracts_commands_v1_content_proto_init() }
@@ -855,6 +931,7 @@ func file_contracts_commands_v1_content_proto_init() {
 		(*ContentCommand_Delete)(nil),
 		(*ContentCommand_Community)(nil),
 		(*ContentCommand_SiteChange)(nil),
+		(*ContentCommand_Reject)(nil),
 	}
 	file_contracts_commands_v1_content_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
@@ -863,7 +940,7 @@ func file_contracts_commands_v1_content_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_commands_v1_content_proto_rawDesc), len(file_contracts_commands_v1_content_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

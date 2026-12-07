@@ -50,6 +50,9 @@ message AuthorContentRequest {
   string author_id = 2;
   uint32 limit = 3;
   uint64 offset = 4;
+  // Reuse the author directory for editorial material lists, excluding community.
+  bool editorial_only = 5;
+  optional string status = 6;
 }
 message ReviewQueueRequest {
   rheuma.common.v1.RequestContext context = 1;
