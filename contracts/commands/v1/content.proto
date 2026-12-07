@@ -10,7 +10,7 @@ import "contracts/common/v1/metadata.proto";
 // Owner: Content. Author/reviewer identity comes from metadata.actor and IAM,
 // never from fields claiming approval. Exactly one payload is required.
 // The lifecycle applies to both kinds; IDs/versions refer to materials.
-// editor: create/update/submit; admin: approve/publish/unpublish/delete.
+// editor: create/update/submit; admin: approve/reject/publish/unpublish/delete.
 message ContentCommand {
   rheuma.common.v1.CommandMetadata metadata = 1;
   oneof payload {
@@ -23,6 +23,7 @@ message ContentCommand {
     DeleteArticle delete = 8;
     CommunityMutation community = 9;
     SiteChange site_change = 10;
+    RejectArticle reject = 11;
   }
 }
 
@@ -83,4 +84,10 @@ message UnpublishArticle {
 
 message DeleteArticle {
   rheuma.content.v1.ArticleReference expected_article = 1;
+}
+
+// UNDER_REVIEW -> REJECTED. Admin decision; editing creates a new DRAFT.
+message RejectArticle {
+  rheuma.content.v1.ArticleReference expected_article = 1;
+  string reason = 2;
 }

@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -34,8 +35,11 @@ function cabinet(
   role: string,
   handler: (path: string, init: RequestInit) => Response | Promise<Response>,
   isRestricted = () => false,
+  materials = () =>
+    Response.json({ items: [], total: 0, limit: 20, offset: 0 }),
 ) {
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (path.startsWith(base + '?')) return materials()
     if (path === '/api/v1/auth/session') {
       const active = isRestricted()
       return Response.json({
@@ -81,6 +85,179 @@ it('opens a pending revision from the admin queue without typing an ID', async (
   fireEvent.click(pending)
   expect(await screen.findByRole('button', { name: 'Одобрить' })).toBeEnabled()
   expect(screen.getByLabelText('ID материала')).toHaveValue('')
+})
+
+it('requires a rejection reason and waits for the Content outcome before showing rejection', async () => {
+  let rejected = false
+  let release!: () => void
+  const writes: unknown[] = []
+  cabinet('admin', async (path, init) => {
+    if (path === base + '/' + id)
+      return Response.json({
+        material_id: id,
+        version: rejected ? 3 : 2,
+        status: rejected ? 'rejected' : 'under_review',
+        rejection_reason: rejected ? 'Уточните источники.' : '',
+        content: body,
+      })
+    if (path === base + '/' + id + '/rejections') {
+      writes.push(JSON.parse(String(init.body)))
+      return Response.json(
+        { operation_id: op, status_url: status },
+        { status: 202 },
+      )
+    }
+    if (path === status) {
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      rejected = true
+      return Response.json({
+        operation_id: op,
+        state: 'succeeded',
+        resources: [
+          { resource_type: 'knowledge_article', resource_id: id, version: 3 },
+        ],
+      })
+    }
+    if (path.includes('/review-queue'))
+      return Response.json({ items: [], total: 0, limit: 20, offset: 0 })
+    throw new Error('Unexpected ' + path)
+  })
+  await openMaterial()
+  const button = await screen.findByRole('button', {
+    name: 'Отклонить материал',
+  })
+  expect(button).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Причина отклонения'), {
+    target: { value: 'Уточните источники.' },
+  })
+  fireEvent.click(button)
+  await waitFor(() => expect(release).toBeTypeOf('function'))
+  expect(screen.queryByText('Отклонён', { selector: 'span' })).toBeNull()
+  await act(async () => release())
+  expect(
+    await screen.findByText('Уточните источники.', { exact: false }),
+  ).toBeVisible()
+  expect(writes).toEqual([
+    { expected_version: 2, reason: 'Уточните источники.' },
+  ])
+  expect(screen.queryByRole('button', { name: 'Одобрить' })).toBeNull()
+})
+
+it('lets the editor correct a rejected revision before submitting it again', async () => {
+  let version = 3
+  let nextVersion = 3
+  const writes: { path: string; body: Record<string, unknown> }[] = []
+  cabinet('editor', (path, init) => {
+    if (path === base + '/' + id && init.method === 'PUT') {
+      writes.push({ path, body: JSON.parse(String(init.body)) })
+      nextVersion = 4
+      return Response.json(
+        { operation_id: op, status_url: status },
+        { status: 202 },
+      )
+    }
+    if (path === base + '/' + id + '/submissions') {
+      writes.push({ path, body: JSON.parse(String(init.body)) })
+      nextVersion = 5
+      return Response.json(
+        { operation_id: op, status_url: status },
+        { status: 202 },
+      )
+    }
+    if (path === base + '/' + id)
+      return Response.json({
+        material_id: id,
+        version,
+        status:
+          version === 3 ? 'rejected' : version === 4 ? 'draft' : 'under_review',
+        rejection_reason: version === 3 ? 'Уточните источники.' : '',
+        content: {
+          ...body,
+          body_markdown:
+            version === 3 ? body.body_markdown : 'Исправленный текст.',
+        },
+      })
+    if (path === status) {
+      version = nextVersion
+      return Response.json({
+        operation_id: op,
+        state: 'succeeded',
+        resources: [
+          { resource_type: 'knowledge_article', resource_id: id, version },
+        ],
+      })
+    }
+    throw new Error('Unexpected ' + path)
+  })
+  await openMaterial()
+  expect(
+    await screen.findByText('Уточните источники.', { exact: false }),
+  ).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'На рецензирование' })).toBeNull()
+  fireEvent.change(screen.getByLabelText('Текст (Markdown)'), {
+    target: { value: 'Исправленный текст.' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
+  const submit = await screen.findByRole('button', {
+    name: 'На рецензирование',
+  })
+  expect(screen.queryByText('Уточните источники.', { exact: false })).toBeNull()
+  fireEvent.click(submit)
+  expect(
+    await screen.findByText('На проверке', { selector: 'span' }),
+  ).toBeVisible()
+  expect(writes.map((write) => write.body.expected_version)).toEqual([3, 4])
+  expect((writes[0].body.content as typeof body).body_markdown).toBe(
+    'Исправленный текст.',
+  )
+})
+
+it('reloads a selected material when reopening it after an external moderation decision', async () => {
+  let rejected = false
+  cabinet(
+    'editor',
+    (path) => {
+      if (path === base + '/' + id)
+        return Response.json({
+          material_id: id,
+          version: rejected ? 3 : 2,
+          status: rejected ? 'rejected' : 'under_review',
+          rejection_reason: rejected ? 'Новая причина отклонения.' : '',
+          content: body,
+        })
+      throw new Error('Unexpected ' + path)
+    },
+    () => false,
+    () =>
+      Response.json({
+        items: [
+          {
+            id,
+            kind: 'article',
+            title: body.title,
+            body: body.summary,
+            status: rejected ? 'rejected' : 'under_review',
+            version: rejected ? 3 : 2,
+            updated_at: '2026-12-07T10:00:00Z',
+            rejection_reason: rejected ? 'Новая причина отклонения.' : '',
+          },
+        ],
+        total: 1,
+        limit: 20,
+        offset: 0,
+      }),
+  )
+  fireEvent.click(await screen.findByRole('button', { name: body.title }))
+  await screen.findByText(/Версия 2 · На проверке/)
+  rejected = true
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Обновить мои материалы' }),
+  )
+  await within(screen.getByRole('list')).findByText('Новая причина отклонения.')
+  fireEvent.click(screen.getByRole('button', { name: body.title }))
+  expect(await screen.findByText(/Версия 3 · Отклонён/)).toBeVisible()
 })
 
 it('keeps the empty queue visible while refreshing', async () => {

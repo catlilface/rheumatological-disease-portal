@@ -222,6 +222,24 @@ $defs:
     else: {required: [value], not: {required: [file]}}
   AccountsPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, role, publication_restriction], properties: {id: *id, role: {type: string}, publication_restriction: {$ref: '#/$defs/PublicationRestriction'}}}}}}]}
   AuthorContentPage: {allOf: [{$ref: '#/$defs/Page'}, {properties: {items: {items: {type: object, additionalProperties: false, required: [id, kind, title, body, status], properties: {id: *id, kind: {enum: [article, doctor_route, topic, comment]}, title: {type: string}, body: {type: string}, status: {type: string}, topic_id: *id}}}}}]}
+  MyMaterialPage:
+    allOf:
+      - {$ref: '#/$defs/Page'}
+      - properties:
+          items:
+            items:
+              type: object
+              additionalProperties: false
+              required: [id, kind, title, body, status, version, updated_at, rejection_reason]
+              properties:
+                id: *id
+                kind: {enum: [article, doctor_route]}
+                title: *text
+                body: {type: string}
+                status: {enum: [draft, under_review, approved, published, rejected]}
+                version: *version
+                updated_at: *instant
+                rejection_reason: {type: string, maxLength: 2000}
   ReviewQueueEntry:
     type: object
     required: [material_id, title, status]
@@ -290,19 +308,27 @@ $defs:
     additionalProperties: false
     required: [expected_version]
     properties: {expected_version: {type: integer, minimum: 1, maximum: 9223372036854775806}}
+  MaterialRejection:
+    type: object
+    additionalProperties: false
+    required: [expected_version, reason]
+    properties:
+      expected_version: {type: integer, minimum: 1, maximum: 9223372036854775806}
+      reason: {type: string, minLength: 1, maxLength: 2000, pattern: '\S'}
   MaterialRevision:
     type: object
     required: [material_id, version, status, content, author_id, reviewer, updated_at]
     properties:
       material_id: *id
       version: *version
-      status: {enum: [draft, under_review, approved, published]}
+      status: {enum: [draft, under_review, approved, published, rejected]}
       content: {$ref: '#/$defs/ContentRevisionBody'}
       author_id: *id
       reviewer: {type: [object, 'null'], required: [subject_id, display_name], properties: {subject_id: *id, display_name: *text}}
       reviewed_at: *instant
       published_at: *instant
       updated_at: *instant
+      rejection_reason: {type: string, maxLength: 2000}
   MedicationInput:
     type: object
     additionalProperties: false

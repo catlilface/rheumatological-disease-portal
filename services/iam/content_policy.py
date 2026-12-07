@@ -5,7 +5,7 @@ MATERIAL_TYPES = frozenset({'knowledge_article', 'doctor_route'})
 COMMUNITY_COMMANDS = frozenset({'submitTopic', 'submitPost', 'flagContent', 'moderateContent', 'deleteTopic', 'deletePost'})
 CONTENT_TYPES = MATERIAL_TYPES | {'site_settings', 'author_content', 'review_queue', 'content_operation', 'community', 'community_operation'}
 EDITOR_COMMANDS = frozenset({'createArticle', 'updateArticle', 'submitArticleForReview'})
-ADMIN_COMMANDS = frozenset({'approveArticle', 'publishArticle', 'unpublishArticle', 'deleteArticle'})
+ADMIN_COMMANDS = frozenset({'approveArticle', 'publishArticle', 'unpublishArticle', 'deleteArticle', 'rejectArticle'})
 COMMANDS = EDITOR_COMMANDS | ADMIN_COMMANDS
 READS = frozenset({'getArticle', 'getCurrentArticle'})
 
@@ -25,7 +25,9 @@ def can_access_content(principal, action, resource_type, owner):
     if resource_type == 'site_settings':
         return action in ('stageSiteFile','publishSiteSetting') and roles == [api.USER_ROLE_ADMIN]
     if resource_type == 'author_content':
-        return action == 'listAuthorContent' and roles == [api.USER_ROLE_ADMIN]
+        return action == 'listAuthorContent' and (
+            roles == [api.USER_ROLE_ADMIN]
+            or (roles == [api.USER_ROLE_EDITOR] and owner == principal.actor.subject_id))
     if resource_type == 'review_queue':
         return action == 'listReviewQueue' and roles == [api.USER_ROLE_ADMIN]
     if resource_type == 'community_operation':

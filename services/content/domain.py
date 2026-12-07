@@ -6,7 +6,8 @@ from contracts.common.v1 import content_pb2 as content
 
 KINDS = {content.MATERIAL_KIND_ARTICLE: 'article', content.MATERIAL_KIND_DOCTOR_ROUTE: 'doctor_route'}
 STATES = {'draft': content.REVIEW_STATUS_DRAFT, 'under_review': content.REVIEW_STATUS_UNDER_REVIEW,
-          'approved': content.REVIEW_STATUS_APPROVED, 'published': content.REVIEW_STATUS_PUBLISHED}
+          'approved': content.REVIEW_STATUS_APPROVED, 'published': content.REVIEW_STATUS_PUBLISHED,
+          'rejected': content.REVIEW_STATUS_REJECTED}
 REVIEWER_LABEL = 'Редакция портала'
 
 
@@ -28,6 +29,7 @@ class Revision:
     reviewed_at: datetime | None = None
     published_at: datetime | None = None
     reviewer_name: str = REVIEWER_LABEL
+    rejection_reason: str = ''
 
     @property
     def content(self) -> content.ArticleBody:
@@ -53,7 +55,8 @@ class Revision:
 
     def to_article(self) -> content.Article:
         article = content.Article(content=self.content, author_id=self.author_id,
-                                  status=STATES.get(self.status, content.REVIEW_STATUS_DRAFT))
+                                  status=STATES.get(self.status, content.REVIEW_STATUS_DRAFT),
+                                  rejection_reason=self.rejection_reason)
         article.reference.article_id, article.reference.version = self.material_id, self.version
         article.updated_at.FromDatetime(self.updated_at)
         if self.reviewer_id:

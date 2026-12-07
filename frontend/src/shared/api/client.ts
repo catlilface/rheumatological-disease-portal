@@ -16,6 +16,7 @@ import type {
   CommunityPage,
   ModerationCase,
   MaterialRevision,
+  AuthorMaterial,
   Material,
   MedicalDataPolicy,
   SiteCatalog,
@@ -698,6 +699,20 @@ export function createBffClient(
           await request(path, signal, { ...init, method: 'PUT' }),
         )
     },
+    myMaterials: (
+      session: string,
+      status: AuthorMaterial['status'] | '',
+      offset: number,
+      signal: AbortSignal,
+    ) => {
+      const query = new URLSearchParams({ limit: '20', offset: String(offset) })
+      if (status) query.set('status', status)
+      return get<CabinetPage<AuthorMaterial>>(
+        materialsPath + '?' + query,
+        signal,
+        session,
+      )
+    },
     authorContent: (
       session: string,
       id: string,
@@ -756,11 +771,15 @@ export function createBffClient(
       session: string,
       r: MaterialRevision,
       transition: EditorialTransition,
+      reason?: string,
     ) =>
       command(
         materialPath(r.material_id) +
           (transition === 'delete' ? '' : '/' + transition),
-        { expected_version: r.version },
+        {
+          expected_version: r.version,
+          ...(transition === 'rejections' ? { reason } : {}),
+        },
         transition === 'delete' ? 'DELETE' : 'POST',
         session,
       ),

@@ -132,13 +132,30 @@ export type EditorialBody = {
 export type MaterialRevision = {
   material_id: string
   version: number
-  status: 'draft' | 'under_review' | 'approved' | 'published'
+  status: 'draft' | 'under_review' | 'approved' | 'published' | 'rejected'
+  rejection_reason?: string
   content: Omit<EditorialBody, 'source_version'> & {
     source_version: string | null
   }
 }
 export type EditorialTransition =
-  'submissions' | 'approvals' | 'publications' | 'unpublications' | 'delete'
+  | 'submissions'
+  | 'approvals'
+  | 'publications'
+  | 'unpublications'
+  | 'delete'
+  | 'rejections'
+
+export type AuthorMaterial = {
+  id: string
+  kind: 'article' | 'doctor_route'
+  title: string
+  body: string
+  status: MaterialRevision['status']
+  version: number
+  updated_at: string
+  rejection_reason: string
+}
 
 export type Regimen = {
   name: string

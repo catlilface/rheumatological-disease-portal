@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	commands "portal/bff/internal/gen/contentcommandsv1"
 	api "portal/bff/internal/gen/contentgrpcv1"
@@ -28,9 +29,75 @@ import (
 
 type readServer struct {
 	api.UnimplementedContentQueryServiceServer
-	total     *uint64
-	article   *pb.Article
-	readError error
+	total         *uint64
+	article       *pb.Article
+	readError     error
+	authorRequest *api.AuthorContentRequest
+}
+
+func (s *readServer) ListAuthorContent(_ context.Context, request *api.AuthorContentRequest) (*structpb.Struct, error) {
+	s.authorRequest = proto.Clone(request).(*api.AuthorContentRequest)
+	return structpb.NewStruct(map[string]any{"items": []any{}, "total": 0, "limit": 20, "offset": 40})
+}
+
+func TestAuthorMaterialListReusesOwnerQueryWithFiltersAndSession(t *testing.T) {
+	server := &readServer{}
+	client := testClient(t, server)
+	login := &service.Login{Actor: &models.Actor{ID: uuid.Must(uuid.NewV7()).String()}, SessionID: uuid.Must(uuid.NewV7()).String(), Roles: []string{"editor"}}
+	status := "rejected"
+	_, err := client.AuthorContent(context.Background(), login, login.Actor.ID, models.Window{Limit: 20, Offset: 40}, models.AuthorContentFilter{EditorialOnly: true, Status: &status})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := server.authorRequest
+	if r.AuthorId != login.Actor.ID || r.Context.Actor.SubjectId != login.Actor.ID || !r.EditorialOnly || r.GetStatus() != "rejected" || r.Offset != 40 {
+		t.Fatalf("lost owner/filter/session: %v", r)
+	}
+}
+
+func TestRejectedRevisionCarriesDecisionReason(t *testing.T) {
+	id := uuid.Must(uuid.NewV7()).String()
+	client := testClient(t, &readServer{article: &pb.Article{Reference: &pb.ArticleReference{ArticleId: id, Version: 3}, Content: &pb.ArticleBody{}, Status: pb.ReviewStatus_REVIEW_STATUS_REJECTED, RejectionReason: "Уточните источники."}})
+	r, err := client.Current(context.Background(), &service.Login{Actor: &models.Actor{ID: id}}, id)
+	if err != nil || r.Status != "rejected" || r.RejectionReason != "Уточните источники." {
+		t.Fatalf("rejection metadata lost: %+v %v", r, err)
+	}
+}
+
+func TestRejectionCommandKeepsReasonExpectedVersionAndReceipt(t *testing.T) {
+	client := testClient(t, &readServer{})
+	journal, err := archive.Open(testpg.DSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer journal.Close()
+	broker := &acknowledgedBroker{}
+	client.Commands, err = NewSender(journal, broker, "test.content.commands", []byte("0123456789abcdef0123456789abcdef"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := &service.Login{Actor: &models.Actor{ID: uuid.Must(uuid.NewV7()).String()}, SessionID: uuid.Must(uuid.NewV7()).String(), Roles: []string{"admin"}}
+	id, key := uuid.Must(uuid.NewV7()).String(), uuid.NewString()
+	first, err := client.Send(context.Background(), login, key, "reject", id, 2, models.ContentBody{}, "Уточните источники.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	replay, err := client.Send(context.Background(), login, key, "reject", id, 2, models.ContentBody{}, "Уточните источники.")
+	if err != nil || first != replay || len(broker.records) != 1 {
+		t.Fatalf("unstable rejection receipt: %v", err)
+	}
+	var cmd commands.ContentCommand
+	if err := proto.Unmarshal(broker.records[0].Value, &cmd); err != nil {
+		t.Fatal(err)
+	}
+	if cmd.GetReject().GetReason() != "Уточните источники." || cmd.GetReject().GetExpectedArticle().GetVersion() != 2 {
+		t.Fatalf("lost rejection payload: %v", &cmd)
+	}
+	_, err = client.Send(context.Background(), login, key, "reject", id, 2, models.ContentBody{}, "Другая причина.")
+	var problem *models.Problem
+	if !errors.As(err, &problem) || problem.Code != "IDEMPOTENCY_KEY_REUSED" {
+		t.Fatalf("reason changed on replay: %v", err)
+	}
 }
 
 func (s *readServer) GetArticle(ctx context.Context, r *api.GetArticleRequest) (*pb.Article, error) {
@@ -64,25 +131,25 @@ func TestBannedEditorDeniesBeforeReadAndReplaysAcknowledgedEditorialIntent(t *te
 	}
 	login := &service.Login{Actor: &models.Actor{ID: uuid.Must(uuid.NewV7()).String()}, SessionID: uuid.Must(uuid.NewV7()).String(), Roles: []string{"editor"}}
 	id, key := uuid.Must(uuid.NewV7()).String(), uuid.NewString()
-	first, err := client.Send(context.Background(), login, key, "submit", id, 1, models.ContentBody{})
+	first, err := client.Send(context.Background(), login, key, "submit", id, 1, models.ContentBody{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	login.PublicationRestriction.Active = true
 	server.readError = status.Error(codes.NotFound, "absent")
 	for _, action := range []string{"update", "submit"} {
-		_, err := client.Send(context.Background(), login, uuid.NewString(), action, id, 1, models.ContentBody{})
+		_, err := client.Send(context.Background(), login, uuid.NewString(), action, id, 1, models.ContentBody{}, "")
 		var problem *models.Problem
 		if !errors.As(err, &problem) || problem.Code != "PUBLICATION_BANNED" {
 			t.Fatalf("resource read hid ban: %v", err)
 		}
 	}
 	server.readError = status.Error(codes.Unavailable, "offline")
-	replay, err := client.Send(context.Background(), login, key, "submit", id, 1, models.ContentBody{})
+	replay, err := client.Send(context.Background(), login, key, "submit", id, 1, models.ContentBody{}, "")
 	if err != nil || replay != first || len(broker.records) != 1 {
 		t.Fatalf("read outage prevented receipt replay: %v", err)
 	}
-	_, err = client.Send(context.Background(), login, key, "submit", id, 2, models.ContentBody{})
+	_, err = client.Send(context.Background(), login, key, "submit", id, 2, models.ContentBody{}, "")
 	var problem *models.Problem
 	if !errors.As(err, &problem) || problem.Code != "IDEMPOTENCY_KEY_REUSED" {
 		t.Fatalf("replay lost payload validation: %v", err)
@@ -136,7 +203,7 @@ func TestCommandExpectedVersionIsValidatedByContentOwner(t *testing.T) {
 	}
 	login := &service.Login{Actor: &models.Actor{ID: uuid.Must(uuid.NewV7()).String()}, SessionID: uuid.Must(uuid.NewV7()).String(), Roles: []string{"editor"}, Access: "private-access-token"}
 	id, key := uuid.Must(uuid.NewV7()).String(), uuid.NewString()
-	receipt, e := client.Send(context.Background(), login, key, "submit", id, 99, models.ContentBody{})
+	receipt, e := client.Send(context.Background(), login, key, "submit", id, 99, models.ContentBody{}, "")
 	if e != nil {
 		t.Fatalf("BFF rejected expected version before the owner: %v", e)
 	}
@@ -150,7 +217,7 @@ func TestCommandExpectedVersionIsValidatedByContentOwner(t *testing.T) {
 	if cmd.GetSubmitForReview().GetExpectedArticle().GetVersion() != 99 {
 		t.Fatal("BFF replaced the client's expected version")
 	}
-	_, e = client.Send(context.Background(), login, key, "submit", id, 100, models.ContentBody{})
+	_, e = client.Send(context.Background(), login, key, "submit", id, 100, models.ContentBody{}, "")
 	var problem *models.Problem
 	if !errors.As(e, &problem) || problem.Code != "IDEMPOTENCY_KEY_REUSED" {
 		t.Fatalf("changed version hid key conflict: %v", e)

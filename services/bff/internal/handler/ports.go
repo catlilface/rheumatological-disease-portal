@@ -67,10 +67,10 @@ type ContentEditor interface {
 	Site(context.Context) (models.SiteSettings, error)
 	SiteFile(context.Context, string) (string, []byte, error)
 	PublishSetting(context.Context, *service.Login, string, models.SiteChange) (service.OperationKey, error)
-	AuthorContent(context.Context, *service.Login, string, models.Window) (any, error)
+	AuthorContent(context.Context, *service.Login, string, models.Window, models.AuthorContentFilter) (any, error)
 	ReviewQueue(context.Context, *service.Login, models.Window) (models.Page[models.ReviewQueueItem], error)
 	Current(context.Context, *service.Login, string) (models.MaterialRevision, error)
 	Revision(context.Context, *service.Login, string, int) (models.MaterialRevision, error)
 	Operation(context.Context, *service.Login, string) (models.Operation, error)
-	Send(context.Context, *service.Login, string, string, string, int, models.ContentBody) (service.OperationKey, error)
+	Send(context.Context, *service.Login, string, string, string, int, models.ContentBody, string) (service.OperationKey, error)
 }

@@ -406,11 +406,14 @@ func (x *SiteFile) GetData() []byte {
 }
 
 type AuthorContentRequest struct {
-	state         protoimpl.MessageState   `protogen:"open.v1"`
-	Context       *commonv1.RequestContext `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
-	AuthorId      string                   `protobuf:"bytes,2,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
-	Limit         uint32                   `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
-	Offset        uint64                   `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	state    protoimpl.MessageState   `protogen:"open.v1"`
+	Context  *commonv1.RequestContext `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	AuthorId string                   `protobuf:"bytes,2,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
+	Limit    uint32                   `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset   uint64                   `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	// Reuse the author directory for editorial material lists, excluding community.
+	EditorialOnly bool    `protobuf:"varint,5,opt,name=editorial_only,json=editorialOnly,proto3" json:"editorial_only,omitempty"`
+	Status        *string `protobuf:"bytes,6,opt,name=status,proto3,oneof" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -471,6 +474,20 @@ func (x *AuthorContentRequest) GetOffset() uint64 {
 		return x.Offset
 	}
 	return 0
+}
+
+func (x *AuthorContentRequest) GetEditorialOnly() bool {
+	if x != nil {
+		return x.EditorialOnly
+	}
+	return false
+}
+
+func (x *AuthorContentRequest) GetStatus() string {
+	if x != nil && x.Status != nil {
+		return *x.Status
+	}
+	return ""
 }
 
 type ReviewQueueRequest struct {
@@ -1020,12 +1037,15 @@ const file_contracts_grpc_v1_content_proto_rawDesc = "" +
 	"\x06sha256\x18\x01 \x01(\tR\x06sha256\"4\n" +
 	"\bSiteFile\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x12\n" +
-	"\x04data\x18\x02 \x01(\fR\x04data\"\x9d\x01\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\"\xec\x01\n" +
 	"\x14AuthorContentRequest\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x12\x1b\n" +
 	"\tauthor_id\x18\x02 \x01(\tR\bauthorId\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\rR\x05limit\x12\x16\n" +
-	"\x06offset\x18\x04 \x01(\x04R\x06offset\"~\n" +
+	"\x06offset\x18\x04 \x01(\x04R\x06offset\x12%\n" +
+	"\x0eeditorial_only\x18\x05 \x01(\bR\reditorialOnly\x12\x1b\n" +
+	"\x06status\x18\x06 \x01(\tH\x00R\x06status\x88\x01\x01B\t\n" +
+	"\a_status\"~\n" +
 	"\x12ReviewQueueRequest\x12:\n" +
 	"\acontext\x18\x01 \x01(\v2 .rheuma.common.v1.RequestContextR\acontext\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\rR\x05limit\x12\x16\n" +
@@ -1174,6 +1194,7 @@ func file_contracts_grpc_v1_content_proto_init() {
 	if File_contracts_grpc_v1_content_proto != nil {
 		return
 	}
+	file_contracts_grpc_v1_content_proto_msgTypes[7].OneofWrappers = []any{}
 	file_contracts_grpc_v1_content_proto_msgTypes[11].OneofWrappers = []any{}
 	file_contracts_grpc_v1_content_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}

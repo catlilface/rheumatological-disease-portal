@@ -36,16 +36,22 @@ type ReviewQueueItem struct {
 	Status string `json:"status"`
 }
 
+type AuthorContentFilter struct {
+	EditorialOnly bool
+	Status        *string
+}
+
 type MaterialRevision struct {
-	MaterialID  string              `json:"material_id"`
-	Version     int                 `json:"version"`
-	Status      string              `json:"status"`
-	Content     ContentRevisionBody `json:"content"`
-	AuthorID    string              `json:"author_id"`
-	Reviewer    *MaterialReviewer   `json:"reviewer"`
-	ReviewedAt  string              `json:"reviewed_at,omitempty"`
-	PublishedAt string              `json:"published_at,omitempty"`
-	UpdatedAt   string              `json:"updated_at"`
+	MaterialID      string              `json:"material_id"`
+	Version         int                 `json:"version"`
+	Status          string              `json:"status"`
+	Content         ContentRevisionBody `json:"content"`
+	AuthorID        string              `json:"author_id"`
+	Reviewer        *MaterialReviewer   `json:"reviewer"`
+	ReviewedAt      string              `json:"reviewed_at,omitempty"`
+	PublishedAt     string              `json:"published_at,omitempty"`
+	UpdatedAt       string              `json:"updated_at"`
+	RejectionReason string              `json:"rejection_reason,omitempty"`
 }
 type MaterialReviewer struct {
 	SubjectID   string `json:"subject_id"`

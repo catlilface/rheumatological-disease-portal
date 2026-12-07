@@ -24,7 +24,7 @@ def authorize(request):
     allowed = ((request.context.actor.subject_id == EDITOR and request.context.actor.session_id == EDITOR_SESSION
                 and request.action in {'createArticle', 'updateArticle', 'submitArticleForReview'})
                or (request.context.actor.subject_id == ADMIN and request.context.actor.session_id == ADMIN_SESSION
-                   and request.action in {'approveArticle', 'publishArticle', 'unpublishArticle', 'deleteArticle'}))
+                   and request.action in {'approveArticle', 'publishArticle', 'unpublishArticle', 'deleteArticle', 'rejectArticle'}))
     now = datetime.now(UTC)
     decision = iam.AccessDecision(allowed=allowed)
     decision.evaluated_at.FromDatetime(now)
@@ -113,6 +113,70 @@ class WorkflowRules:
             result = self.execute(command(action, material_id, version, actor=actor))
             version = result.resources[0].version
         return version
+
+    def test_rejection_preserves_the_original_author_and_immutable_review_history(self):
+        mid, _ = self.create()
+        self.execute(command('submit_for_review', mid, 1))
+        reject = command('reject', mid, 2, actor=ADMIN)
+        reject.reject.reason = '  Уточните источники.  '
+        operation = self.execute(reject)
+        current = self.current(mid)
+        self.assertEqual((current.version, current.status, current.author_id), (3, 'rejected', EDITOR))
+        self.assertEqual(current.rejection_reason, 'Уточните источники.')
+        self.assertEqual(current.reviewer_id, ADMIN)
+        self.assertIsNotNone(current.reviewed_at)
+        self.assertFalse(current.is_public)
+        self.assertEqual(self.revision(mid, 2).status, 'under_review')
+        self.assertEqual(self.revision(mid, 2).rejection_reason, '')
+        snapshot = current.to_article()
+        self.assertEqual(snapshot.status, content.REVIEW_STATUS_REJECTED)
+        self.assertEqual(snapshot.rejection_reason, 'Уточните источники.')
+        self.assertEqual(self.execute(reject).SerializeToString(), operation.SerializeToString())
+        self.assertEqual(self.current(mid).version, 3)
+        event = ContentEvent.FromString(self.store.outbox_events()[-1])
+        self.assertEqual(event.article_changed.article.rejection_reason, 'Уточните источники.')
+
+    def test_rejection_requires_editing_before_resubmission_and_keeps_old_reason(self):
+        mid, original = self.create()
+        self.execute(command('submit_for_review', mid, 1))
+        reject = command('reject', mid, 2, actor=ADMIN)
+        reject.reject.reason = 'Нужна доработка.'
+        self.execute(reject)
+        self.execute(command('submit_for_review', mid, 3), code='INVALID_TRANSITION')
+        self.execute(command('publish', mid, 3, actor=ADMIN), code='INVALID_TRANSITION')
+        update = command('update', mid, 3)
+        update.update.content.CopyFrom(original.create.content)
+        update.update.content.body_markdown = 'Исправленный текст.'
+        self.execute(update)
+        self.assertEqual((self.current(mid).status, self.current(mid).rejection_reason), ('draft', ''))
+        self.assertIsNone(self.current(mid).reviewer_id)
+        self.execute(command('submit_for_review', mid, 4))
+        self.assertEqual(self.current(mid).status, 'under_review')
+        self.assertEqual(self.revision(mid, 3).rejection_reason, 'Нужна доработка.')
+
+    def test_rejection_requires_admin_current_version_and_review_state(self):
+        mid, _ = self.create()
+        reject = command('reject', mid, 1, actor=ADMIN)
+        reject.reject.reason = 'Причина.'
+        self.execute(reject, code='INVALID_TRANSITION')
+        self.execute(command('submit_for_review', mid, 1))
+        unauthorized = command('reject', mid, 2)
+        unauthorized.reject.reason = 'Причина.'
+        self.execute(unauthorized, code='ACCESS_DENIED')
+        stale = command('reject', mid, 1, actor=ADMIN)
+        stale.reject.reason = 'Причина.'
+        self.execute(stale, code='MATERIAL_VERSION_CONFLICT')
+        self.assertEqual(self.current(mid).version, 2)
+
+    def test_rejection_requires_a_nonempty_bounded_reason(self):
+        mid, _ = self.create()
+        self.execute(command('submit_for_review', mid, 1))
+        for reason in ('', ' \n ', 'Недопустимый\x00текст', 'я' * 2001):
+            with self.subTest(reason_length=len(reason)):
+                reject = command('reject', mid, 2, actor=ADMIN)
+                reject.reject.reason = reason
+                self.execute(reject, code='INVALID_REJECTION_REASON')
+                self.assertEqual(self.current(mid).version, 2)
 
     def test_publication_creates_immutable_revisions_with_real_reviewer(self):
         mid, original = self.create()

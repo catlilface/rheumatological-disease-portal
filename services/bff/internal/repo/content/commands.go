@@ -124,6 +124,8 @@ func (s *Sender) SubmitChecked(ctx context.Context, actor Actor, key, entityType
 		reference = payload.SubmitForReview.GetExpectedArticle()
 	case *pb.ContentCommand_Approve:
 		reference = payload.Approve.GetExpectedArticle()
+	case *pb.ContentCommand_Reject:
+		reference = payload.Reject.GetExpectedArticle()
 	case *pb.ContentCommand_Publish:
 		reference = payload.Publish.GetExpectedArticle()
 	case *pb.ContentCommand_Unpublish:

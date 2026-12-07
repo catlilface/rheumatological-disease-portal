@@ -643,6 +643,24 @@ paths:
         '500': *internal500
         '503': *iam503
   /content/materials:
+    get:
+      tags: [Редакция Content]
+      operationId: listMyMaterials
+      summary: Собственные статьи и маршруты редактора
+      description: Автор определяется по действующей сессии. Возвращаются текущие неудалённые редакции, включая неопубликованные. Статус фильтруется до подсчёта total и пагинации. Порядок updated_at DESC, id DESC. Не кешируется.
+      parameters:
+        - *sessionHint
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+        - {in: query, name: status, schema: {enum: [draft, under_review, approved, published, rejected]}}
+      responses:
+        '200': {description: Собственные материалы редактора., content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/MyMaterialPage'}}}}
+        '400': *host400
+        '401': *session401
+        '403': {description: Требуется роль editor. Запрет публикаций не запрещает чтение своих материалов., content: *errorBody}
+        '409': *changed409
+        '422': *page422
+        '503': *iam503
     post:
       tags: [Редакция Content]
       operationId: createMaterial
@@ -718,6 +736,16 @@ paths:
       summary: Одобрить материал от своего имени (admin)
       parameters: [*csrf, *key, *sessionHint]
       requestBody: *materialTransition
+      responses: *materialWriteResponses
+  /content/materials/{material_id}/rejections:
+    parameters: [{in: path, name: material_id, required: true, schema: *id}]
+    post:
+      tags: [Редакция Content]
+      operationId: rejectMaterial
+      summary: Отклонить материал на проверке с причиной (admin)
+      description: Создаёт новую редакцию rejected с причиной, рецензентом и датой решения. Автор должен сохранить исправленный черновик перед повторной отправкой. Предыдущие решения сохраняются в истории.
+      parameters: [*csrf, *key, *sessionHint]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: 'schemas.yaml#/$defs/MaterialRejection'}}}}
       responses: *materialWriteResponses
   /content/materials/{material_id}/publications:
     parameters: [{in: path, name: material_id, required: true, schema: *id}]

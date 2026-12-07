@@ -117,6 +117,23 @@ class TransportFixture:
         self.assertEqual(caught.exception.code(), status)
 
 class ReadTransport(TransportFixture, unittest.TestCase):
+    def test_editor_self_list_is_authorized_by_owner_and_excludes_other_authors(self):
+        cmd = self.create()
+        client = self.client()
+        req = api.AuthorContentRequest(author_id=self.logins['editor'].principal.actor.subject_id,
+                                       limit=20, editorial_only=True)
+        req.context.CopyFrom(self.request(cmd).context)
+        page = client.ListAuthorContent(req, metadata=self.metadata(), timeout=5)
+        self.assertIn(cmd.metadata.command_id, [item['id'] for item in page['items']])
+        req.author_id = self.logins['admin'].principal.actor.subject_id
+        self.denied(client.ListAuthorContent, req, grpc.StatusCode.PERMISSION_DENIED, metadata=self.metadata())
+        req.author_id = self.logins['editor'].principal.actor.subject_id
+        req.context.actor.CopyFrom(self.logins['admin'].principal.actor)
+        page = client.ListAuthorContent(req, metadata=self.metadata('admin'), timeout=5)
+        self.assertIn(cmd.metadata.command_id, [item['id'] for item in page['items']])
+        req.context.actor.CopyFrom(self.logins['patient'].principal.actor)
+        self.denied(client.ListAuthorContent, req, grpc.StatusCode.PERMISSION_DENIED, metadata=self.metadata('patient'))
+
     def test_private_history_operation_and_fail_closed(self):
         cmd = self.create()
         client = self.client()
@@ -243,7 +260,7 @@ class ReadTransport(TransportFixture, unittest.TestCase):
         for worker in workers: worker.start()
         try:
             args = (['go', 'test', './app', '-v', '-count=1', '-run=^TestCommunityHTTPFlow$'] if local else
-                    [str(binary), '-test.v', '-test.run=^(TestCommunityHTTPFlow|TestContentHTTPFlow|TestLegacyContentHTTPContract)$', '-test.timeout=120s'])
+                    [str(binary), '-test.v', '-test.run=^(TestCommunityHTTPFlow|TestContentHTTPFlow|TestContentHTTPSelfListRejectionAndResubmission|TestLegacyContentHTTPContract)$', '-test.timeout=120s'])
             subprocess.run(args,
                            cwd=root / 'services/bff', check=True, env={**os.environ,
                            'CONTENT_TEST_COMMAND_KEY_FILE': self.command_key_file,

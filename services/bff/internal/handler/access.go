@@ -14,7 +14,7 @@ var mvpResources = map[string]string{
 	"setPublicationRestriction": "", "deleteTopic": "", "deletePost": "",
 	opListTopics: "", opGetTopic: "", opListPosts: "", opListModerationCases: "", opFlagContent: "", opModerateContent: "", "submitTopic": "", "submitPost": "",
 	"getSiteLegal": "", "getSiteSettings": "", "getSiteFile": "", "publishSiteSetting": "", "listAccounts": "", "listAuthorContent": "", "listReviewQueue": "", "getCurrentMaterial": "", "getMaterialVersion": "", "createMaterial": "", "updateMaterial": "",
-	"submitMaterial": "", "approveMaterial": "", "publishMaterial": "", "unpublishMaterial": "", "deleteMaterial": "",
+	"submitMaterial": "", "approveMaterial": "", "publishMaterial": "", "unpublishMaterial": "", "deleteMaterial": "", "rejectMaterial": "", "listMyMaterials": "",
 	opSetAccountRole: "", opRegisterPatient: "", opWithdrawMedicalConsent: "", opAcceptMedicalConsent: "",
 	opGetOnboarding: "cabinet", opFinishOnboarding: "cabinet", opUpdatePersonalInformation: "cabinet", opListScreeningResults: "cabinet",
 	opListMedications: "cabinet", "addMedication": "cabinet", "updateMedication": "cabinet", opStopMedication: "cabinet",
