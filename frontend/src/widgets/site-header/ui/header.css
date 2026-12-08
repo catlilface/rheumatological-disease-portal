@@ -82,6 +82,20 @@
   pointer-events: none;
 }
 
+/* The lens is mounted only while scrolling or in use; it fades in over the
+   plain frosted glass that is always there. */
+@media (prefers-reduced-motion: no-preference) {
+  .header__glass {
+    animation: header-glass-in var(--duration-base) var(--ease-standard);
+  }
+}
+
+@keyframes header-glass-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
