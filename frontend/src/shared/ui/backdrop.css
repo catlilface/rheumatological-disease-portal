@@ -1,0 +1,146 @@
+/* Page backdrop: a calm aurora of soft colour fields behind the glass.
+   Each field is painted once on its own layer and only ever moves by
+   transform, so the animation runs on the compositor without repaints. */
+.page-backdrop {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      170deg,
+      light-dark(#f3f9fc, #0f1f2a) 0%,
+      light-dark(#eef6f8, #112430) 55%,
+      light-dark(#f4f8fb, #10202c) 100%
+    ),
+    var(--color-bg);
+}
+
+.page-backdrop__field {
+  position: absolute;
+  width: var(--field-size);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  /* closest-side keeps the fade inside the box: soft edges without a blur. */
+  background: radial-gradient(
+    closest-side,
+    var(--field-color),
+    color-mix(in srgb, var(--field-color) 45%, transparent) 55%,
+    transparent
+  );
+  translate: -50% -50%;
+}
+
+.page-backdrop__field--lagoon {
+  --field-size: 74vmax;
+  --field-color: light-dark(rgb(148 206 228 / 62%), rgb(30 104 138 / 52%));
+  top: 18%;
+  left: 14%;
+}
+
+.page-backdrop__field--mint {
+  --field-size: 62vmax;
+  --field-color: light-dark(rgb(160 222 200 / 52%), rgb(30 112 92 / 44%));
+  top: 42%;
+  left: 84%;
+}
+
+.page-backdrop__field--dusk {
+  --field-size: 66vmax;
+  --field-color: light-dark(rgb(190 206 246 / 50%), rgb(56 76 146 / 38%));
+  top: 96%;
+  left: 62%;
+}
+
+.page-backdrop__field--glow {
+  --field-size: 46vmax;
+  --field-color: light-dark(rgb(255 255 255 / 78%), rgb(120 196 222 / 20%));
+  top: 58%;
+  left: 36%;
+  scale: 1.5 0.62;
+  rotate: -18deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-backdrop__field {
+    animation: var(--field-drift) var(--field-period) ease-in-out infinite
+      alternate;
+    will-change: transform;
+  }
+
+  /* Periods are prime-ish so the fields never line up into a visible loop. */
+  .page-backdrop__field--lagoon {
+    --field-drift: backdrop-drift-lagoon;
+    --field-period: 47s;
+  }
+
+  .page-backdrop__field--mint {
+    --field-drift: backdrop-drift-mint;
+    --field-period: 61s;
+    animation-delay: -23s;
+  }
+
+  .page-backdrop__field--dusk {
+    --field-drift: backdrop-drift-dusk;
+    --field-period: 73s;
+    animation-delay: -41s;
+  }
+
+  .page-backdrop__field--glow {
+    --field-drift: backdrop-drift-glow;
+    --field-period: 53s;
+    animation-delay: -17s;
+  }
+
+  .page-backdrop:is([data-motion='paused'], [data-motion='off'])
+    .page-backdrop__field {
+    animation-play-state: paused;
+  }
+
+  .page-backdrop[data-motion='off'] .page-backdrop__field {
+    will-change: auto;
+  }
+}
+
+@keyframes backdrop-drift-lagoon {
+  from {
+    transform: translate3d(-4vmax, -2vmax, 0) scale(0.96);
+  }
+  to {
+    transform: translate3d(14vmax, 10vmax, 0) scale(1.08);
+  }
+}
+
+@keyframes backdrop-drift-mint {
+  from {
+    transform: translate3d(4vmax, -6vmax, 0) scale(1.04);
+  }
+  to {
+    transform: translate3d(-16vmax, 8vmax, 0) scale(0.92);
+  }
+}
+
+@keyframes backdrop-drift-dusk {
+  from {
+    transform: translate3d(8vmax, 4vmax, 0) scale(0.94);
+  }
+  to {
+    transform: translate3d(-12vmax, -14vmax, 0) scale(1.1);
+  }
+}
+
+@keyframes backdrop-drift-glow {
+  from {
+    transform: translate3d(-6vmax, 3vmax, 0) rotate(-6deg);
+  }
+  to {
+    transform: translate3d(12vmax, -6vmax, 0) rotate(10deg);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .page-backdrop {
+    display: none;
+  }
+}

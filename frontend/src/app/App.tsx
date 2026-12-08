@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Route, Routes, useLocation } from 'react-router'
 import { MotionConfig } from 'motion/react'
 import { RouteView } from '@shared/ui/RouteView'
+import { PageBackdrop } from '@shared/ui/PageBackdrop'
 
 import {
   AboutPage,
@@ -63,7 +64,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="page">
-        <div className="page-backdrop" aria-hidden="true" />
+        <PageBackdrop />
         <SiteHeader
           theme={theme}
           canChangeTheme={canChange}

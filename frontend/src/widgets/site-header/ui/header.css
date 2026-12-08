@@ -61,6 +61,9 @@
 .header[data-scrolled] .brand {
   background: var(--glass-surface-strong);
   box-shadow: var(--glass-specular), var(--shadow-2);
+  /* The scrolled bar behind them already blurs the page; a second blur on
+     top of it would cost a full pass without changing what shows through. */
+  backdrop-filter: none;
 }
 
 .header__glass {
