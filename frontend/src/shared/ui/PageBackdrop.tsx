@@ -9,8 +9,10 @@ import './backdrop.css'
 
 /** The shader draws at a fraction of CSS pixels; the soft field hides it. */
 const renderScale = 0.3
-/** About 30 frames a second is plenty for motion this slow. */
-const frameInterval = 1000 / 30
+/** 24 frames a second is plenty for motion this slow. */
+const frameInterval = 1000 / 24
+/** Huge or very wide screens still get a small drawing buffer. */
+const maxPixels = 360_000
 const reducedMotion = '(prefers-reduced-motion: reduce)'
 
 function currentPalette() {
@@ -46,29 +48,48 @@ export function PageBackdrop() {
     const running = () =>
       renderer !== null && motionRef.current === 'running' && !still?.matches
 
+    // A timer paces the frames and a single animation frame draws each one,
+    // so the page is not woken on every display refresh (60–120 a second).
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const schedule = () => {
+      timer = setTimeout(() => {
+        timer = undefined
+        frame = requestAnimationFrame(tick)
+      }, frameInterval)
+    }
     const tick = (now: number) => {
       frame = 0
       if (!running()) return
-      const elapsed = now - last
-      if (elapsed >= frameInterval - 1) {
-        // A long gap (pause, hidden tab) resumes the drift where it stopped.
-        seconds += Math.min(elapsed, 100) / 1000
-        last = now
-        draw()
-      }
-      frame = requestAnimationFrame(tick)
+      // A long gap (pause, hidden tab) resumes the drift where it stopped.
+      seconds += Math.min(now - last, 100) / 1000
+      last = now
+      draw()
+      schedule()
     }
     const wake = () => {
-      if (frame || !running()) return
+      if (frame || timer !== undefined || !running()) return
       last = performance.now()
-      frame = requestAnimationFrame(tick)
+      schedule()
+    }
+    const halt = () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+      frame = 0
+      timer = undefined
     }
 
     const size = () => {
       if (!renderer) return
+      // The buffer follows CSS pixels, never the device pixel ratio.
+      const width = canvas.clientWidth * renderScale
+      const height = canvas.clientHeight * renderScale
+      const fit = Math.min(
+        1,
+        Math.sqrt(maxPixels / Math.max(1, width * height)),
+      )
       renderer.resize(
-        Math.max(1, Math.round(canvas.clientWidth * renderScale)),
-        Math.max(1, Math.round(canvas.clientHeight * renderScale)),
+        Math.max(1, Math.round(width * fit)),
+        Math.max(1, Math.round(height * fit)),
       )
       draw()
     }
@@ -85,8 +106,7 @@ export function PageBackdrop() {
 
     const lost = (event: Event) => {
       event.preventDefault()
-      cancelAnimationFrame(frame)
-      frame = 0
+      halt()
       renderer = null
     }
     const restored = () => start()
@@ -110,7 +130,7 @@ export function PageBackdrop() {
     wakeRef.current = wake
 
     return () => {
-      cancelAnimationFrame(frame)
+      halt()
       wakeRef.current = () => {}
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', restored)
