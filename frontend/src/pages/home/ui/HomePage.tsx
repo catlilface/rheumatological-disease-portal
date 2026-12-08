@@ -2,6 +2,7 @@ import './home.css'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { t } from '@shared/i18n'
+import { useUserActive } from '@shared/ui/userActivity'
 
 const sections = [
   { id: 'screening', path: '/screening' },
@@ -30,8 +31,23 @@ function HomeCarousel() {
   )
   const [hovering, setHovering] = useState(false)
   const [visible, setVisible] = useState(() => !document.hidden)
+  const [onscreen, setOnscreen] = useState(true)
+  // Like the page backdrop, autoplay rests while nobody is using the page;
+  // the play button keeps its state, only the slide and progress hold.
+  const active = useUserActive()
+  const root = useRef<HTMLDivElement>(null)
   const timing = useRef({ slide: 0, remaining: slideDuration })
-  const playing = auto && !hovering && visible
+  const playing = auto && !hovering && visible && active && onscreen
+
+  useEffect(() => {
+    const element = root.current
+    if (!element || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) =>
+      setOnscreen(entry.isIntersecting),
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
     const preference = window.matchMedia?.(reducedMotion)
@@ -82,6 +98,7 @@ function HomeCarousel() {
 
   return (
     <div
+      ref={root}
       className="hero-carousel"
       role="group"
       aria-label={t('home.illustrations')}
