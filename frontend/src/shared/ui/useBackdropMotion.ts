@@ -61,7 +61,15 @@ export function useBackdropMotion(idleMs = backdropIdleMs): BackdropMotion {
       if (idle >= idleMs) set(false)
       else arm(idleMs - idle)
     }
-    const wake = () => {
+    let pointer: string | undefined
+    const wake = (event?: Event) => {
+      // Browsers also send a move when the page changes under a still
+      // cursor (a carousel slide, say); only real movement counts as use.
+      if (event?.type === 'pointermove' && event instanceof MouseEvent) {
+        const at = `${event.clientX},${event.clientY}`
+        if (at === pointer) return
+        pointer = at
+      }
       last = performance.now()
       if (!running && !document.hidden) {
         set(true)

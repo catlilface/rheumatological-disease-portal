@@ -42,6 +42,28 @@ describe('useBackdropMotion', () => {
     expect(result.current).toBe('running')
   })
 
+  it('ignores pointer moves that do not move the cursor', () => {
+    const move = (x: number, y: number) =>
+      act(() => {
+        window.dispatchEvent(
+          new MouseEvent('pointermove', { clientX: x, clientY: y }),
+        )
+      })
+    const { result } = renderHook(() => useBackdropMotion(1000))
+
+    move(10, 20)
+    act(() => vi.advanceTimersByTime(600))
+    // The page changed under a still cursor: same position, not activity.
+    move(10, 20)
+    act(() => vi.advanceTimersByTime(500))
+    expect(result.current).toBe('paused')
+
+    move(10, 20)
+    expect(result.current).toBe('paused')
+    move(11, 20)
+    expect(result.current).toBe('running')
+  })
+
   it('pauses while the tab is hidden', () => {
     const { result } = renderHook(() => useBackdropMotion(1000))
     act(() => setHidden(true))
