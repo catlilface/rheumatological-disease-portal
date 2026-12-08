@@ -40,6 +40,10 @@
   --glass-blur: 16px;
   --glass-saturate: 150%;
   --glass-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  /* Content panels sit straight on the soft page backdrop: blurring a field
+     that is already blurry changes nothing visible but costs a GPU pass every
+     frame while it moves, so panels use a translucent fill only. */
+  --panel-filter: none;
   --glass-tint: light-dark(rgb(255 255 255 / 66%), rgb(22 44 58 / 72%));
   --glass-tint-strong: light-dark(rgb(255 255 255 / 84%), rgb(20 40 53 / 88%));
   --glass-tint-soft: light-dark(rgb(255 255 255 / 44%), rgb(30 56 72 / 52%));
@@ -409,7 +413,7 @@ button {
   border-radius: var(--radius-panel);
   background: var(--glass-surface-strong);
   box-shadow: var(--glass-specular), var(--shadow-2);
-  backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--panel-filter);
 }
 
 .article__lead,
