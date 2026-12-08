@@ -390,8 +390,35 @@
 }
 
 @media (min-width: 72rem) {
+  /* The main area always fills the first screen (the footer starts below
+     it), so on desktop the home grid takes that whole height: the hero and
+     the section list grow up to a comfortable size and any space left over
+     is shared above and below them instead of pooling under the cards. */
+  .main:has(> .route-view > .home) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .main:has(> .route-view > .home) > .route-view {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
   .home {
+    flex: 1;
     grid-template-columns: minmax(0, 2.75fr) minmax(16rem, 1fr);
+    /* Up to the first screen below the header (less the main padding),
+       and never taller than 52rem. */
+    grid-template-rows: minmax(
+      auto,
+      min(
+        52rem,
+        100svh - var(--header-offset) - clamp(1rem, 2.25vw, 2rem) -
+          clamp(2rem, 4vw, 3.5rem)
+      )
+    );
+    align-content: center;
   }
 
   .hero {
