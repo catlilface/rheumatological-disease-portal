@@ -141,11 +141,12 @@
   color: var(--color-text);
   background:
     linear-gradient(155deg, var(--glass-glint), transparent 80%),
-    color-mix(in srgb, var(--color-surface) 76%, transparent);
+    color-mix(in srgb, var(--color-surface) 90%, transparent);
   box-shadow:
     var(--glass-inset),
     0 4px 16px var(--glass-cast);
-  backdrop-filter: blur(12px);
+  /* No backdrop blur: the pill sits on the slide and its own progress bar,
+     so a blur would be redrawn on every frame of that animation. */
   pointer-events: auto;
 }
 

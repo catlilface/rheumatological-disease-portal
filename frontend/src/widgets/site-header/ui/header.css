@@ -18,18 +18,25 @@
   background: var(--glass-surface-overlay);
   box-shadow: 0 6px 18px light-dark(rgb(16 58 82 / 6%), rgb(0 0 0 / 30%));
   backdrop-filter: var(--glass-filter-overlay);
-  opacity: 0;
   pointer-events: none;
   content: '';
 }
 
-.header[data-scrolled]::before {
-  opacity: 1;
+/* Before scrolling the bar does not exist at all: an invisible blur layer is
+   still composited every frame that anything on the page moves. */
+.header:not([data-scrolled])::before {
+  display: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .header::before {
     transition: opacity var(--duration-base) var(--ease-standard);
+  }
+
+  @starting-style {
+    .header[data-scrolled]::before {
+      opacity: 0;
+    }
   }
 }
 
