@@ -110,7 +110,9 @@
   object-position: center;
 }
 
-.hero-carousel__slide .hero-carousel__light {
+/* Both theme variants of a slide share one framing, so switching the theme
+   swaps the picture in place instead of shifting it sideways. */
+.hero-carousel__slide :is(.hero-carousel__light, .hero-carousel__dark) {
   object-position: 58% center;
 }
 
