@@ -5,6 +5,8 @@ import {
   Suspense,
   useEffect,
   useRef,
+  useState,
+  type FocusEvent,
   type ReactNode,
 } from 'react'
 import { Link, NavLink } from 'react-router'
@@ -29,6 +31,49 @@ class NavigationGlassBoundary extends Component<
   }
 }
 
+/** How long the lens stays after the page stops scrolling. */
+const lensLinger = 400
+
+/**
+ * The liquid glass lens redraws an SVG displacement filter on every frame
+ * that anything near it moves, so it is only mounted while it can be seen
+ * doing something: while the page scrolls under it, and while the pointer or
+ * keyboard focus is in the header. The rest of the time the controls keep
+ * their plain frosted glass.
+ */
+function useLensActive() {
+  const [scrolling, setScrolling] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const scrolled = () => {
+      setScrolling(true)
+      clearTimeout(timer)
+      timer = setTimeout(() => setScrolling(false), lensLinger)
+    }
+    window.addEventListener('scroll', scrolled, { passive: true })
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('scroll', scrolled)
+    }
+  }, [])
+
+  return {
+    active: scrolling || hovered || focused,
+    handlers: {
+      onPointerEnter: () => setHovered(true),
+      onPointerLeave: () => setHovered(false),
+      onFocus: () => setFocused(true),
+      onBlur: (event: FocusEvent) => {
+        if (!event.currentTarget.contains(event.relatedTarget))
+          setFocused(false)
+      },
+    },
+  }
+}
+
 export default function SiteHeader({
   theme,
   canChangeTheme,
@@ -41,6 +86,7 @@ export default function SiteHeader({
   const headerRef = useRef<HTMLElement>(null)
   const sections = useRef<HTMLDetailsElement>(null)
   const { settings } = useSite()
+  const lens = useLensActive()
 
   useEffect(() => {
     const header = headerRef.current
@@ -93,7 +139,7 @@ export default function SiteHeader({
   }
 
   return (
-    <header className="header" ref={headerRef}>
+    <header className="header" ref={headerRef} {...lens.handlers}>
       <div className="container header__inner">
         <Link className="brand" to="/">
           <img
@@ -105,11 +151,13 @@ export default function SiteHeader({
           <span>{settings.title?.value ?? t('portal.title')}</span>
         </Link>
         <div className="header__tools">
-          <NavigationGlassBoundary>
-            <Suspense fallback={null}>
-              <NavigationGlass dark={theme === 'dark'} />
-            </Suspense>
-          </NavigationGlassBoundary>
+          {lens.active && (
+            <NavigationGlassBoundary>
+              <Suspense fallback={null}>
+                <NavigationGlass dark={theme === 'dark'} />
+              </Suspense>
+            </NavigationGlassBoundary>
+          )}
           <details
             ref={sections}
             className="header__sections"

@@ -37,9 +37,13 @@
   --glass-shadow:
     inset 0 1px 0 var(--glass-edge), 0 16px 42px rgb(15 53 75 / 8%);
   /* Liquid glass material */
-  --glass-blur: 22px;
-  --glass-saturate: 175%;
+  --glass-blur: 16px;
+  --glass-saturate: 150%;
   --glass-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  /* Content panels sit straight on the soft page backdrop: blurring a field
+     that is already blurry changes nothing visible but costs a GPU pass every
+     frame while it moves, so panels use a translucent fill only. */
+  --panel-filter: none;
   --glass-tint: light-dark(rgb(255 255 255 / 66%), rgb(22 44 58 / 72%));
   --glass-tint-strong: light-dark(rgb(255 255 255 / 84%), rgb(20 40 53 / 88%));
   --glass-tint-soft: light-dark(rgb(255 255 255 / 44%), rgb(30 56 72 / 52%));
@@ -60,7 +64,7 @@
   --glass-surface-strong: var(--glass-sheen), var(--glass-tint-strong);
   /* Floating layers over content: menus, pickers, dialogs. */
   --glass-tint-overlay: light-dark(rgb(250 253 255 / 94%), rgb(18 36 48 / 95%));
-  --glass-filter-overlay: blur(36px) saturate(180%);
+  --glass-filter-overlay: blur(24px) saturate(160%);
   --glass-border-overlay: light-dark(rgb(190 218 228), rgb(78 110 126));
   --glass-surface-overlay:
     linear-gradient(
@@ -357,112 +361,6 @@ button {
   min-height: 100dvh;
 }
 
-.page-backdrop {
-  position: fixed;
-  z-index: -1;
-  inset: 0;
-  overflow: clip;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      circle at var(--mesh-x, 82%) var(--mesh-y, 88%),
-      light-dark(rgb(190 214 250 / 55%), rgb(52 74 140 / 34%)),
-      transparent 42%
-    ),
-    radial-gradient(
-      circle at 8% 10%,
-      light-dark(rgb(214 240 250 / 80%), rgb(26 74 98 / 40%)),
-      transparent 38%
-    ),
-    var(--color-bg);
-}
-
-.page-backdrop::before,
-.page-backdrop::after {
-  position: absolute;
-  inset: -14%;
-  content: '';
-}
-
-.page-backdrop::before {
-  background:
-    radial-gradient(
-      ellipse 48% 35% at 22% 54%,
-      light-dark(rgb(142 204 226 / 63%), rgb(31 101 134 / 58%)),
-      transparent 100%
-    ),
-    radial-gradient(
-      ellipse 49% 35% at 76% 34%,
-      light-dark(rgb(153 218 198 / 58%), rgb(32 109 88 / 57%)),
-      transparent 100%
-    );
-  transform: translate(-2%, 1%) rotate(-7deg);
-}
-
-.page-backdrop::after {
-  background: radial-gradient(
-    ellipse 54% 17% at 53% 58%,
-    light-dark(rgb(255 255 255 / 76%), rgb(109 179 208 / 23%)),
-    transparent 100%
-  );
-  transform: translate(1%, -5%) rotate(-16deg);
-}
-
-@property --mesh-x {
-  syntax: '<percentage>';
-  inherits: false;
-  initial-value: 82%;
-}
-
-@property --mesh-y {
-  syntax: '<percentage>';
-  inherits: false;
-  initial-value: 88%;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .page-backdrop {
-    animation: portal-backdrop-mesh 26s ease-in-out infinite alternate;
-  }
-
-  .page-backdrop::before {
-    animation: portal-backdrop-tide 18s ease-in-out infinite alternate;
-  }
-
-  .page-backdrop::after {
-    animation: portal-backdrop-sheen 13s ease-in-out infinite alternate;
-  }
-}
-
-@keyframes portal-backdrop-mesh {
-  50% {
-    --mesh-x: 58%;
-    --mesh-y: 70%;
-  }
-  to {
-    --mesh-x: 90%;
-    --mesh-y: 46%;
-  }
-}
-
-@keyframes portal-backdrop-tide {
-  to {
-    transform: translate(10%, 12%) rotate(9deg);
-  }
-}
-
-@keyframes portal-backdrop-sheen {
-  to {
-    transform: translate(-9%, 12%) rotate(-28deg);
-  }
-}
-
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .page-backdrop {
-    display: none;
-  }
-}
-
 .container {
   width: min(
     var(--shell-max),
@@ -515,7 +413,7 @@ button {
   border-radius: var(--radius-panel);
   background: var(--glass-surface-strong);
   box-shadow: var(--glass-specular), var(--shadow-2);
-  backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--panel-filter);
 }
 
 .article__lead,

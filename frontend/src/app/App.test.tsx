@@ -100,6 +100,89 @@ describe('App', () => {
     tick()
     expect(slide('1')).toHaveAttribute('aria-current', 'true')
   })
+
+  describe('home carousel rests', () => {
+    const carousel = () =>
+      within(screen.getByRole('group', { name: t('home.illustrations') }))
+    const current = () =>
+      ['1', '2', '3'].findIndex(
+        (number) =>
+          carousel()
+            .getByRole('button', { name: t('home.slide.choose', { number }) })
+            .getAttribute('aria-current') === 'true',
+      )
+    const wait = (ms: number) =>
+      act(() => {
+        vi.advanceTimersByTime(ms)
+      })
+    const move = (x: number) =>
+      act(() => {
+        window.dispatchEvent(
+          new MouseEvent('pointermove', { clientX: x, clientY: 10 }),
+        )
+      })
+
+    it('after a while without input, and resumes on input', () => {
+      vi.useFakeTimers()
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+      renderApp()
+
+      // At 6.5 s the second slide shows; after 12 s of nobody it stays put.
+      wait(13_000)
+      expect(current()).toBe(1)
+      wait(13_000)
+      expect(current()).toBe(1)
+      // The button still offers to pause: only the idle rest holds it.
+      expect(
+        carousel().getByRole('button', { name: t('home.slide.pause') }),
+      ).toBeInTheDocument()
+
+      move(40)
+      wait(6_500)
+      expect(current()).toBe(2)
+    })
+
+    it('while the tab is hidden', () => {
+      vi.useFakeTimers()
+      let hidden = false
+      vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+      renderApp()
+
+      hidden = true
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      wait(20_000)
+      expect(current()).toBe(0)
+    })
+
+    it('while it is scrolled out of view', () => {
+      vi.useFakeTimers()
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+      let report: (entries: { isIntersecting: boolean }[]) => void = () => {}
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(callback: typeof report) {
+            report = callback
+          }
+          observe() {}
+          disconnect() {}
+        },
+      )
+      renderApp()
+
+      act(() => report([{ isIntersecting: false }]))
+      wait(6_500)
+      expect(current()).toBe(0)
+
+      act(() => report([{ isIntersecting: true }]))
+      move(20)
+      wait(6_500)
+      expect(current()).toBe(1)
+      vi.unstubAllGlobals()
+    })
+  })
 })
 
 describe('Cookie consent', () => {

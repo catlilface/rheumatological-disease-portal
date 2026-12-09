@@ -1,0 +1,39 @@
+/* Page backdrop: a slow silk-like field drawn by a small WebGL shader at low
+   resolution. The gradient below is what shows before the first frame and
+   wherever WebGL is unavailable. */
+.page-backdrop {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 60% 45% at 18% 22%,
+      light-dark(rgb(158 204 224 / 55%), rgb(26 84 112 / 55%)),
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 50% 40% at 82% 60%,
+      light-dark(rgb(176 222 206 / 45%), rgb(24 92 80 / 45%)),
+      transparent 100%
+    ),
+    light-dark(#f1f8fb, #0e1e29);
+}
+
+.page-backdrop__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.page-backdrop[data-renderer='css'] .page-backdrop__canvas {
+  display: none;
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .page-backdrop,
+  .page-backdrop__canvas {
+    display: none;
+  }
+}

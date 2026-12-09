@@ -18,18 +18,25 @@
   background: var(--glass-surface-overlay);
   box-shadow: 0 6px 18px light-dark(rgb(16 58 82 / 6%), rgb(0 0 0 / 30%));
   backdrop-filter: var(--glass-filter-overlay);
-  opacity: 0;
   pointer-events: none;
   content: '';
 }
 
-.header[data-scrolled]::before {
-  opacity: 1;
+/* Before scrolling the bar does not exist at all: an invisible blur layer is
+   still composited every frame that anything on the page moves. */
+.header:not([data-scrolled])::before {
+  display: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .header::before {
     transition: opacity var(--duration-base) var(--ease-standard);
+  }
+
+  @starting-style {
+    .header[data-scrolled]::before {
+      opacity: 0;
+    }
   }
 }
 
@@ -61,6 +68,9 @@
 .header[data-scrolled] .brand {
   background: var(--glass-surface-strong);
   box-shadow: var(--glass-specular), var(--shadow-2);
+  /* The scrolled bar behind them already blurs the page; a second blur on
+     top of it would cost a full pass without changing what shows through. */
+  backdrop-filter: none;
 }
 
 .header__glass {
@@ -70,6 +80,20 @@
   overflow: clip;
   border-radius: calc(var(--header-corner) - 1px);
   pointer-events: none;
+}
+
+/* The lens is mounted only while scrolling or in use; it fades in over the
+   plain frosted glass that is always there. */
+@media (prefers-reduced-motion: no-preference) {
+  .header__glass {
+    animation: header-glass-in var(--duration-base) var(--ease-standard);
+  }
+}
+
+@keyframes header-glass-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .brand {
